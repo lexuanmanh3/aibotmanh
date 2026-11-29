@@ -181,7 +181,9 @@ class DurableQueue:
 
 
 class Worker:
-    def __init__(self, path, lease_seconds=180):
+    def __init__(self, path, lease_seconds=None):
+        from aibotmanh.config import RuntimeSettings
+        lease_seconds = RuntimeSettings.from_env().worker_lease_seconds if lease_seconds is None else lease_seconds
         self.queue = DurableQueue(path, lease_seconds)
         self.path = path
         self.worker_id = secrets.token_hex(8)

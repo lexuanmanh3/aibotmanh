@@ -1,6 +1,6 @@
 """FastAPI routing with authorization on every project retrieval and mutation."""
 
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 import os
 from pathlib import Path
 import secrets
@@ -11,7 +11,9 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
-from aibotmanh.auth import Principal, authenticate, authorize, owner_only, token_hash
+from aibotmanh.auth import Principal, authenticate, authorize, check_owner_token, owner_only, token_hash
+from aibotmanh.config import RuntimeSettings
+from aibotmanh.middleware import BodyLimitMiddleware
 from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, Memory, Pause, Project, Review, Task, ToolPermission
 from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
@@ -26,18 +28,22 @@ Offset = Annotated[int, Query(ge=0)]
 
 
 def create_app(db_path: Path | None = None):
+    settings = RuntimeSettings.from_env()
     configured = Path(os.getenv("DB_PATH", "data/workspace.db")) if db_path is None else Path(db_path)
     path = configured if configured.is_absolute() else ROOT / configured
 
     @asynccontextmanager
     async def lifespan(application):
+        check_owner_token(None)  # Validate owner secret before accepting work; no secret output.
         initialize(path)
         yield
 
     app = FastAPI(title="AIBotManh", version="1.2.0", lifespan=lifespan)
     app.state.db_path = path
+    app.state.settings = settings
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
     service = TaskService(path)
-    queue = DurableQueue(path)
+    queue = DurableQueue(path, settings.worker_lease_seconds)
 
     @app.middleware("http")
     async def private_response_headers(request, call_next):
@@ -55,6 +61,15 @@ def create_app(db_path: Path | None = None):
     @app.get("/health")
     def health():
         return {"status": "ok"}
+
+    @app.get('/ready')
+    def ready():
+        try:
+            with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as connection:
+                connection.execute('SELECT 1 FROM projects LIMIT 1').fetchone()
+        except sqlite3.Error:
+            raise HTTPException(503, 'Database unavailable') from None
+        return {'status': 'ready'}
 
     @app.get("/api/projects")
     def projects(principal: Identity, limit: Limit = 100, offset: Offset = 0):

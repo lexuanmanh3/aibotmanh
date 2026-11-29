@@ -18,6 +18,7 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | [VIMICRO](VIMICRO.md) | Pilot SEO/Content/Research/Memory, đầu vào thiếu và quy trình nghiệm thu |
 | [Bảo mật](SECURITY.md) | Threat model, dependency gate và quyền thực thi |
 | [Vận hành](OPERATIONS.md) | Khởi chạy, backup/restore, phục hồi và xử lý lỗi |
+| [CI/config/Docker](CI_SETUP.md) | Các bước tái lập và cổng container/CI còn blocked |
 | [Nghiệm thu](ACCEPTANCE.md) | Tiêu chí có thể đo cho từng module |
 | [Quyết định kiến trúc](ADR.md) | Lý do lựa chọn, phương án khác và hệ quả |
 | [Kiểm thử](TEST_REPORT.md) | Kết quả thật, phạm vi và phần chưa kiểm chứng |

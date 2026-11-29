@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## F05 — phần config/CI/Docker setup, nghiệm thu còn BLOCKED
+
+- F04 commit `6d89fe4`. Bổ sung runtime config validation, fail-closed startup owner token, giới hạn HTTP body kể cả stream, DB readiness readonly; worker đọc cấu hình lease.
+- CI Windows/Python 3.14 pin official action SHAs, permissions read-only, không persist token/deploy. Dockerfile/Compose non-root, readonly root, private named volume, localhost port, yêu cầu base image đã duyệt bằng digest; không tự pull image chưa review.
+- Linux wheel lock dùng đúng version runtime, hash/advisory đã kiểm. Resolution sai platform trước đó bị gate từ chối vì downgrade/advisory; không cài gói không đạt. Chưa có Docker daemon, chưa build/run, chưa chọn image digest, chưa CI remote — F05 chưa đánh dấu xong.
+- 46 regression/14 Uvicorn HTTP checks qua. [CI_SETUP](docs/CI_SETUP.md) ghi điều kiện tái lập và phần cần nghiệm thu sau. Push vẫn thiếu credential.
+
 ## F04 — policy, budget và approval có binding
 
 - F03 commit `ea711a0`. Schema v4 thêm permissions, project budget và reservation/usage, immutable artifact versions và approvals. Budget reserve cùng transaction claim, áp dụng cả synchronous API và worker.

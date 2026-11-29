@@ -1,0 +1,42 @@
+name: aibotmanh
+x-runtime: &runtime
+  image: aibotmanh-local:reviewed
+  build:
+    context: .
+    args:
+      PYTHON_BASE_IMAGE: ${AIBOTMANH_PYTHON_IMAGE:?Set a reviewed official python@sha256 image first}
+  environment:
+    APP_TOKEN: ${APP_TOKEN:?Set a random owner token}
+    DB_PATH: /app/data/workspace.db
+    LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
+    LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-2000}
+    AIBOTMANH_MAX_BODY_BYTES: ${AIBOTMANH_MAX_BODY_BYTES:-1048576}
+    AIBOTMANH_WORKER_LEASE_SECONDS: ${AIBOTMANH_WORKER_LEASE_SECONDS:-180}
+  volumes:
+    - workspace:/app/data
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+services:
+  api:
+    <<: *runtime
+    ports:
+      - "127.0.0.1:8000:8000"
+  worker:
+    <<: *runtime
+    command: ["python", "scripts/worker.py"]
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  workspace:

@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — F05 config/CI/container preparation (partial)
+
+- Runtime/body size validation, startup auth check, readonly DB readiness; worker lease config. Thêm CI với official action pins/read-only permissions và bộ config Docker local non-root, không tự chọn/pull base image.
+- Thêm reviewed Linux x86_64 CPython 3.14 wheel lock và evidence; 46 regression/14 HTTP checks qua.
+- F05 còn BLOCKED ở container build/run/base-image approval và CI remote; không coi config file tồn tại là deployment thành công.
+
 ## 2026-11-30 — F04 enforced policy, budgets và version approvals
 
 - Migration v4 thêm artifact versions, exact approval bindings, project tool policy và atomic request/output-token budgets; provider usage được đối soát hoặc đánh dấu unknown giữ reservation bound.

@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+.env.*
+data
+backups
+__pycache__
+**/__pycache__
+*.db
+*.sqlite*
+*.log
+*.pem
+*.key
+docs/reports
+tests
