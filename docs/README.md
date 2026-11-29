@@ -1,0 +1,21 @@
+# Tài liệu kỹ thuật
+
+Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích trong các tài liệu không đồng nghĩa đã triển khai. [PROGRESS](../PROGRESS.md) là nguồn xác nhận trạng thái; [báo cáo kiểm thử](TEST_REPORT.md) là bằng chứng thực thi.
+
+| Tài liệu | Nội dung |
+|---|---|
+| [Audit](AUDIT.md) | Kiểm kê toàn bộ V1, lỗi, mức độ và xử lý |
+| [Môi trường](ENVIRONMENT.md) | Phần cứng, công cụ, hạn chế và lựa chọn triển khai |
+| [Nghiên cứu nền tảng](RESEARCH.md) | Nguồn chính thức, build/reuse, license và cổng tích hợp |
+| [Kiến trúc](ARCHITECTURE.md) | Multi-Agent/Multi-Project, model routing, worker và ranh giới tin cậy |
+| [Dữ liệu và API](DATA_API.md) | Schema hiện tại/đích, state machine, migration và hợp đồng API |
+| [Memory, Skills, Learning](MEMORY_SKILLS_LEARNING.md) | Provenance, retrieval, version, eval, promotion và quên dữ liệu |
+| [VIMICRO](VIMICRO.md) | Pilot SEO/Content/Research/Memory, đầu vào thiếu và quy trình nghiệm thu |
+| [Bảo mật](SECURITY.md) | Threat model, dependency gate và quyền thực thi |
+| [Vận hành](OPERATIONS.md) | Khởi chạy, backup/restore, phục hồi và xử lý lỗi |
+| [Nghiệm thu](ACCEPTANCE.md) | Tiêu chí có thể đo cho từng module |
+| [Quyết định kiến trúc](ADR.md) | Lý do lựa chọn, phương án khác và hệ quả |
+| [Kiểm thử](TEST_REPORT.md) | Kết quả thật, phạm vi và phần chưa kiểm chứng |
+| [Roadmap](../ROADMAP.md) | P0–P3, phụ thuộc và cổng hoàn thành |
+
+[MASTER_PLAN](MASTER_PLAN.md) giữ đường dẫn tài liệu V1 và trỏ tới thiết kế mới.

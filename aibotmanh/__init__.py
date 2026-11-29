@@ -1,0 +1,1 @@
+"""AIBotManh local application foundations."""

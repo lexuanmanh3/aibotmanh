@@ -1,0 +1,15 @@
+{
+  "timestamp_utc": "2026-11-29T17:21:46.799459+00:00",
+  "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
+  "passed": 8,
+  "checks": [
+    "public liveness HTTP 200",
+    "real dashboard served",
+    "unauthenticated API HTTP 401",
+    "VIMICRO bootstrap present",
+    "task persisted pending",
+    "missing credentials HTTP 503",
+    "task remains pending after config error",
+    "invalid whitespace HTTP 422"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "timestamp_utc": "2026-11-29T17:09:53.065487+00:00",
+  "baseline_commit": "06080a0",
+  "scope": "Historical code with isolated test fixtures, no real AI calls",
+  "observations": {
+    "import_creates_database": true,
+    "short_token_accepted_status": 200,
+    "whitespace_project_status": 200,
+    "whitespace_task_status": 200,
+    "nonexistent_project_list_status": 200,
+    "run_without_credentials_status": 503,
+    "unicode_auth": "TypeError"
+  }
+}

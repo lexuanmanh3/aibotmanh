@@ -1,0 +1,43 @@
+# Báo cáo kiểm thử khởi tạo
+
+Ngày 2026-11-30 (Asia/Bangkok). Máy thực thi: Windows AMD64, Python 3.14.0 trong `.venv`; [chi tiết môi trường](ENVIRONMENT.md). Baseline `06080a0`. Test records/providers là fixture được chỉ rõ, không phải dữ liệu VIMICRO thật.
+
+## Kết quả có bằng chứng
+
+| Kiểm tra | Kết quả | Bằng chứng/phạm vi |
+|---|---|---|
+| Chạy ban đầu | Không chạy được vì thiếu fastapi | `python app.py` → ModuleNotFoundError; sau đó chuẩn bị dependency |
+| Tái hiện lỗi V1 | Đã quan sát whitespace/token ngắn được chấp nhận, import ghi DB, Unicode auth TypeError | [baseline.json](reports/baseline.json), script audit_baseline dùng code từ lịch sử và DB tạm |
+| Dependency trước cài | 14 runtime / 17 gồm test, metadata/hash PyPI phù hợp, không advisory OSV/PyPI được trả về tại lúc kiểm tra | [runtime](reports/dependencies-runtime.json), [dev](reports/dependencies-dev.json); không phải full source audit |
+| Python regression | **20/20 qua, 0 fail, 0 error, 0 skip** | [tests.json](reports/tests.json), `scripts/run_checks.py` |
+| Uvicorn/HTTP thực | **8/8 qua** | [http-smoke.json](reports/http-smoke.json), `scripts/smoke_http.py`; process đã dừng, DB test đã xóa |
+| pip dependency consistency | Qua | `python -m pip check`: No broken requirements found |
+| Python compile | Qua | compileall app.py/aibotmanh/scripts/tests |
+| Dashboard JavaScript | Qua kiểm tra cú pháp | Node.js `vm.Script` trên script trong HTML; không có phép gán innerHTML; chưa kiểm full browser interaction |
+| Repository links/secret patterns | Qua | `check_repository.py`: 47 text candidate files, 0 vấn đề; chỉ pattern giới hạn và link local, không phải full-history secret audit |
+| Diff whitespace | Qua | `git diff --check`; Git cảnh báo LF/CRLF là line-ending policy hiện có, không phải lỗi test |
+
+Regression kiểm auth toàn bộ private routes, token fail closed/Unicode, dữ liệu whitespace/extra fields/ID, duplicate project, project action/context isolation, pagination, config lỗi không claim, review giữ request gốc, Memory không tự học từ approval, provider failure sanitized/no auto retry, concurrent requests chỉ một model call, recovery fence loại late result, import không tạo DB, migration schema V1/idempotency/FK/integrity, schema tương lai bị từ chối, backup/restore và no-overwrite.
+
+Provider test có HTTP server loopback thật để kiểm wire payload/token parameter cho hai chế độ provider, Authorization, redirect rejection và response null. Text trả về được gắn `TEST FIXTURE ONLY`; không có model AI thật đằng sau server này. Regression khác dùng mock provider để gây lỗi/race có kiểm soát.
+
+Smoke HTTP thực kiểm liveness, dashboard, auth 401, bootstrap project VIMICRO, tạo task pending, missing model config 503, trạng thái task vẫn pending và whitespace 422. Không đưa token ngẫu nhiên của smoke test vào báo cáo hoặc Git.
+
+## Warning và giới hạn
+
+Starlette 1.10.0 cảnh báo `TestClient` sử dụng HTTPX đang deprecated và gợi ý HTTPX2. Bộ test hiện chạy qua; chưa cài package thay thế chưa review. Theo dõi P2-06 hoặc xử lý sớm nếu upstream compatibility thay đổi. ResourceWarning do HTTPError redirect ở lần test đầu đã được sửa bằng đóng response; lần chạy 20 test không còn warning đó.
+
+Chưa thực hiện live model inference vì không có key/model thật; chưa test chất lượng content/research, nguồn crawl, GSC/GA4/SEO, PostgreSQL/pgvector, full browser UX, publisher, skills sandbox, tự học, load test hoặc backup/PITR production. Migration/restore chỉ xác minh trên DB fixture có dữ liệu cần bảo toàn, chưa chứng minh mọi DB ngoài repository đều nâng cấp được.
+
+## Tái chạy
+
+```powershell
+.\.venv\Scripts\python.exe scripts/run_checks.py
+.\.venv\Scripts\python.exe scripts/smoke_http.py
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m compileall -q app.py aibotmanh scripts tests
+.\.venv\Scripts\python.exe scripts/check_repository.py
+git diff --check
+```
+
+Reports JSON được sinh từ kết quả thật, không tự ghi số pass khi script fail. Chạy tests cần dependency dev đã review; không cần API key và không chạm database cá nhân. `audit_baseline.py` chỉ cần khi đối chiếu lịch sử, không nằm đường test thường xuyên.

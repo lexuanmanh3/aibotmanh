@@ -1,6 +1,16 @@
 .env
+.env.*
+!.env.example
 .venv/
 data/
 __pycache__/
 .pytest_cache/
 *.db
+*.db-*
+*.sqlite*
+*.log
+*.pem
+*.key
+backups/
+.coverage
+htmlcov/

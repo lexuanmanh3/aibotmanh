@@ -1,0 +1,55 @@
+"""Bounded secret-pattern and local Markdown-link checks; never prints secret values."""
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parents[1]
+PATTERNS = {
+    "provider_api_key": re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}"),
+    "aws_access_key": re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+    "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+}
+
+
+def main():
+    completed = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+                               cwd=ROOT, check=True, capture_output=True)
+    paths = sorted(set(p for p in completed.stdout.decode("utf-8").split("\0") if p))
+    problems = []
+    scanned = 0
+    for name in paths:
+        path = ROOT / name
+        if not path.is_file():
+            continue
+        if name == ".env" or (path.name.startswith(".env.") and path.name != ".env.example"):
+            problems.append({"file": name, "kind": "environment_file"})
+            continue
+        if path.suffix in {".db", ".pem", ".key", ".sqlite", ".sqlite3"}:
+            problems.append({"file": name, "kind": "sensitive_artifact"})
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        scanned += 1
+        for kind, pattern in PATTERNS.items():
+            if pattern.search(text):
+                problems.append({"file": name, "kind": kind})
+        if path.suffix == ".md":
+            for target in re.findall(r"\]\(([^)]+)\)", text):
+                if target.startswith(("https:", "http:", "mailto:", "#")):
+                    continue
+                target = unquote(target.split("#")[0])
+                if target and not (path.parent / target).exists():
+                    problems.append({"file": name, "kind": "broken_local_link", "target": target})
+    print(json.dumps({"scanned_text_files": scanned, "problems": problems,
+                      "scope": "Working-tree candidate files; limited patterns, not full-history or entropy secret detection"}, indent=2))
+    return bool(problems)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
