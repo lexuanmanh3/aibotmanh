@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Phân biệt bằng chứng hiện tại và lịch sử
+
+- Gắn nhãn phần khởi tạo trong PROGRESS/TEST_REPORT là lịch sử; sửa mô tả JSON lỗi thời để không nhầm số kiểm thử ban đầu với 60 regression, 18 HTTP và 18 Edge hiện tại.
+- Kiểm tra link/secret patterns và diff; runtime giữ nguyên. Push vẫn bị chặn bởi credential Git transport.
+
 ## 2026-11-30 — Sửa encoding và đồng nhất hướng dẫn triển khai
 
 - Sửa các dòng mất dấu trong AGENTS/MASTER_PLAN, chỉ rõ checklist chính thức ưu tiên, cập nhật web assets/Knowledge hiện có và hướng dẫn UTF-8 trên PowerShell.

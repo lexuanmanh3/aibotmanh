@@ -1,4 +1,4 @@
-# Báo cáo kiểm thử khởi tạo
+# Báo cáo kiểm thử AIBotManh
 
 R02: **60 regression, 18 real HTTP và 18 installed Edge checks qua**. Reports JSON ghi lần chạy cuối. Kiểm Knowledge candidate/confirmation/source_status, stale/version/rollback/reject/expiry/purge, cross-project read/write/search, secret rejection, hash tamper, bounded excerpt/restart, untrusted source chỉ ở user context. Browser thêm candidate exclusion→owner confirmation→source retrieval, revoked-token logout. Không chứng minh semantic recall, scientific truth, live crawl hoặc AI quality.
 
@@ -10,15 +10,17 @@ F05 config slice: 46 regression/14 HTTP checks qua, gồm invalid config, startu
 
 F04: 43 regression/14 HTTP smoke qua. Kiểm atomic budget khi chạy đồng thời, worker tool/budget denial, unknown usage conservative, immutable artifact versions và approval version/action/destination/expiry/revoke/scope. Reports JSON là lần chạy mới nhất; không priced-cost/live-publish claim.
 
-F03: 35 regression/14 actual HTTP smoke qua; report JSON hiện chứa kết quả F03. Có worker subprocess restart, lease cap, ambiguous dispatch blocking, duplicate delivery/concurrent claim, cancellation/fence, DAG gate và pause. Model responses trong test vẫn được gắn fixture; không live AI.
+F03: 35 regression/14 actual HTTP smoke qua tại thời điểm hoàn thành F03. Có worker subprocess restart, lease cap, ambiguous dispatch blocking, duplicate delivery/concurrent claim, cancellation/fence, DAG gate và pause. Model responses trong test vẫn được gắn fixture; không live AI. JSON hiện chứa lần chạy R02 mới nhất.
 
-F02: 25 regression/8 HTTP smoke qua; authorization reader/editor, hash/revoke/restart, migration v0/v1→v2 được kiểm trên database tạm. Reports JSON hiện chứa lần chạy F02; các bảng khởi tạo bên dưới là lịch sử kiểm ban đầu.
+F02: 25 regression/8 HTTP smoke qua tại thời điểm hoàn thành F02; authorization reader/editor, hash/revoke/restart, migration v0/v1→v2 được kiểm trên database tạm. Các bảng khởi tạo bên dưới là lịch sử kiểm ban đầu, không phải số kiểm thử mới nhất.
 
 F01 tái kiểm 2026-11-30 theo bộ đặc tả upstream `fb425cd`: 20/20 regression và 8/8 HTTP thực qua, pip check qua, 53 file văn bản qua link/secret patterns. Kết quả mới được ghi trong reports JSON bên dưới. Chưa live AI hoặc tích hợp ngoài.
 
 Ngày 2026-11-30 (Asia/Bangkok). Máy thực thi: Windows AMD64, Python 3.14.0 trong `.venv`; [chi tiết môi trường](ENVIRONMENT.md). Baseline `06080a0`. Test records/providers là fixture được chỉ rõ, không phải dữ liệu VIMICRO thật.
 
-## Kết quả có bằng chứng
+## Lịch sử kiểm thử khởi tạo — 20 regression và 8 HTTP
+
+Bảng này giữ bằng chứng của giai đoạn khởi tạo. Kết quả hiện tại là 60 regression, 18 HTTP và 18 Edge ở đầu báo cáo; JSON được cập nhật theo lần chạy cuối và không lưu riêng mọi snapshot lịch sử.
 
 | Kiểm tra | Kết quả | Bằng chứng/phạm vi |
 |---|---|---|
@@ -43,7 +45,7 @@ Smoke HTTP thực kiểm liveness, dashboard, auth 401, bootstrap project VIMICR
 
 Starlette 1.10.0 cảnh báo `TestClient` sử dụng HTTPX đang deprecated và gợi ý HTTPX2. Bộ test hiện chạy qua; chưa cài package thay thế chưa review. Theo dõi P2-06 hoặc xử lý sớm nếu upstream compatibility thay đổi. ResourceWarning do HTTPError redirect ở lần test đầu đã được sửa bằng đóng response; lần chạy 20 test không còn warning đó.
 
-Chưa thực hiện live model inference vì không có key/model thật; chưa test chất lượng content/research, nguồn crawl, GSC/GA4/SEO, PostgreSQL/pgvector, full browser UX, publisher, skills sandbox, tự học, load test hoặc backup/PITR production. Migration/restore chỉ xác minh trên DB fixture có dữ liệu cần bảo toàn, chưa chứng minh mọi DB ngoài repository đều nâng cấp được.
+Chưa thực hiện live model inference vì không có key/model thật; chưa test chất lượng content/research, nguồn crawl, GSC/GA4/SEO, PostgreSQL/pgvector, toàn bộ UX nâng cao U01, publisher, skills sandbox, tự học, load test hoặc backup/PITR production. Dashboard cơ bản và Knowledge đã được kiểm trong Edge như ghi ở đầu báo cáo. Migration/restore chỉ xác minh trên DB fixture có dữ liệu cần bảo toàn, chưa chứng minh mọi DB ngoài repository đều nâng cấp được.
 
 ## Tái chạy
 
