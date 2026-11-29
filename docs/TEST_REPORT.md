@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử khởi tạo
 
+F06: 51 regression/14 HTTP checks qua, gồm ambiguity không tạo task, authorized project resolution, registry actual lease state, relevant older Memory/context bytes và unavailable Design. Draft tests explicitly mock; không AI quality/live integration claim.
+
 F05 config slice: 46 regression/14 HTTP checks qua, gồm invalid config, startup token và streamed body limit/readiness readonly. Chưa container execution hoặc GitHub CI; F05 vẫn partial. Linux wheel provenance/advisory report được lưu riêng, không dùng nó thay container security/run test.
 
 F04: 43 regression/14 HTTP smoke qua. Kiểm atomic budget khi chạy đồng thời, worker tool/budget denial, unknown usage conservative, immutable artifact versions và approval version/action/destination/expiry/revoke/scope. Reports JSON là lần chạy mới nhất; không priced-cost/live-publish claim.

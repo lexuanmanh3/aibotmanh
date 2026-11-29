@@ -1,6 +1,7 @@
 """FastAPI routing with authorization on every project retrieval and mutation."""
 
 from contextlib import asynccontextmanager, closing
+from dataclasses import asdict
 import os
 from pathlib import Path
 import secrets
@@ -14,9 +15,11 @@ from fastapi.responses import FileResponse
 from aibotmanh.auth import Principal, authenticate, authorize, check_owner_token, owner_only, token_hash
 from aibotmanh.config import RuntimeSettings
 from aibotmanh.middleware import BodyLimitMiddleware
-from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, Memory, Pause, Project, Review, Task, ToolPermission
+from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, ManagerRequest, Memory, Pause, Project, Review, Task, ToolPermission
 from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
+from aibotmanh.registry import REGISTRY
+from aibotmanh.manager import resolve
 from aibotmanh.storage import connect, initialize
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
 
@@ -120,6 +123,32 @@ def create_app(db_path: Path | None = None):
     def agents(principal: Identity):
         return AGENTS
 
+    @app.get('/api/agent-registry')
+    def registry(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            result = []
+            for definition in REGISTRY.values():
+                active = [dict(row) for row in connection.execute("""SELECT j.id job_id,j.task_id,j.worker_id,j.lease_until,t.request
+                            FROM jobs j JOIN tasks t ON t.id=j.task_id AND t.project_id=j.project_id
+                            WHERE j.project_id=? AND t.agent=? AND j.status='running' AND j.lease_until>?""", (project_id, definition.id, time.time()))]
+                result.append({**asdict(definition), 'state': 'running' if active else 'idle', 'active_runs': active,
+                               'model_policy': 'environment_configured_text_adapter', 'available': definition.execution_mode != 'unavailable'})
+            return result
+
+    @app.post('/api/manager/tasks')
+    def manager_task(value: ManagerRequest, principal: Identity):
+        with connect(path) as connection:
+            resolution = resolve(connection, principal, value.request, value.project_id)
+            if resolution['status'] != 'resolved':
+                return resolution
+            project_id = resolution['project_id']
+            agent = route(value.request)
+            task_id = connection.execute('INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?)', (project_id, value.request, agent)).lastrowid
+            connection.execute('INSERT INTO logs(task_id,event) VALUES(?,?)', (task_id, 'manager_created'))
+            return {**resolution, 'task_id': task_id, 'agent': agent, 'task_status': 'pending', 'message': 'Đã tạo nhiệm vụ. Chưa chạy AI; chưa có thao tác bên ngoài.'}
+
     @app.get("/api/tasks")
     def tasks(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
         authorize(principal, project_id)
@@ -134,7 +163,7 @@ def create_app(db_path: Path | None = None):
         authorize(principal, task.project_id, write=True)
         with connect(path) as connection:
             project_exists(connection, task.project_id)
-            agent = route(task.request)
+            agent = task.agent or route(task.request)
             task_id = connection.execute("INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?)", (task.project_id, task.request, agent)).lastrowid
             connection.execute("INSERT INTO logs(task_id,event) VALUES(?,?)", (task_id, "created"))
             return {"id": task_id, "agent": agent, "status": "pending"}

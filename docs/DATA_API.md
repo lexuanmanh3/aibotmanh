@@ -1,5 +1,11 @@
 # Dữ liệu, trạng thái và API
 
+## Runtime F06 — manager và registry
+
+POST `/api/manager/tasks` nhận request và optional project_id. Owner có nhiều project mà không resolve duy nhất thì needs_clarification/candidates, không tạo task; scoped token chỉ có project được cấp. Resolved response có task_id, task_status pending và chưa chạy AI. POST `/api/tasks` có thể chọn agent content/research/seo/qa/design; role chưa hỗ trợ không được generate giả.
+
+GET `/api/agent-registry?project_id=...` trả code-reviewed version/capabilities/tool/schema/notes, actual active jobs và idle/running state từ valid leases. No attempt token. Research/SEO chỉ text draft; Design chưa có image provider. Context Memory là keyword ranking trong 200 mục gần nhất, giới hạn 20 mục/16000 UTF8 bytes, không semantic embedding hay fact verification.
+
 ## Runtime F04 — schema v4
 
 `usage_reservations` lưu run fence ID nội bộ, request/output-token reservation và actual/unknown usage; không xuất fence ID qua usage API. `project_budgets` default 100 request/200000 output-token trên vòng đời project; owner thay bằng PUT `/api/projects/{id}/budget`. GET `/api/budget`, `/api/usage`, `/api/permissions`, `/api/approvals` đều có project_id và authorization. Owner PUT `/api/projects/{id}/permissions` có tool allowlist; external.publish mặc định false. Chưa có external publisher dù permission có thể được owner cấu hình.

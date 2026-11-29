@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — F06 capabilities, project manager và context
+
+- Thêm registry có version/tool/schema/limits và actual worker lease state; role không tự cấp tool. Chặn Design chưa có adapter thay vì trả text rồi gọi là image.
+- Thêm manager API tạo task từ explicit/name-resolved project; ambiguity yêu cầu làm rõ, scoped credential không thấy project khác.
+- Keyword-ranked, byte-bounded project Memory context; giới hạn nguồn/manual-unverified được ghi rõ. 51 regression/14 HTTP checks qua với mock draft có nhãn, chưa live model/SEO/research.
+
 ## 2026-11-30 — F05 config/CI/container preparation (partial)
 
 - Runtime/body size validation, startup auth check, readonly DB readiness; worker lease config. Thêm CI với official action pins/read-only permissions và bộ config Docker local non-root, không tự chọn/pull base image.

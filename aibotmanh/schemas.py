@@ -16,6 +16,7 @@ class Project(Input):
 class Task(Input):
     project_id: int = Field(gt=0)
     request: str = Field(min_length=1, max_length=10000)
+    agent: Literal['content', 'research', 'seo', 'qa', 'design'] | None = None
 
 
 class Memory(Input):
@@ -58,3 +59,8 @@ class Budget(Input):
 class ToolPermission(Input):
     tool: Literal["draft.generate", "draft.accept", "external.publish"]
     enabled: bool
+
+
+class ManagerRequest(Input):
+    request: str = Field(min_length=1, max_length=10000)
+    project_id: int | None = Field(default=None, gt=0)

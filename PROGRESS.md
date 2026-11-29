@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## F06 — registry, manager và context thực
+
+- F05 preparation commit `e431c0d` giữ container/CI gates chưa qua. F06 có registry version/capabilities/tools/schema/token cap; card state lấy jobs/lease thật, idle nếu không active run. Design không có adapter thì 503/blocked, không giả ảnh thành công.
+- POST `/api/manager/tasks` resolve project name/explicit scope/only authorized project; nhiều project và không rõ thì trả needs_clarification, không tạo task hoặc lộ project khác. Registry GET có project authorization.
+- Context xếp hạng Memory theo keyword relevance trong 200 mục gần nhất, chọn tối đa 20/16000 UTF8 bytes; giữ nhãn manual_or_legacy_unverified, không biến ghi chú thành fact. Chưa semantic embeddings/provenance verification đầy đủ (R02).
+- 51 regression/14 HTTP checks qua; mock draft tests được gắn nhãn rõ, thiếu model key thật vẫn chưa live-qualified. Push tiếp tục blocked credential.
+
 ## F05 — phần config/CI/Docker setup, nghiệm thu còn BLOCKED
 
 - F04 commit `6d89fe4`. Bổ sung runtime config validation, fail-closed startup owner token, giới hạn HTTP body kể cả stream, DB readiness readonly; worker đọc cấu hình lease.
