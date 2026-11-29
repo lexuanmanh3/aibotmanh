@@ -1,0 +1,16 @@
+# Changelog — AIBotManh
+
+## 2026-11-30 — Git Auto Sync
+
+- Thêm quy trình Git Auto Sync bắt buộc vào `AGENTS.md` cho mọi phiên: kiểm tra thay đổi, kiểm thử, cập nhật tiến độ/changelog, rà dữ liệu nhạy cảm, commit, push và xác minh SHA remote.
+- Ghi rõ repository chính thức, đồng bộ theo nhánh hiện tại, không force push/ghi đè thay đổi người dùng/xóa lịch sử/commit rỗng; hướng dẫn xử lý conflict và báo nguyên nhân sync thất bại.
+- Cập nhật `PROGRESS.md`, thay hướng dẫn cũ chỉ commit local khi được yêu cầu; không mở rộng quyền auto sync sang triển khai hoặc publish dịch vụ khác.
+- Kiểm thử: 20/20 regression qua; dependency consistency, local Markdown links/secret patterns (48 file văn bản) và diff whitespace checks qua. Warning deprecation HTTPX/TestClient hiện có không làm test thất bại.
+- Kết quả push được báo kèm commit ID sau khi đối chiếu SHA remote; không coi commit local là đã đồng bộ.
+- Ghi nhận trở ngại Git CLI chưa có credential cho repository private; kết nối GitHub của ứng dụng đọc được remote nhưng không thay thế xác thực Git transport trên máy.
+
+## 2026-11-30 — Khởi tạo nền tảng (`0b7a65d`)
+
+- Audit V1, kiểm tra môi trường và nghiên cứu nguồn chính thức; thêm kiến trúc, tiêu chí nghiệm thu, roadmap P0–P3, hướng dẫn Codex và workflow VIMICRO.
+- Sửa nền xác thực/validation/database lifecycle/project scope/review; thêm provider boundary, task recovery/fencing, migration và SQLite backup/restore.
+- Thêm dependency wheel/hash locks, công cụ kiểm tra repository và bộ kiểm thử. Báo cáo khởi tạo: 20 regression và 8 HTTP smoke checks qua; không dùng kết quả mock để tuyên bố năng lực AI/Research/SEO thật.

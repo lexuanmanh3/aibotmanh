@@ -41,4 +41,31 @@ git diff --check
 
 Chạy test tương ứng mức thay đổi; không viết test chỉ lặp implementation. Với migration: kiểm tra dữ liệu cũ, chạy lại migration, integrity/foreign keys, backup và restore. Với provider: không gọi model thật hoặc tốn phí ngoài phạm vi được giao; ghi rõ live test chưa chạy nếu thiếu cấu hình. `scripts/audit_baseline.py` cần lịch sử commit `06080a0`, chỉ dùng khi cần đối chiếu V1.
 
-Sau thay đổi đáng kể: cập nhật `PROGRESS.md`, phần roadmap/acceptance liên quan và `docs/TEST_REPORT.md`; chỉ ghi kết quả thực sự quan sát. Báo lỗi kiểm thử, bước bỏ qua và nguyên nhân. Khi được yêu cầu commit, rà diff và secrets, tạo commit local có nội dung rõ ràng; không push nếu chưa được yêu cầu. Không thay đổi cấu hình bảo mật hệ thống hay khởi động service không cần thiết để vượt hạn chế môi trường.
+Sau mỗi nhiệm vụ có thay đổi: cập nhật `PROGRESS.md` và `CHANGELOG.md`; cập nhật roadmap/acceptance và `docs/TEST_REPORT.md` khi phạm vi thay đổi yêu cầu. Chỉ ghi kết quả thực sự quan sát, lỗi kiểm thử, bước bỏ qua và nguyên nhân. Thực hiện Git Auto Sync bên dưới trước khi báo hoàn thành. Không thay đổi cấu hình bảo mật hệ thống hay khởi động service không cần thiết để vượt hạn chế môi trường.
+
+## Git Auto Sync — bắt buộc cho mọi phiên tiếp theo
+
+Repository chính thức: https://github.com/lexuanmanh3/aibotmanh.git.
+
+Người dùng đã cho phép tự động commit và push sau mỗi nhiệm vụ hoàn thành có chỉnh sửa mã nguồn, phát triển tính năng, sửa lỗi hoặc cập nhật tài liệu. Quy tắc này áp dụng cho mọi phiên Codex làm việc trong repository, không cần người dùng nhắc lại. Quyền đồng bộ Git này không mở rộng sang deploy, publish nội dung, gửi tin hoặc thay đổi dịch vụ khác.
+
+### Quy trình sau mỗi nhiệm vụ
+
+1. Kiểm tra `git status`, `git diff` và `git diff --cached`; xác định nhánh đang phát triển, thay đổi thuộc nhiệm vụ và thay đổi sẵn có của người dùng. Xác minh remote đích thuộc repository chính thức; không in URL có credential hoặc tự đổi remote sang repository khác.
+2. Chạy các kiểm thử bắt buộc liên quan. Với tài liệu, kiểm tra link, tính nhất quán và `git diff --check`; với mã nguồn, chạy regression/smoke phù hợp theo hướng dẫn kiểm chứng ở trên. Khi push kèm commit local chưa sync, kiểm tra cả phạm vi những commit đó.
+3. Sửa lỗi phát hiện trong phạm vi nhiệm vụ, chạy lại kiểm tra liên quan; không push mã chưa vượt qua các kiểm thử bắt buộc. Không ghi pass nếu kiểm thử chưa chạy hoặc bị lỗi môi trường.
+4. Cập nhật `PROGRESS.md` và `CHANGELOG.md` với thay đổi, kết quả kiểm tra thực tế và giới hạn còn lại. Không tạo commit phụ chỉ để ghi hash của chính commit đó hoặc timestamp chạy lại khi không có thay đổi thực chất.
+5. Kiểm tra API key, token, mật khẩu và dữ liệu nhạy cảm trong diff, file chuẩn bị stage và các commit chưa sync. Dùng pattern scan của repository kèm rà soát nội dung; không xem scan hiện tại là bằng chứng không còn mọi loại secret.
+6. Stage rõ từng file thuộc phạm vi nhiệm vụ. Không dùng stage toàn bộ khi có thay đổi không thuộc nhiệm vụ; rà lại staged diff và chạy `git diff --cached --check`.
+7. Nếu có thay đổi được phép và kiểm tra đã qua, commit với nội dung mô tả rõ ràng. Nếu không có thay đổi, không tạo empty commit. Nếu có commit local hợp lệ chưa sync, có thể push chúng mà không tạo commit mới.
+8. Fetch remote và kiểm tra quan hệ lịch sử; push lên đúng nhánh đang phát triển bằng `git push origin HEAD:refs/heads/<nhánh-hiện-tại>`. Thiết lập upstream cho cùng nhánh nếu chưa có. Không tự chuyển sang nhánh khác hoặc bỏ qua branch protection.
+9. Sau push, xác minh `git ls-remote origin refs/heads/<nhánh-hiện-tại>` trả SHA đúng bằng `git rev-parse HEAD`; kiểm tra lại `git status`. Không chỉ dựa vào exit code hoặc thông báo push để tuyên bố đã sync. Nếu remote vừa tiến thêm, fetch và xác minh commit local có trong lịch sử remote; báo rõ trạng thái thực tế.
+10. Báo cáo commit ID, danh sách file thay đổi, kết quả kiểm thử, nhánh và trạng thái push/xác minh remote. Nếu push hoặc xác minh thất bại, báo rõ nguyên nhân, commit còn ở local và bước cần để tiếp tục; không tuyên bố đã đồng bộ.
+
+### Ràng buộc an toàn
+
+- Không commit `.env`/file môi trường chứa secret, API key, token, mật khẩu, database, logs, backup, transcript riêng hoặc dữ liệu nhạy cảm. `.env.example` chỉ được commit khi có placeholder không nhạy cảm như hiện tại.
+- Không dùng `git push --force` hoặc `--force-with-lease`, không tự xóa branch, rewrite lịch sử hoặc ghi đè thay đổi người dùng. Không dùng reset/clean/checkout để làm mất thay đổi nhằm push thành công.
+- Nếu remote có thay đổi mới: kiểm tra diff và lịch sử, tích hợp an toàn bằng merge giữ lịch sử khi đủ điều kiện; không tự rebase các commit đã chia sẻ. Không stage/commit thay đổi người dùng không thuộc nhiệm vụ và không tự stash chúng để che conflict.
+- Nếu có conflict: đọc từng phần, bảo toàn ý định hai phía, chỉ xử lý khi có đủ bằng chứng và kiểm thử lại. Nếu không giải quyết an toàn, dừng đồng bộ và báo file/conflict cùng nguyên nhân; không chọn toàn bộ ours/theirs để bỏ qua công việc người khác.
+- Push bị từ chối vì quyền, xác thực, kết nối hoặc branch protection: báo nguyên nhân đã quan sát, không in credential, không vô hiệu kiểm tra bảo mật hoặc đổi quy tắc repository để vượt chặn. Quy tắc auto sync không bỏ qua quyền hạn/sandbox của môi trường.

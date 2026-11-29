@@ -16,7 +16,7 @@ Cập nhật khởi tạo 2026-11-30 (Asia/Bangkok). Baseline `06080a0`; commit 
 | Tài liệu kỹ thuật và phiên Codex sau | [Mục lục](docs/README.md), [AGENTS](AGENTS.md), [ROADMAP](ROADMAP.md), [ACCEPTANCE](docs/ACCEPTANCE.md) |
 | VIMICRO đầu tiên | Project/chính sách V1 giữ nguyên; [pilot intake/workflow](docs/VIMICRO.md); chưa có website/product/SEO data thật |
 | Chạy mã nguồn/sửa lỗi nền | Regression và Uvicorn HTTP thực; [TEST_REPORT](docs/TEST_REPORT.md), [reports](docs/reports/tests.json) |
-| Commit | Code, tài liệu và reports được gộp trong commit local của đợt khởi tạo; xem `git log -1` để xác nhận hash thực; không push |
+| Commit khởi tạo | `0b7a65d` chứa code, tài liệu và reports của đợt khởi tạo; được tạo local trước yêu cầu Git Auto Sync. Quy trình đồng bộ hiện hành xem AGENTS.md |
 
 ## Chức năng có implementation
 
@@ -49,3 +49,12 @@ Các ghi chú test/mock nằm trong DB tạm; không seed business data để gi
 20 regression tests đã qua, gồm backup/restore, nâng schema V1, auth, scope, revision, concurrent claim, recovery fence và provider loopback. 8 HTTP smoke checks đã qua với Uvicorn thật; không gọi AI thật. Dependency integrity, JS syntax, repository links/secrets và diff được ghi trạng thái cuối tại [TEST_REPORT](docs/TEST_REPORT.md). Không dùng các test này để tuyên bố năng lực nghiên cứu hoặc tác động SEO.
 
 Ưu tiên tiếp: P1-01 đầu vào VIMICRO; P1-02/03 data/worker foundation; P1-04/06 evidence và Memory; sau đó research/SEO/content pilot thật. Không cần trì hoãn tài liệu/code độc lập chỉ vì còn thiếu credential, nhưng không báo live integration thành công trước khi có bằng chứng.
+
+## Cập nhật 2026-11-30 — Git Auto Sync
+
+- Bổ sung quy tắc bắt buộc trong [AGENTS.md](AGENTS.md): kiểm status/diff, test và sửa lỗi, cập nhật tiến độ/changelog, rà secrets, stage đúng phạm vi, commit, push nhánh hiện tại và đối chiếu SHA remote.
+- Áp dụng cho mọi phiên sau; thay thế hướng dẫn cũ chỉ commit local khi được nhắc. Không force push, không ghi đè thay đổi người dùng, không xóa branch/lịch sử hoặc commit rỗng.
+- Tạo [CHANGELOG.md](CHANGELOG.md) để lưu lịch sử thay đổi. Repository đích là `lexuanmanh3/aibotmanh`, nhánh làm việc hiện tại `main`; trước nhiệm vụ không có thay đổi chưa commit và có commit khởi tạo local chưa sync.
+- Kiểm thử nhiệm vụ: 20/20 regression qua; `pip check` qua; kiểm tra 48 file văn bản không phát hiện vấn đề theo secret patterns/link checks hiện có; `git diff --check` qua. Warning deprecation HTTPX/TestClient đã được ghi nhận từ giai đoạn khởi tạo.
+- Trở ngại đồng bộ đã quan sát: Git CLI không lấy được credential cho repository private; fetch không tương tác trả `unable to get password from user`. GitHub connector đọc được nhánh `main` ở `06080a0`, nhưng không cung cấp Git transport credential để đẩy nguyên các commit local. Giữ nguyên lịch sử, không tái tạo commit khác trên remote để giả đồng bộ.
+- Kết quả push được xác nhận bằng SHA remote sau khi commit; xem báo cáo kết thúc nhiệm vụ/GitHub, không ghi trước trạng thái remote thành công trong tài liệu. Cần đăng nhập Git Credential Manager trên máy để gỡ trở ngại xác thực hiện tại.
