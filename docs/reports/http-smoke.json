@@ -1,7 +1,7 @@
 {
-  "timestamp_utc": "2026-11-29T18:40:55.334335+00:00",
+  "timestamp_utc": "2026-11-29T18:54:53.058825+00:00",
   "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
-  "passed": 14,
+  "passed": 18,
   "checks": [
     "public liveness HTTP 200",
     "real dashboard served",
@@ -16,6 +16,10 @@
     "worker missing credentials explicitly blocked",
     "worker blocked state persisted",
     "cancel blocked task is real action",
-    "project pause persisted through API"
+    "project pause persisted through API",
+    "knowledge ingestion persists candidate",
+    "unverified knowledge excluded from retrieval",
+    "owner confirms exact knowledge version",
+    "confirmed source retrieval retains honest provenance"
   ]
 }

@@ -16,6 +16,7 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | [Kiến trúc](ARCHITECTURE.md) | Multi-Agent/Multi-Project, model routing, worker và ranh giới tin cậy |
 | [Dữ liệu và API](DATA_API.md) | Schema hiện tại/đích, state machine, migration và hợp đồng API |
 | [Memory, Skills, Learning](MEMORY_SKILLS_LEARNING.md) | Provenance, retrieval, version, eval, promotion và quên dữ liệu |
+| [Knowledge runtime](KNOWLEDGE.md) | R02 text ingestion, owner verification, FTS5, versions, rollback/purge và giới hạn |
 | [VIMICRO](VIMICRO.md) | Pilot SEO/Content/Research/Memory, đầu vào thiếu và quy trình nghiệm thu |
 | [Bảo mật](SECURITY.md) | Threat model, dependency gate và quyền thực thi |
 | [Vận hành](OPERATIONS.md) | Khởi chạy, backup/restore, phục hồi và xử lý lỗi |

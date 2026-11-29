@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## R02 — Knowledge ingestion/retrieval/versioning chạy thực
+
+- R01 commit `46781ea`. Schema v5 thêm Knowledge/source versions/SHA256/FTS/events. Candidate không vào context trước owner review exact version; confirmed còn hạn mới retrieve, source URL vẫn provided_not_fetched, không giả crawl thành công.
+- Có revise→candidate, reject, rollback có attestation và purge snapshots/FTS; project/role/tool authorization trên list/search/versions/mutation. Guard recognizable/configured secrets, không đưa source instructions vào system/tool authority. Snapshot tampering bị chặn; không tuyên bố LLM miễn nhiễm injection.
+- Knowledge UI nhập→review→search/version/rollback/delete có action thật. Context lấy confirmed excerpt cùng offset/hash/provenance, manual Memory vẫn unverified; giới hạn source text16k UTF8 bytes, chưa embeddings/recall benchmark.
+- 60 regression/18 Uvicorn HTTP/18 Edge browser checks qua, model fixture được ghi rõ. R03 cần domain VIMICRO chính thức và nguồn/credentials/budget; chưa tự coi domain ví dụ trong simulation là tài sản đã được xác nhận. Git push vẫn thiếu credential.
+
 ## R01 — review upstream và adapter contracts
 
 - F07 commit `b819294`. Đọc manifest/LICENSE từ exact commits chính chủ của OpenClaw, GPT Researcher, Crawl4AI và n8n; lưu metadata/hash tại docs/reports/upstream-review.json, không clone/cài/chạy framework.

@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — R02 versioned Knowledge và verified local retrieval
+
+- Migration v5 thêm source snapshots/version hash, candidate/confirmed/rejected, expiry/owner attestation, rollback, purge và SQLite FTS5 project search.
+- Enforce scope/role/tool và source integrity; reject credential patterns/embedded-secret URLs trước persistence/model context. Confirmed snippets dùng provenance/offset/hash; provided_not_fetched được giữ nguyên.
+- Knowledge dashboard hoạt động thật; clear stale source search results/private views khi đổi project/revoke credential. 60 regression/18 HTTP/18 actual Edge checks; fixtures không là live AI/research business evidence.
+
 ## 2026-11-30 — R01 pinned OSS review và adapter contracts
 
 - Lưu pin nguồn, manifest/license hashes và runtime declarations từ repository chính chủ; xác nhận GPTR license metadata discrepancy, n8n SUL/EE và Crawl4AI attribution gate. Không cài framework hoặc chép source vào runtime.

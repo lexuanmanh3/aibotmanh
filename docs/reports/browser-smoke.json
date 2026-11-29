@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-11-29T18:41:46.226Z",
+  "timestamp_utc": "2026-11-29T18:57:44.497Z",
   "scope": "Actual installed headless browser and Uvicorn; isolated databases; model responses are deterministic TEST FIXTURE ONLY, not live AI",
   "browser": "msedge.exe",
-  "passed": 14,
+  "passed": 18,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -16,7 +16,11 @@
     "cancel action updates real task",
     "project switch removes VIMICRO memory",
     "untrusted markup rendered as text",
+    "knowledge candidate is excluded from retrieval",
+    "owner confirmed knowledge retrieves actual source excerpt",
+    "provided source is never labeled fetched",
     "mobile viewport has no horizontal overflow",
-    "reader sees one project and owner actions disabled"
+    "reader sees one project and owner actions disabled",
+    "revocation clears private UI state"
   ]
 }

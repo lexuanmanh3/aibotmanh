@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 
 from fastapi import HTTPException
+from aibotmanh.sensitive import reject_secrets
 
 
 @dataclass(frozen=True)
@@ -22,10 +23,10 @@ class AgentDefinition:
 
 REGISTRY = {
     'manager': AgentDefinition('manager', 'Điều phối', 'deterministic_router', capability_note='Giải project/ambiguity và tạo task; chưa LLM DAG planner.'),
-    'content': AgentDefinition('content', 'Nội dung', 'text_draft', ('draft.generate',), capability_note='Tạo bản nháp, cần người dùng kiểm chứng claim.'),
-    'research': AgentDefinition('research', 'Nghiên cứu', 'text_draft', ('draft.generate',), capability_note='Chỉ bản nháp/kế hoạch nghiên cứu; chưa web search/crawl.'),
-    'seo': AgentDefinition('seo', 'SEO', 'text_draft', ('draft.generate',), capability_note='Chỉ bản nháp; chưa có số liệu GSC/GA4/SERP.'),
-    'qa': AgentDefinition('qa', 'Kiểm duyệt', 'text_draft', ('draft.generate',), capability_note='Đề xuất kiểm tra bằng text; chưa QA độc lập cho publish.'),
+    'content': AgentDefinition('content', 'Nội dung', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Tạo bản nháp, cần người dùng kiểm chứng claim.'),
+    'research': AgentDefinition('research', 'Nghiên cứu', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Chỉ bản nháp/kế hoạch nghiên cứu; chưa web search/crawl.'),
+    'seo': AgentDefinition('seo', 'SEO', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Chỉ bản nháp; chưa có số liệu GSC/GA4/SERP.'),
+    'qa': AgentDefinition('qa', 'Kiểm duyệt', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Đề xuất kiểm tra bằng text; chưa QA độc lập cho publish.'),
     'design': AgentDefinition('design', 'Thiết kế', 'unavailable', capability_note='Chưa cấu hình/triển khai image adapter.'),
     'learning': AgentDefinition('learning', 'Học từ phản hồi', 'unavailable', capability_note='Chưa có candidate/evaluation pipeline.'),
 }
@@ -49,18 +50,37 @@ def words(text):
 
 
 def build_context(connection, project_id, task, budget_bytes=16000):
+    from aibotmanh.knowledge import retrieve
     project = dict(connection.execute('SELECT id,name,description FROM projects WHERE id=?', (project_id,)).fetchone())
+    reject_secrets(project['description']+'\n'+task['request'])
+    try:
+        candidates=retrieve(connection,project_id,task['request'],limit=5)
+    except HTTPException as error:
+        if error.status_code!=403:
+            raise
+        candidates=[]
+    knowledge,knowledge_bytes=[],0
+    for item in candidates:
+        size=len(item['excerpt'].encode())
+        if knowledge_bytes+size<=budget_bytes:
+            knowledge.append(item);knowledge_bytes+=size
     rows = connection.execute('SELECT id,content,created_at FROM memory WHERE project_id=? ORDER BY id DESC LIMIT 200', (project_id,)).fetchall()
     query = words(task['request'])
     ranked = sorted(rows, key=lambda row: (len(query & words(row['content'])), row['id']), reverse=True)
-    selected, used = [], 0
+    selected, used, redacted = [], 0, 0
     for row in ranked:
+        try:
+            reject_secrets(row['content'])
+        except HTTPException:
+            redacted+=1
+            continue
         size = len(row['content'].encode())
-        if used + size > budget_bytes:
+        if knowledge_bytes + used + size > budget_bytes:
             continue
         selected.append({**dict(row), 'provenance': 'manual_or_legacy_unverified'})
         used += size
         if len(selected) == 20:
             break
-    return {'project': project, 'memory': selected,
-            'context_limits': {'memory_candidates': len(rows), 'memory_bytes': used, 'memory_byte_limit': budget_bytes}}
+    return {'project': project, 'memory': selected, 'knowledge':knowledge,
+            'context_limits': {'memory_candidates': len(rows), 'memory_bytes': used, 'knowledge_bytes':knowledge_bytes,
+                               'memory_byte_limit': budget_bytes,'selected_text_bytes':used+knowledge_bytes,'redacted_memory_records':redacted}}

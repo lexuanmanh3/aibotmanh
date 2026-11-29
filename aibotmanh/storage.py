@@ -23,7 +23,7 @@ def connect(path: Path):
 def initialize(path: Path):
     with connect(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        if connection.execute("PRAGMA user_version").fetchone()[0] > 4:
+        if connection.execute("PRAGMA user_version").fetchone()[0] > 5:
             raise RuntimeError("Database schema is newer than this application")
         statements = [
             "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL)",
@@ -69,6 +69,18 @@ def initialize(path: Path):
                task_id INTEGER NOT NULL REFERENCES tasks(id),artifact_version_id TEXT NOT NULL REFERENCES artifact_versions(id),
                content_hash TEXT NOT NULL,action TEXT NOT NULL,destination TEXT NOT NULL,expires_at REAL NOT NULL,
                status TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            """CREATE TABLE IF NOT EXISTS knowledge_items(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               title TEXT NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL,current_version TEXT,
+               expires_at REAL,confirmed_by TEXT,attestation TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+               UNIQUE(project_id,id))""",
+            """CREATE TABLE IF NOT EXISTS knowledge_versions(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL,item_id TEXT NOT NULL,
+               version INTEGER NOT NULL,content TEXT NOT NULL,content_hash TEXT NOT NULL,source_label TEXT NOT NULL,
+               source_url TEXT NOT NULL,source_status TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+               FOREIGN KEY(project_id,item_id) REFERENCES knowledge_items(project_id,id),UNIQUE(item_id,version))""",
+            """CREATE TABLE IF NOT EXISTS knowledge_events(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               item_id TEXT NOT NULL REFERENCES knowledge_items(id),version_id TEXT,event TEXT NOT NULL,
+               actor_role TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(version_id UNINDEXED,content,tokenize='unicode61 remove_diacritics 2')",
         ]
         for statement in statements:
             connection.execute(statement)
@@ -101,4 +113,6 @@ def initialize(path: Path):
         connection.execute("CREATE INDEX IF NOT EXISTS usage_project ON usage_reservations(project_id,state)")
         connection.execute("CREATE INDEX IF NOT EXISTS artifacts_project_task ON artifact_versions(project_id,task_id,version)")
         connection.execute("CREATE INDEX IF NOT EXISTS approvals_task ON approvals(project_id,task_id,status)")
-        connection.execute("PRAGMA user_version=4")
+        connection.execute("CREATE INDEX IF NOT EXISTS knowledge_project_status ON knowledge_items(project_id,status)")
+        connection.execute("CREATE INDEX IF NOT EXISTS knowledge_versions_scope ON knowledge_versions(project_id,item_id,version)")
+        connection.execute("PRAGMA user_version=5")

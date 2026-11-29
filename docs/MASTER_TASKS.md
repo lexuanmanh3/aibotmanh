@@ -12,7 +12,7 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 
 ## P1 Research and execution
 - [x] R01 Review OpenClaw/GPT Researcher/n8n/Crawl4AI alternatives and licenses; document ADR and adapter contracts, no redundant orchestration.
-- [ ] R02 Scoped knowledge ingestion, retrieval, source verification and versions; acceptance: S04 isolation, S06 injection.
+- [x] R02 Scoped knowledge ingestion, retrieval, source verification and versions; acceptance: S04 isolation, S06 injection.
 - [ ] R03 Search/crawl and GSC/GA4/SERP adapters, research report; acceptance: S02 evidence, missing credentials clearly blocked.
 - [ ] R04 SEO analysis, goals and experiment planning; acceptance: real provenance, hypothesis and rollback.
 - [ ] R05 Content/Design/QA pipeline, versioned artifacts; acceptance: S01 revision and evidence tests.
@@ -39,5 +39,6 @@ Complete vertical slices, not placeholder modules. Every task: scope, test evide
 - F06: code-versioned capability/tool/schema registry, actual lease state, project resolver with clarification/no task on ambiguity, scoped relevance/byte-bounded context, text adapter integration. 51 regression/14 HTTP checks pass; draft execution tests are explicitly labeled mocks, not real model qualification. Research/SEO remain draft-only; Design is unavailable, not fabricated output.
 - F07: Vietnamese responsive dashboard with actual overview/jobs/agents/tasks/timeline/artifact versions/approvals/Memory/usage/settings, auth roles and stale-project-response guards. 52 regression, 14 real HTTP and 14 installed Edge browser checks pass. Browser model is explicitly a deterministic fixture; Research/Learning/advanced S07 pages and full U01 remain incomplete/unavailable.
 - R01: [ADAPTER_CONTRACTS](ADAPTER_CONTRACTS.md), ADR and official pinned manifest/license review in [upstream-review](reports/upstream-review.json). No framework installed/executed; unresolved GPTR license metadata and browser/runtime/security gates remain prerequisites for adoption, not live integration success.
+- R02: [KNOWLEDGE](KNOWLEDGE.md): persisted text/version/hash/provenance, candidate→owner confirmation, expiry/reject/rollback/purge, scoped FTS5 retrieval and bounded model context, secret/injection guards. 60 regression/18 HTTP and 18 browser checks; model fixture explicit. Owner attestation is not live source fetch/scientific validation; embedding/web ingestion still absent. R03 requires confirmed VIMICRO domain/source access/config before live research.
 - Git push: BLOCKED by missing Git transport credentials (`unable to get password from user`); GitHub connector can read the private repository. Commit locally after each completed task and report actual push state; never fabricate remote sync or replace histories.
 - Live provider/search/analytics/publishing/Drive/Zalo: BLOCKED until owner supplies scoped credentials/configuration/budget. Contract fixtures do not imply live integration complete.

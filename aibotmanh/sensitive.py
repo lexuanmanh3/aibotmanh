@@ -1,0 +1,33 @@
+"""Reject recognizable secrets before they enter project context or model prompts."""
+
+import os
+import re
+
+from fastapi import HTTPException
+
+PATTERNS = [
+    re.compile(r'\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}'),
+    re.compile(r'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b'),
+    re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'),
+    re.compile(r'(?i)\b(?:password|api[_ -]?key|access[_ -]?token)\s*[:=]\s*[\"\x27]?[A-Za-z0-9_+/=-]{20,}'),
+]
+
+
+def reject_secrets(text):
+    configured = [os.getenv(name, '') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY')]
+    if any(pattern.search(text) for pattern in PATTERNS) or any(len(value)>=16 and value in text for value in configured):
+        raise HTTPException(422, 'Sensitive credential pattern detected; remove secrets before saving or sending to a model')
+
+
+def safe_url(value):
+    from urllib.parse import urlsplit, parse_qsl
+    if not value:
+        return
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError()
+        if any(key.lower() in ('token','key','api_key','access_token','password','secret') for key,_ in parse_qsl(parsed.query)):
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422, 'Source URL must be HTTP(S) without embedded credentials or secret query parameters') from None

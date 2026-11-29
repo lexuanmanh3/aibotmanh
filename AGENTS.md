@@ -7,7 +7,7 @@ Read docs/MASTER_PLAN.md, docs/SYSTEM_BLUEPRINT.md, docs/SYSTEM_SIMULATION.md, d
 
 AIBotManh là Personal AI OS, VIMICRO là dự án đầu tiên; ưu tiên SEO, Content, Research, Memory. Đọc `PROGRESS.md`, `ROADMAP.md`, `docs/AUDIT.md`, `docs/ARCHITECTURE.md` và tài liệu module liên quan trước khi sửa.
 
-Runtime local dùng FastAPI + SQLite với owner token và credential reader/editor theo project; schema v4. Policy/budget/exact-version approvals ? `policy.py`; kh?ng d?ng cost unknown nh? 0. Durable queue ? `queue.py`, worker CLI `scripts/worker.py`; ch? retry t? ??ng tr??c external dispatch, sau dispatch ph?i ??i so?t. Code module hóa trong `aibotmanh/api.py`, `auth.py`, `schemas.py`, `tasks.py`, `storage.py`; `app.py` là ASGI entry point. Không gọi nhãn agent là runtime Multi-Agent. Không báo Research, SEO, tự học, scheduler hay tích hợp là hoàn thành dựa trên mock, dữ liệu mẫu hoặc thiết kế.
+Runtime local dùng FastAPI + SQLite với owner token và credential reader/editor theo project; schema v5. Knowledge R02 ? `knowledge.py`/`sensitive.py`, FTS5 v? owner attestation; provided_not_fetched kh?ng l? web crawl. Policy/budget/exact-version approvals ? `policy.py`; kh?ng d?ng cost unknown nh? 0. Durable queue ? `queue.py`, worker CLI `scripts/worker.py`; ch? retry t? ??ng tr??c external dispatch, sau dispatch ph?i ??i so?t. Code module hóa trong `aibotmanh/api.py`, `auth.py`, `schemas.py`, `tasks.py`, `storage.py`; `app.py` là ASGI entry point. Không gọi nhãn agent là runtime Multi-Agent. Không báo Research, SEO, tự học, scheduler hay tích hợp là hoàn thành dựa trên mock, dữ liệu mẫu hoặc thiết kế.
 
 ## Bản đồ mã nguồn
 

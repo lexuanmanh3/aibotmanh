@@ -6,7 +6,8 @@ import time
 
 from fastapi import HTTPException
 
-BUILTIN_DEFAULTS = {"draft.generate": True, "draft.accept": True, "external.publish": False}
+BUILTIN_DEFAULTS = {"draft.generate": True, "draft.accept": True, "external.publish": False,
+                    'knowledge.ingest': True, 'knowledge.read': True}
 
 
 def require_tool(connection, project_id, tool):

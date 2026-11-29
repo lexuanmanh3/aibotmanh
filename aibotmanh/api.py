@@ -15,12 +15,14 @@ from fastapi.responses import FileResponse
 from aibotmanh.auth import Principal, authenticate, authorize, check_owner_token, owner_only, token_hash
 from aibotmanh.config import RuntimeSettings
 from aibotmanh.middleware import BodyLimitMiddleware
-from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, ManagerRequest, Memory, Pause, Project, Review, Task, ToolPermission
+from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, KnowledgeCreate, KnowledgeReview, KnowledgeRollback, KnowledgeVersion, ManagerRequest, Memory, Pause, Project, Review, Task, ToolPermission
 from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY
 from aibotmanh.manager import resolve
 from aibotmanh.providers import ConfigurationError, ModelSettings
+from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
+from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import connect, initialize
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
 
@@ -48,6 +50,7 @@ def create_app(db_path: Path | None = None):
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
     service = TaskService(path)
     queue = DurableQueue(path, settings.worker_lease_seconds)
+    knowledge_service = KnowledgeService(path)
 
     @app.middleware("http")
     async def private_response_headers(request, call_next):
@@ -135,6 +138,7 @@ def create_app(db_path: Path | None = None):
     @app.post("/api/projects")
     def add_project(project: Project, principal: Identity):
         owner_only(principal)
+        reject_secrets(project.name+'\n'+project.description)
         try:
             with connect(path) as connection:
                 return {"id": connection.execute("INSERT INTO projects(name,description) VALUES(?,?)", (project.name, project.description)).lastrowid}
@@ -188,6 +192,7 @@ def create_app(db_path: Path | None = None):
 
     @app.post('/api/manager/tasks')
     def manager_task(value: ManagerRequest, principal: Identity):
+        reject_secrets(value.request)
         with connect(path) as connection:
             resolution = resolve(connection, principal, value.request, value.project_id)
             if resolution['status'] != 'resolved':
@@ -210,6 +215,7 @@ def create_app(db_path: Path | None = None):
     @app.post("/api/tasks")
     def add_task(task: Task, principal: Identity):
         authorize(principal, task.project_id, write=True)
+        reject_secrets(task.request)
         with connect(path) as connection:
             project_exists(connection, task.project_id)
             agent = task.agent or route(task.request)
@@ -227,9 +233,71 @@ def create_app(db_path: Path | None = None):
     @app.post("/api/memory")
     def add_memory(memory: Memory, principal: Identity):
         authorize(principal, memory.project_id, write=True)
+        reject_secrets(memory.content)
         with connect(path) as connection:
             project_exists(connection, memory.project_id)
             return {"id": connection.execute("INSERT INTO memory(project_id,content) VALUES(?,?)", (memory.project_id, memory.content)).lastrowid}
+
+    @app.get('/api/knowledge')
+    def knowledge_items(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        from aibotmanh.policy import require_tool
+        authorize(principal,project_id)
+        with connect(path) as connection:
+            project_exists(connection,project_id)
+            require_tool(connection,project_id,'knowledge.read')
+            return [dict(row) for row in connection.execute('SELECT * FROM knowledge_items WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?', (project_id,limit,offset))]
+
+    @app.post('/api/knowledge')
+    def ingest_knowledge(project_id: ProjectId, value: KnowledgeCreate, principal: Identity):
+        authorize(principal,project_id,write=True)
+        return knowledge_service.create(project_id,value,principal.role)
+
+    @app.get('/api/knowledge/search')
+    def search_knowledge(project_id: ProjectId, principal: Identity, q: str = Query(min_length=1,max_length=1000), limit: int = Query(10,ge=1,le=20)):
+        authorize(principal,project_id)
+        with connect(path) as connection:
+            project_exists(connection,project_id)
+            return retrieve(connection,project_id,q,limit)
+
+    @app.get('/api/knowledge/{item_id}/versions')
+    def knowledge_versions(item_id: str, project_id: ProjectId, principal: Identity):
+        from aibotmanh.policy import require_tool
+        authorize(principal,project_id)
+        with connect(path) as connection:
+            find_item(connection,item_id,project_id)
+            require_tool(connection,project_id,'knowledge.read')
+            return [dict(row) for row in connection.execute('SELECT * FROM knowledge_versions WHERE item_id=? AND project_id=? ORDER BY version DESC',(item_id,project_id))]
+
+    @app.get('/api/knowledge/{item_id}')
+    def knowledge_item(item_id: str, project_id: ProjectId, principal: Identity):
+        from aibotmanh.policy import require_tool
+        authorize(principal,project_id)
+        with connect(path) as connection:
+            require_tool(connection,project_id,'knowledge.read')
+            return dict(find_item(connection,item_id,project_id))
+
+    @app.post('/api/knowledge/{item_id}/versions')
+    def revise_knowledge(item_id: str, project_id: ProjectId, value: KnowledgeVersion, principal: Identity):
+        authorize(principal,project_id,write=True)
+        return knowledge_service.revise(item_id,project_id,value,principal.role)
+
+    @app.post('/api/knowledge/{item_id}/review')
+    def review_knowledge(item_id: str, project_id: ProjectId, value: KnowledgeReview, principal: Identity):
+        authorize(principal,project_id,write=True)
+        owner_only(principal)
+        return knowledge_service.review(item_id,project_id,value)
+
+    @app.post('/api/knowledge/{item_id}/rollback')
+    def rollback_knowledge(item_id: str, project_id: ProjectId, value: KnowledgeRollback, principal: Identity):
+        authorize(principal,project_id,write=True)
+        owner_only(principal)
+        return knowledge_service.rollback(item_id,project_id,value)
+
+    @app.delete('/api/knowledge/{item_id}')
+    def delete_knowledge(item_id: str, project_id: ProjectId, principal: Identity):
+        authorize(principal,project_id,write=True)
+        owner_only(principal)
+        return knowledge_service.delete(item_id,project_id)
 
     @app.get("/api/tasks/{task_id}/events")
     def events(task_id: int, project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):

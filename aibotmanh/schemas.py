@@ -57,10 +57,33 @@ class Budget(Input):
 
 
 class ToolPermission(Input):
-    tool: Literal["draft.generate", "draft.accept", "external.publish"]
+    tool: Literal["draft.generate", "draft.accept", "external.publish", "knowledge.ingest", "knowledge.read"]
     enabled: bool
 
 
 class ManagerRequest(Input):
     request: str = Field(min_length=1, max_length=10000)
     project_id: int | None = Field(default=None, gt=0)
+
+
+class KnowledgeVersion(Input):
+    content: str = Field(min_length=1, max_length=200000)
+    source_label: str = Field(min_length=1, max_length=500)
+    source_url: str = Field(default='', max_length=2000)
+
+
+class KnowledgeCreate(KnowledgeVersion):
+    title: str = Field(min_length=1, max_length=200)
+    kind: Literal['policy','preference','fact','reference'] = 'reference'
+    expires_at: float | None = Field(default=None, gt=0)
+
+
+class KnowledgeReview(Input):
+    version_id: str = Field(min_length=1, max_length=64)
+    decision: Literal['confirm','reject']
+    attestation: str = Field(min_length=1, max_length=2000)
+
+
+class KnowledgeRollback(Input):
+    version_id: str = Field(min_length=1, max_length=64)
+    attestation: str = Field(min_length=1, max_length=2000)

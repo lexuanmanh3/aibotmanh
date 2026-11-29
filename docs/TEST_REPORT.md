@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử khởi tạo
 
+R02: **60 regression, 18 real HTTP và 18 installed Edge checks qua**. Reports JSON ghi lần chạy cuối. Kiểm Knowledge candidate/confirmation/source_status, stale/version/rollback/reject/expiry/purge, cross-project read/write/search, secret rejection, hash tamper, bounded excerpt/restart, untrusted source chỉ ở user context. Browser thêm candidate exclusion→owner confirmation→source retrieval, revoked-token logout. Không chứng minh semantic recall, scientific truth, live crawl hoặc AI quality.
+
 F07: **52 regression, 14 HTTP và 14 actual browser checks qua**. [Browser report](reports/browser-smoke.json) ghi scope: installed Edge headless + real Uvicorn, model TEST FIXTURE ONLY. Kiểm login/token storage, actual idle/queued/review/approved/blocked/cancelled, immutable versions/revision/binding, project switch, text rendering chống markup, mobile overflow và reader controls. Hai race detail/project switch được sửa sau failed browser runs; report chỉ ghi lần pass cuối. Sandbox browser ban đầu không load localhost; lần kiểm có kết quả chạy qua escalation được phép, không cài browser.
 
 F06: 51 regression/14 HTTP checks qua, gồm ambiguity không tạo task, authorized project resolution, registry actual lease state, relevant older Memory/context bytes và unavailable Design. Draft tests explicitly mock; không AI quality/live integration claim.

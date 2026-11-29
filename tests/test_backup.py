@@ -20,7 +20,7 @@ class BackupTests(unittest.TestCase):
             initialize(restored)
             with connect(restored) as connection:
                 self.assertEqual(connection.execute("SELECT content FROM memory WHERE id=4").fetchone()[0], "BACKUP TEST FIXTURE")
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 5)
                 self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
 
     def test_no_overwrite_or_accidental_creation_of_missing_source(self):

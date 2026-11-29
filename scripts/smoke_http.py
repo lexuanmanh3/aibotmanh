@@ -87,6 +87,15 @@ def main():
                       data=json.dumps({"paused": True}).encode(), headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
                 with opener.open(req, timeout=2) as paused:
                     check("project pause persisted through API", paused.status == 200 and json.load(paused)["paused"])
+                status, body = request(f'/api/knowledge?project_id={project}', {'title':'HTTP KNOWLEDGE TEST','content':'smoke knowledge TEST FIXTURE ONLY','source_label':'Supplied HTTP test text'})
+                knowledge = json.loads(body)
+                check('knowledge ingestion persists candidate', status == 200 and knowledge['status'] == 'candidate')
+                status, body = request(f'/api/knowledge/search?project_id={project}&q=smoke')
+                check('unverified knowledge excluded from retrieval', status == 200 and json.loads(body) == [])
+                status, body = request(f"/api/knowledge/{knowledge['id']}/review?project_id={project}", {'version_id':knowledge['version_id'],'decision':'confirm','attestation':'OWNER HTTP TEST FIXTURE reviewed supplied text'})
+                check('owner confirms exact knowledge version', status == 200 and json.loads(body)['status'] == 'confirmed')
+                status, body = request(f'/api/knowledge/search?project_id={project}&q=smoke')
+                check('confirmed source retrieval retains honest provenance', status == 200 and json.loads(body)[0]['source_status'] == 'provided_not_fetched')
             finally:
                 server.terminate()
                 try:
