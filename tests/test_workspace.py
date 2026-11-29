@@ -12,7 +12,9 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-import app as workspace
+from fastapi import HTTPException
+from aibotmanh.api import create_app
+from aibotmanh.auth import authenticate
 from aibotmanh.providers import ProviderError
 from aibotmanh.storage import connect, initialize
 
@@ -28,10 +30,7 @@ class WorkspaceTests(unittest.TestCase):
         self.env = patch.dict(os.environ, env, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
-        self.db_patch = patch.object(workspace, "DB", self.path)
-        self.db_patch.start()
-        self.addCleanup(self.db_patch.stop)
-        self.client = TestClient(workspace.app)
+        self.client = TestClient(create_app(self.path))
         self.client.__enter__()
         self.addCleanup(self.client.__exit__, None, None, None)
         self.client.headers["Authorization"] = "Bearer " + self.token
@@ -59,8 +58,9 @@ class WorkspaceTests(unittest.TestCase):
     def test_auth_fails_closed_and_unicode_does_not_crash(self):
         self.assertEqual(self.client.get("/api/projects", headers={"Authorization": "wrong"}).status_code, 401)
         # httpx disallows non-ASCII headers on the wire; exercise the ASGI dependency directly.
-        with self.assertRaises(workspace.HTTPException) as raised:
-            workspace.auth("Bearer tiếng-Việt")
+        with self.assertRaises(HTTPException) as raised:
+            from starlette.requests import Request
+            authenticate(Request({"type": "http", "app": self.client.app}), "Bearer tiếng-Việt")
         self.assertEqual(raised.exception.status_code, 401)
         with patch.dict(os.environ, {"APP_TOKEN": "short"}):
             self.assertEqual(self.client.get("/api/projects").status_code, 503)
@@ -120,7 +120,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_draft_revision_approval_and_memory_is_not_auto_learned(self):
         task = self.task("Original request")
         before = self.client.get(f"/api/memory?project_id={self.project}").json()
-        with patch("app.create_provider") as factory:
+        with patch("aibotmanh.tasks.create_provider") as factory:
             factory.return_value.generate.return_value = "TEST FIXTURE ONLY: draft"
             self.assertEqual(self.client.post(self.url(task, "run")).json()["status"], "review")
             self.assertEqual(self.client.post(self.url(task, "run")).status_code, 409)
@@ -139,7 +139,7 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_model_failure_is_sanitized_and_retry_is_manual(self):
         task = self.task()
-        with patch("app.create_provider") as factory:
+        with patch("aibotmanh.tasks.create_provider") as factory:
             factory.return_value.generate.side_effect = ProviderError("private-secret-and-prompt")
             response = self.client.post(self.url(task, "run"))
             self.assertEqual(response.status_code, 502)
@@ -156,7 +156,7 @@ class WorkspaceTests(unittest.TestCase):
             if not release.wait(10):
                 raise ProviderError("test timeout")
             return "TEST FIXTURE ONLY"
-        with patch("app.create_provider") as factory, concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        with patch("aibotmanh.tasks.create_provider") as factory, concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             factory.return_value.generate.side_effect = generate
             first = pool.submit(self.client.post, self.url(task, "run"))
             try:
@@ -175,7 +175,7 @@ class WorkspaceTests(unittest.TestCase):
                 connection.execute("UPDATE tasks SET started_at=? WHERE id=?", (int(time.time()) - 301, task))
             self.assertEqual(self.client.post(self.url(task, "recover")).json()["status"], "failed")
             return "TEST FIXTURE ONLY: must be discarded"
-        with patch("app.create_provider") as factory:
+        with patch("aibotmanh.tasks.create_provider") as factory:
             factory.return_value.generate.side_effect = late_result
             self.assertEqual(self.client.post(self.url(task, "run")).status_code, 409)
             self.assertEqual(factory.return_value.generate.call_count, 1)
@@ -186,13 +186,32 @@ class WorkspaceTests(unittest.TestCase):
         other = self.client.post("/api/projects", json={"name": "OTHER-TEST-PROJECT"}).json()["id"]
         self.client.post("/api/memory", json={"project_id": other, "content": "OTHER-PROJECT-PRIVATE-TEST"})
         task = self.task()
-        with patch("app.create_provider") as factory:
+        with patch("aibotmanh.tasks.create_provider") as factory:
             factory.return_value.generate.return_value = "TEST FIXTURE ONLY"
             self.assertEqual(self.client.post(self.url(task, "run")).status_code, 200)
             self.assertNotIn("OTHER-PROJECT-PRIVATE-TEST", str(factory.return_value.generate.call_args))
 
 
 class MigrationTests(unittest.TestCase):
+    def test_schema_v1_preserves_reviews_and_active_run_during_upgrade(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v1.db"
+            with connect(path) as connection:
+                connection.executescript(Path(__file__).with_name("fixtures").joinpath("schema_v0.sql").read_text(encoding="utf-8"))
+                connection.execute("ALTER TABLE tasks ADD COLUMN run_token TEXT")
+                connection.execute("ALTER TABLE tasks ADD COLUMN started_at INTEGER")
+                connection.execute("CREATE TABLE task_reviews(id INTEGER PRIMARY KEY,task_id INTEGER REFERENCES tasks(id),action TEXT,feedback TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+                connection.execute("INSERT INTO projects(name,description) VALUES('VIMICRO','v1 fixture')")
+                connection.execute("INSERT INTO tasks(project_id,request,agent,status,result,run_token,started_at) VALUES(1,'v1 fixture','content','running','preserved','fixture-run',123)")
+                connection.execute("INSERT INTO task_reviews(task_id,action,feedback) VALUES(1,'revise','preserved feedback')")
+                connection.execute("PRAGMA user_version=1")
+            initialize(path)
+            with connect(path) as connection:
+                task = connection.execute("SELECT * FROM tasks WHERE id=1").fetchone()
+                self.assertEqual((task['result'], task['run_token'], task['started_at']), ('preserved', 'fixture-run', 123))
+                self.assertEqual(connection.execute("SELECT feedback FROM task_reviews").fetchone()[0], 'preserved feedback')
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
+
     def test_original_schema_upgrades_without_losing_records(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "old.db"
@@ -211,7 +230,7 @@ class MigrationTests(unittest.TestCase):
                 self.assertIsNone(row["started_at"])
                 self.assertEqual(connection.execute("SELECT count(*) FROM memory").fetchone()[0], 4)
                 self.assertEqual(connection.execute("SELECT content FROM memory WHERE id=1").fetchone()[0], "preserve legacy memory fixture")
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
                 self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 

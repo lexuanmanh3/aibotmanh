@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — F02 backend modules và scoped credentials
+
+- Tách API, authentication/authorization, schemas và domain task khỏi app.py; thêm app factory, giữ API draft hiện có.
+- SQLite migration v2 giữ dữ liệu v0/v1; thêm credential theo project reader/editor, hash-only storage, owner issuance/revoke, bảo vệ mọi retrieval/action và owner-only approval.
+- 25 regression và 8 HTTP smoke qua; kiểm isolation/role/revoke/restart và bảo toàn migration. Không gọi đây là PostgreSQL RLS hoặc live AI qualification.
+
 ## 2026-11-30 — F01 audit theo bộ đặc tả chính thức
 
 - Merge nguyên commit tài liệu upstream `fb425cd` với lịch sử local; giải conflict AGENTS bằng giữ chỉ dẫn chính thức và quy tắc an toàn/Auto Sync.

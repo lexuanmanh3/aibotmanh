@@ -1,5 +1,11 @@
 # Dữ liệu, trạng thái và API
 
+## Runtime bổ sung F02 (ưu tiên hơn mô tả v1 lịch sử bên dưới)
+
+Schema hiện tại v2 thêm `project_credentials(id,project_id,token_hash,label,role,created_at,revoked_at)`. Owner APP_TOKEN có mọi dự án; credential reader/editor giới hạn một project, đọc/ghi được kiểm server-side. Editor không thể approve hoặc tự cấp quyền; reader không ghi. Owner-only GET/POST `/api/projects/{project_id}/credentials` và DELETE `/api/projects/{project_id}/credentials/{id}` quản lý metadata/thu hồi. POST trả token một lần; hash không xuất qua GET, không gửi token vào model. Mỗi token sinh ngẫu nhiên 32 byte; thu hồi có hiệu lực request tiếp theo. Không có PostgreSQL RLS trong backend SQLite.
+
+Module `api.py`/`auth.py`/`schemas.py`/`tasks.py`/`storage.py`; `app.py` chỉ ASGI entry. Migration v0/v1→v2 additive và idempotent; không làm mất request/result/review hay active run token. Revoke không hủy tác vụ đang chạy: cancel/queue nằm F03.
+
 ## Schema đang chạy
 
 SQLite `PRAGMA user_version=1`, foreign keys bật trên mỗi connection, transaction write tách khỏi mạng. Migration giữ bốn bảng gốc và thêm cột/bảng/index; không xóa hoặc tái phân loại dữ liệu cũ.

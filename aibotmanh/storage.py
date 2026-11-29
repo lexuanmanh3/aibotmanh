@@ -21,7 +21,7 @@ def connect(path: Path):
 def initialize(path: Path):
     with connect(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        if connection.execute("PRAGMA user_version").fetchone()[0] > 1:
+        if connection.execute("PRAGMA user_version").fetchone()[0] > 2:
             raise RuntimeError("Database schema is newer than this application")
         statements = [
             "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL)",
@@ -35,6 +35,10 @@ def initialize(path: Path):
             """CREATE TABLE IF NOT EXISTS task_reviews(id INTEGER PRIMARY KEY,task_id INTEGER NOT NULL REFERENCES tasks(id),
                action TEXT NOT NULL CHECK(action IN ('approve','revise')),feedback TEXT NOT NULL,
                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            """CREATE TABLE IF NOT EXISTS project_credentials(
+               id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),token_hash TEXT UNIQUE NOT NULL,
+               label TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('reader','editor')),
+               created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,revoked_at INTEGER)""",
         ]
         for statement in statements:
             connection.execute(statement)
@@ -56,4 +60,5 @@ def initialize(path: Path):
             connection.execute("""INSERT INTO memory(project_id,content) SELECT ?,?
                                 WHERE NOT EXISTS(SELECT 1 FROM memory WHERE project_id=? AND content=?)""",
                                (project_id, policy, project_id, policy))
-        connection.execute("PRAGMA user_version=1")
+        connection.execute("CREATE INDEX IF NOT EXISTS credentials_project ON project_credentials(project_id,id)")
+        connection.execute("PRAGMA user_version=2")

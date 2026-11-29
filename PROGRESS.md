@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## F02 — backend module hóa và project authorization
+
+- F01 commit `3c44279` giữ cả lịch sử local và upstream `fb425cd`. F02 tách ASGI entry/API, input schemas, authorization và domain task; `create_app(path)` cho cấu hình/test DB độc lập, import không ghi disk.
+- Schema v2 thêm project credentials reader/editor, SHA256 token hash, owner-only issuance/revoke. Mọi project read/write có kiểm scope; owner-only approval; reader không ghi; editor không cấp quyền/approve. Owner vẫn có mọi project.
+- 25 regression tests và 8 HTTP smoke qua, có migration v0/v1 giữ feedback/run state, scope/roles/hash/revoke/restart. Credential thật không nằm repository. Không triển khai PostgreSQL/RLS hoặc live provider trong F02.
+- Push từng nhiệm vụ vẫn BLOCKED do Git transport credential; tiếp tục commit local, không tuyên bố remote đã sync.
+
 ## Checklist chính thức — F01, 2026-11-30
 
 - Đọc đầy đủ sáu tài liệu chính thức ở upstream `fb425cd`; nhập Git objects qua connector với kiểm SHA và merge bảo toàn lịch sử local/upstream. Giữ các quy tắc an toàn/Auto Sync khi giải conflict AGENTS.

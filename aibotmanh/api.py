@@ -1,0 +1,152 @@
+"""FastAPI routing with authorization on every project retrieval and mutation."""
+
+from contextlib import asynccontextmanager
+import os
+from pathlib import Path
+import secrets
+import sqlite3
+import time
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+
+from aibotmanh.auth import Principal, authenticate, authorize, owner_only, token_hash
+from aibotmanh.schemas import Credential, Memory, Project, Review, Task
+from aibotmanh.storage import connect, initialize
+from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
+
+ROOT = Path(__file__).resolve().parents[1]
+Identity = Annotated[Principal, Depends(authenticate)]
+ProjectId = Annotated[int, Query(gt=0)]
+Limit = Annotated[int, Query(ge=1, le=100)]
+Offset = Annotated[int, Query(ge=0)]
+
+
+def create_app(db_path: Path | None = None):
+    configured = Path(os.getenv("DB_PATH", "data/workspace.db")) if db_path is None else Path(db_path)
+    path = configured if configured.is_absolute() else ROOT / configured
+
+    @asynccontextmanager
+    async def lifespan(application):
+        initialize(path)
+        yield
+
+    app = FastAPI(title="AIBotManh", version="1.2.0", lifespan=lifespan)
+    app.state.db_path = path
+    service = TaskService(path)
+
+    @app.get("/")
+    def home():
+        return FileResponse(ROOT / "index.html", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/api/projects")
+    def projects(principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        with connect(path) as connection:
+            if principal.owner:
+                rows = connection.execute("SELECT * FROM projects ORDER BY id LIMIT ? OFFSET ?", (limit, offset))
+            else:
+                rows = connection.execute("SELECT * FROM projects WHERE id=? LIMIT ? OFFSET ?", (principal.project_id, limit, offset))
+            return [dict(row) for row in rows]
+
+    @app.post("/api/projects")
+    def add_project(project: Project, principal: Identity):
+        owner_only(principal)
+        try:
+            with connect(path) as connection:
+                return {"id": connection.execute("INSERT INTO projects(name,description) VALUES(?,?)", (project.name, project.description)).lastrowid}
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "Project exists") from None
+
+    @app.get("/api/projects/{project_id}/credentials")
+    def credentials(project_id: int, principal: Identity):
+        owner_only(principal)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            return [dict(row) for row in connection.execute("SELECT id,label,role,created_at,revoked_at FROM project_credentials WHERE project_id=? ORDER BY id", (project_id,))]
+
+    @app.post("/api/projects/{project_id}/credentials")
+    def add_credential(project_id: int, value: Credential, principal: Identity):
+        owner_only(principal)
+        token = secrets.token_urlsafe(32)
+        credential_id = secrets.token_hex(12)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            connection.execute("INSERT INTO project_credentials(id,project_id,token_hash,label,role) VALUES(?,?,?,?,?)", (credential_id, project_id, token_hash(token), value.label, value.role))
+        # Secret is returned once to the owner; never stored in plaintext or sent to models.
+        return {"id": credential_id, "token": token, "role": value.role}
+
+    @app.delete("/api/projects/{project_id}/credentials/{credential_id}")
+    def revoke_credential(project_id: int, credential_id: str, principal: Identity):
+        owner_only(principal)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            if not connection.execute("UPDATE project_credentials SET revoked_at=? WHERE id=? AND project_id=? AND revoked_at IS NULL", (int(time.time()), credential_id, project_id)).rowcount:
+                raise HTTPException(404, "Active credential not found")
+        return {"status": "revoked"}
+
+    @app.get("/api/agents")
+    def agents(principal: Identity):
+        return AGENTS
+
+    @app.get("/api/tasks")
+    def tasks(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            return [dict(row) for row in connection.execute("""SELECT id,project_id,request,agent,status,result,created_at,started_at
+                         FROM tasks WHERE project_id=? ORDER BY id DESC LIMIT ? OFFSET ?""", (project_id, limit, offset))]
+
+    @app.post("/api/tasks")
+    def add_task(task: Task, principal: Identity):
+        authorize(principal, task.project_id, write=True)
+        with connect(path) as connection:
+            project_exists(connection, task.project_id)
+            agent = route(task.request)
+            task_id = connection.execute("INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?)", (task.project_id, task.request, agent)).lastrowid
+            connection.execute("INSERT INTO logs(task_id,event) VALUES(?,?)", (task_id, "created"))
+            return {"id": task_id, "agent": agent, "status": "pending"}
+
+    @app.get("/api/memory")
+    def memories(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            return [dict(row) for row in connection.execute("SELECT * FROM memory WHERE project_id=? ORDER BY id DESC LIMIT ? OFFSET ?", (project_id, limit, offset))]
+
+    @app.post("/api/memory")
+    def add_memory(memory: Memory, principal: Identity):
+        authorize(principal, memory.project_id, write=True)
+        with connect(path) as connection:
+            project_exists(connection, memory.project_id)
+            return {"id": connection.execute("INSERT INTO memory(project_id,content) VALUES(?,?)", (memory.project_id, memory.content)).lastrowid}
+
+    @app.get("/api/tasks/{task_id}/events")
+    def events(task_id: int, project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            find_task(connection, task_id, project_id)
+            return [dict(row) for row in connection.execute("SELECT id,event,created_at FROM logs WHERE task_id=? ORDER BY id DESC LIMIT ? OFFSET ?", (task_id, limit, offset))]
+
+    @app.post("/api/tasks/{task_id}/run")
+    def run(task_id: int, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        return service.run(task_id, project_id)
+
+    @app.post("/api/tasks/{task_id}/recover")
+    def recover(task_id: int, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        return service.recover(task_id, project_id)
+
+    @app.post("/api/tasks/{task_id}/review")
+    def review(task_id: int, value: Review, project_id: ProjectId, principal: Identity):
+        # Approval is an owner action, not an editor/model privilege.
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return service.review(task_id, project_id, value)
+
+    return app
