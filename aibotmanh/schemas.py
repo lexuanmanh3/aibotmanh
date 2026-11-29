@@ -31,3 +31,16 @@ class Review(Input):
 class Credential(Input):
     label: str = Field(min_length=1, max_length=100)
     role: Literal["reader", "editor"] = "reader"
+
+
+class Enqueue(Input):
+    max_attempts: int = Field(default=3, ge=1, le=5)
+    acknowledge_ambiguous_cost: bool = False
+
+
+class Dependencies(Input):
+    task_ids: list[int] = Field(default_factory=list, max_length=50)
+
+
+class Pause(Input):
+    paused: bool

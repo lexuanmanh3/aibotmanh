@@ -8,11 +8,12 @@ import sqlite3
 import time
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
 from aibotmanh.auth import Principal, authenticate, authorize, owner_only, token_hash
-from aibotmanh.schemas import Credential, Memory, Project, Review, Task
+from aibotmanh.schemas import Credential, Dependencies, Enqueue, Memory, Pause, Project, Review, Task
+from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.storage import connect, initialize
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
 
@@ -35,6 +36,7 @@ def create_app(db_path: Path | None = None):
     app = FastAPI(title="AIBotManh", version="1.2.0", lifespan=lifespan)
     app.state.db_path = path
     service = TaskService(path)
+    queue = DurableQueue(path)
 
     @app.get("/")
     def home():
@@ -136,6 +138,42 @@ def create_app(db_path: Path | None = None):
     def run(task_id: int, project_id: ProjectId, principal: Identity):
         authorize(principal, project_id, write=True)
         return service.run(task_id, project_id)
+
+    @app.post("/api/tasks/{task_id}/enqueue", status_code=202)
+    def enqueue(task_id: int, project_id: ProjectId, value: Enqueue, principal: Identity,
+                idempotency_key: str | None = Header(default=None)):
+        authorize(principal, project_id, write=True)
+        return queue.enqueue(task_id, project_id, idempotency_key, value.max_attempts, value.acknowledge_ambiguous_cost)
+
+    @app.put("/api/tasks/{task_id}/dependencies")
+    def dependencies(task_id: int, project_id: ProjectId, value: Dependencies, principal: Identity):
+        authorize(principal, project_id, write=True)
+        return queue.dependencies(task_id, project_id, value.task_ids)
+
+    @app.post("/api/tasks/{task_id}/cancel")
+    def cancel(task_id: int, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        return queue.cancel(task_id, project_id)
+
+    @app.put("/api/projects/{project_id}/pause")
+    def pause(project_id: int, value: Pause, principal: Identity):
+        owner_only(principal)
+        return queue.pause(project_id, value.paused)
+
+    @app.get("/api/jobs")
+    def jobs(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            return [dict(row) for row in connection.execute("""SELECT id,task_id,status,attempts,max_attempts,available_at,
+                         lease_until,worker_id,error_code,created_at FROM jobs WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?""", (project_id, limit, offset))]
+
+    @app.post("/api/worker/run-once")
+    def run_once(project_id: ProjectId, principal: Identity):
+        owner_only(principal)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+        return Worker(path).run_once(project_id)
 
     @app.post("/api/tasks/{task_id}/recover")
     def recover(task_id: int, project_id: ProjectId, principal: Identity):

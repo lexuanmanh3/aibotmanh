@@ -4,7 +4,7 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 ## P0 Foundation
 - [x] F01 Audit existing code, document gaps and run tests; acceptance: reproducible setup, actual test report.
 - [x] F02 Modular backend, migrations and project-scoped authorization; acceptance: isolation and migration tests.
-- [ ] F03 Durable task queue, state machine, leases, retries, cancel, event log; acceptance: restart and duplicate delivery tests.
+- [x] F03 Durable task queue, state machine, leases, retries, cancel, event log; acceptance: restart and duplicate delivery tests.
 - [ ] F04 Auth, secret handling, tool permissions, budgets, approval binding; acceptance: unauthorized/stale/overbudget actions rejected.
 - [ ] F05 CI, config validation, local Docker setup and backup/restore; acceptance: documented reproducible run.
 - [ ] F06 Agent registry, model adapter, manager/project router and context; acceptance: real draft task or clearly labeled mock, ambiguous project handling.
@@ -33,5 +33,6 @@ Complete vertical slices, not placeholder modules. Every task: scope, test evide
 
 - F01: [implementation audit](IMPLEMENTATION_AUDIT.md) maps every task/scenario; [regression report](reports/tests.json): 20/20; [actual Uvicorn smoke](reports/http-smoke.json): 8/8; pip check and repository checks pass. Exact upstream docs commit `fb425cd` merged with local history; no live AI qualification claimed.
 - F02: modular API/auth/schema/task/storage; schema v0/v1→v2 migration preserves records/reviews/run state. Owner-issued project reader/editor credentials enforce authorization server-side, hash-only storage and revocation. 25 regression tests (including cross-project/role/restart) and 8 HTTP checks pass. SQLite API authorization is not PostgreSQL RLS or enterprise multi-user identity.
+- F03: persisted queue/dependencies/project pause, idempotency, atomic claim, heartbeat/lease, capped pre-dispatch retries, cancel/fencing and safe ambiguous-dispatch blocking; real process restart and duplicate delivery tests. 35 regression/14 actual HTTP checks pass. Local single-host SQLite worker only; dispatched calls never blindly replayed; no external publishing implemented.
 - Git push: BLOCKED by missing Git transport credentials (`unable to get password from user`); GitHub connector can read the private repository. Commit locally after each completed task and report actual push state; never fabricate remote sync or replace histories.
 - Live provider/search/analytics/publishing/Drive/Zalo: BLOCKED until owner supplies scoped credentials/configuration/budget. Contract fixtures do not imply live integration complete.

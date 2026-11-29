@@ -41,22 +41,33 @@ class TaskService:
     def __init__(self, path: Path):
         self.path = path
 
-    def run(self, task_id: int, project_id: int):
+    def run(self, task_id: int, project_id: int, job=None, queue=None):
+        from aibotmanh.queue import is_paused
         with connect(self.path) as connection:
             task = dict(find_task(connection, task_id, project_id))
-            if task["status"] not in ("pending", "revision", "failed"):
+            if is_paused(connection, project_id):
+                raise HTTPException(409, "Project is paused")
+            if job is None and task["status"] not in ("pending", "revision", "failed"):
                 raise HTTPException(409, "Task not runnable")
+            if job is not None and (task["status"] != "running" or task["run_token"] != job["attempt_token"]):
+                raise HTTPException(409, "Worker attempt is stale")
         try:
             provider = create_provider(ModelSettings.from_env())
         except ConfigurationError as error:
             raise HTTPException(503, str(error)) from None
-        run_token = secrets.token_hex(16)
+        run_token = job["attempt_token"] if job else secrets.token_hex(16)
         with connect(self.path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             task = dict(find_task(connection, task_id, project_id))
-            claimed = connection.execute("""UPDATE tasks SET status='running',run_token=?,started_at=?
+            if job:
+                queue.dispatch(connection, job)
+                claimed = task["status"] == "running" and task["run_token"] == run_token
+            else:
+                if is_paused(connection, project_id):
+                    raise HTTPException(409, "Project is paused")
+                claimed = connection.execute("""UPDATE tasks SET status='running',run_token=?,started_at=?
                              WHERE id=? AND project_id=? AND status IN ('pending','revision','failed')""",
-                                         (run_token, int(time.time()), task_id, project_id)).rowcount
+                                             (run_token, int(time.time()), task_id, project_id)).rowcount
             if claimed != 1:
                 raise HTTPException(409, "Task already claimed")
             project = dict(connection.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone())
@@ -69,11 +80,14 @@ class TaskService:
         try:
             result = provider.generate(messages)
         except ProviderError:
-            with connect(self.path) as connection:
-                if connection.execute("UPDATE tasks SET status='failed',run_token=NULL WHERE id=? AND status='running' AND run_token=?", (task_id, run_token)).rowcount:
-                    connection.execute("INSERT INTO logs(task_id,event) VALUES(?,?)", (task_id, "model_error"))
+            if job is None:
+                with connect(self.path) as connection:
+                    if connection.execute("UPDATE tasks SET status='failed',run_token=NULL WHERE id=? AND status='running' AND run_token=?", (task_id, run_token)).rowcount:
+                        connection.execute("INSERT INTO logs(task_id,event) VALUES(?,?)", (task_id, "model_error"))
             raise HTTPException(502, "Model request failed; check configuration and quota") from None
         with connect(self.path) as connection:
+            if job:
+                queue.complete(connection, job)
             updated = connection.execute("""UPDATE tasks SET status='review',result=?,run_token=NULL
                                      WHERE id=? AND status='running' AND run_token=?""", (result, task_id, run_token)).rowcount
             if updated != 1:
@@ -84,6 +98,8 @@ class TaskService:
     def recover(self, task_id, project_id):
         with connect(self.path) as connection:
             find_task(connection, task_id, project_id)
+            if connection.execute("SELECT 1 FROM jobs WHERE task_id=? AND status='running'", (task_id,)).fetchone():
+                raise HTTPException(409, "Queued job recovery is managed by its worker lease")
             changed = connection.execute("""UPDATE tasks SET status='failed',run_token=NULL WHERE id=? AND project_id=?
                               AND status='running' AND (started_at IS NULL OR started_at<=?)""",
                                          (task_id, project_id, int(time.time()) - RECOVERY_AFTER_SECONDS)).rowcount

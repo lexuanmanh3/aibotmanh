@@ -23,8 +23,9 @@ def main():
         port = probe.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    def request(path, body=None, authenticated=True):
+    def request(path, body=None, authenticated=True, extra_headers=None):
         headers = {"Content-Type": "application/json"}
+        headers.update(extra_headers or {})
         if authenticated:
             headers["Authorization"] = "Bearer " + token
         req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), headers=headers)
@@ -71,6 +72,21 @@ def main():
                 status, body = request(f"/api/tasks?project_id={project}")
                 check("task remains pending after config error", status == 200 and json.loads(body)[0]["status"] == "pending")
                 check("invalid whitespace HTTP 422", request("/api/projects", {"name": " "})[0] == 422)
+                queue_url = f"/api/tasks/{task}/enqueue?project_id={project}"
+                status, body = request(queue_url, {}, extra_headers={"Idempotency-Key": "http-smoke-test-event"})
+                queued = json.loads(body)
+                check("durable job accepted HTTP 202", status == 202 and queued["status"] == "queued")
+                status, body = request(queue_url, {}, extra_headers={"Idempotency-Key": "http-smoke-test-event"})
+                check("duplicate event reuses job", status == 202 and json.loads(body)["job_id"] == queued["job_id"] and json.loads(body)["deduplicated"])
+                status, body = request(f"/api/worker/run-once?project_id={project}", {})
+                check("worker missing credentials explicitly blocked", status == 200 and json.loads(body)["status"] == "blocked")
+                status, body = request(f"/api/jobs?project_id={project}")
+                check("worker blocked state persisted", status == 200 and json.loads(body)[0]["status"] == "blocked")
+                check("cancel blocked task is real action", request(f"/api/tasks/{task}/cancel?project_id={project}", {})[0] == 200)
+                req = urllib.request.Request(base + f"/api/projects/{project}/pause", method="PUT",
+                      data=json.dumps({"paused": True}).encode(), headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+                with opener.open(req, timeout=2) as paused:
+                    check("project pause persisted through API", paused.status == 200 and json.load(paused)["paused"])
             finally:
                 server.terminate()
                 try:

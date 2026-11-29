@@ -21,7 +21,7 @@ def connect(path: Path):
 def initialize(path: Path):
     with connect(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        if connection.execute("PRAGMA user_version").fetchone()[0] > 2:
+        if connection.execute("PRAGMA user_version").fetchone()[0] > 3:
             raise RuntimeError("Database schema is newer than this application")
         statements = [
             "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL)",
@@ -39,6 +39,17 @@ def initialize(path: Path):
                id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),token_hash TEXT UNIQUE NOT NULL,
                label TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('reader','editor')),
                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,revoked_at INTEGER)""",
+            """CREATE TABLE IF NOT EXISTS project_controls(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+               paused INTEGER NOT NULL DEFAULT 0 CHECK(paused IN (0,1)))""",
+            """CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               task_id INTEGER NOT NULL REFERENCES tasks(id),status TEXT NOT NULL,
+               idempotency_key TEXT NOT NULL,payload_hash TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,
+               max_attempts INTEGER NOT NULL,available_at REAL NOT NULL,lease_until REAL,attempt_token TEXT,
+               worker_id TEXT,external_started_at REAL,error_code TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+               UNIQUE(project_id,idempotency_key))""",
+            """CREATE TABLE IF NOT EXISTS task_dependencies(project_id INTEGER NOT NULL REFERENCES projects(id),
+               task_id INTEGER NOT NULL REFERENCES tasks(id),depends_on INTEGER NOT NULL REFERENCES tasks(id),
+               PRIMARY KEY(task_id,depends_on),CHECK(task_id<>depends_on))""",
         ]
         for statement in statements:
             connection.execute(statement)
@@ -61,4 +72,6 @@ def initialize(path: Path):
                                 WHERE NOT EXISTS(SELECT 1 FROM memory WHERE project_id=? AND content=?)""",
                                (project_id, policy, project_id, policy))
         connection.execute("CREATE INDEX IF NOT EXISTS credentials_project ON project_credentials(project_id,id)")
-        connection.execute("PRAGMA user_version=2")
+        connection.execute("CREATE INDEX IF NOT EXISTS jobs_ready ON jobs(status,available_at,project_id)")
+        connection.execute("CREATE INDEX IF NOT EXISTS jobs_task ON jobs(project_id,task_id,status)")
+        connection.execute("PRAGMA user_version=3")

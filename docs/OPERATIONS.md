@@ -1,5 +1,13 @@
 # Vận hành và phục hồi
 
+## Worker durable local — F03
+
+Sau khi khởi động API và tạo task thật, POST `/api/tasks/{id}/enqueue?project_id=...` với body `{}` và header `Idempotency-Key` duy nhất; gửi lặp cùng key/payload trả cùng job, key/payload khác bị 409. Chạy worker bằng `.\.venv\Scripts\python.exe scripts/worker.py --project-id 1` hoặc thêm `--once`; dùng đúng project ID thực, không mặc định mọi VIMICRO luôn có ID 1. Worker lấy jobs từ DB qua lease/heartbeat. Owner cũng có POST `/api/worker/run-once?project_id=...`.
+
+GET `/api/jobs?project_id=...` trả state/attempt/error code, không attempt token/secret. POST `/api/tasks/{id}/cancel?project_id=...` hủy ở checkpoint/fence kết quả muộn; không thể đảo ngược provider call đã gửi. PUT `/api/projects/{id}/pause` với `{paused:true}` là owner-only, ngăn enqueue/claim/dispatch mới. Cả synchronous run cũng kiểm pause.
+
+Crash trước dispatch: retry_wait với capped exponential backoff và max_attempts (1–5). Crash sau model dispatch/provider error không rõ outcome: blocked, không auto replay. Sau đối soát, retry bằng key mới và `acknowledge_ambiguous_cost:true` nếu đã có dispatch. Thiếu cấu hình chưa dispatch không cần acknowledgment chi phí. Dependency phải cùng project, không cycle, và parent approved/succeeded trước claim child. Queue hiện dành cho local một host; không chạy SQLite trên nhiều host/volume mạng.
+
 ## Khởi chạy local
 
 Làm theo [README](../README.md), sử dụng Python của `.venv`, bearer ngẫu nhiên và bind `127.0.0.1`. `.env` không được load tự động. Phiên này đã cài dependency có kiểm tra trong `.venv`; chưa đặt key thật, chưa khởi động service bên ngoài. Không cần đổi ExecutionPolicy; gọi trực tiếp executable.

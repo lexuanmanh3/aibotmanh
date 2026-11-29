@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## F03 — durable queue hoạt động thực tế
+
+- F02 commit `04da378`. Schema v3 lưu jobs, dependency DAG và pause per project. Thêm enqueue với Idempotency-Key, atomic worker claim, lease/heartbeat, retry/backoff có cap trước dispatch, cancel và token fence.
+- Worker độc lập `scripts/worker.py` chạy job từ DB; API owner có run-once; không dùng tiến độ giả. Missing model config/provider outcome không chắc chắn chuyển blocked, không tự lặp request có thể đã tính phí. Cancel không tuyên bố đảo ngược chi phí đã xảy ra.
+- 35 regression và 14 Uvicorn HTTP checks qua: có subprocess restart recovery, concurrent claim, duplicate delivery, lease/cancel, dependency scope/cycle/approval gate và project pause. SQLite local một host, chưa phải distributed queue/PostgreSQL.
+- Push vẫn bị lỗi credential; các commit hoàn thành được lưu local theo đúng checklist.
+
 ## F02 — backend module hóa và project authorization
 
 - F01 commit `3c44279` giữ cả lịch sử local và upstream `fb425cd`. F02 tách ASGI entry/API, input schemas, authorization và domain task; `create_app(path)` cho cấu hình/test DB độc lập, import không ghi disk.

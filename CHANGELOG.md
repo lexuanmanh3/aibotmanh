@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — F03 durable queue, cancellation và worker
+
+- Migration v3 thêm jobs, dependency graph và project pause. API enqueue/dedup/jobs/cancel/dependencies/pause/owner worker tick; CLI worker thực thi từ persisted jobs.
+- Lease/heartbeat/attempt fence và bounded pre-dispatch backoff; crash sau dispatch bị blocked để đối soát thay vì blind retry. Missing credential là blocked, không success giả.
+- 35 regression/14 real HTTP smoke checks qua, có subprocess restart, concurrency/dedup/cancellation/late result và dependency gates. Chưa hỗ trợ distributed deployment hoặc publishing.
+
 ## 2026-11-30 — F02 backend modules và scoped credentials
 
 - Tách API, authentication/authorization, schemas và domain task khỏi app.py; thêm app factory, giữ API draft hiện có.

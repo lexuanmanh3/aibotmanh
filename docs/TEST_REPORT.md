@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử khởi tạo
 
+F03: 35 regression/14 actual HTTP smoke qua; report JSON hiện chứa kết quả F03. Có worker subprocess restart, lease cap, ambiguous dispatch blocking, duplicate delivery/concurrent claim, cancellation/fence, DAG gate và pause. Model responses trong test vẫn được gắn fixture; không live AI.
+
 F02: 25 regression/8 HTTP smoke qua; authorization reader/editor, hash/revoke/restart, migration v0/v1→v2 được kiểm trên database tạm. Reports JSON hiện chứa lần chạy F02; các bảng khởi tạo bên dưới là lịch sử kiểm ban đầu.
 
 F01 tái kiểm 2026-11-30 theo bộ đặc tả upstream `fb425cd`: 20/20 regression và 8/8 HTTP thực qua, pip check qua, 53 file văn bản qua link/secret patterns. Kết quả mới được ghi trong reports JSON bên dưới. Chưa live AI hoặc tích hợp ngoài.
