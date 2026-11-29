@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — F04 enforced policy, budgets và version approvals
+
+- Migration v4 thêm artifact versions, exact approval bindings, project tool policy và atomic request/output-token budgets; provider usage được đối soát hoặc đánh dấu unknown giữ reservation bound.
+- Cả sync/queue đều qua policy; owner-only budget/tool updates, approval/revoke, project-scope GET APIs; no-store cho API chứa dữ liệu riêng.
+- Review API yêu cầu exact artifact_version_id; dashboard hiện tại đã gửi ID này, tránh duyệt bản cũ. 43 regression/14 HTTP checks qua; chưa priced cost ledger hoặc publishing.
+
 ## 2026-11-30 — F03 durable queue, cancellation và worker
 
 - Migration v3 thêm jobs, dependency graph và project pause. API enqueue/dedup/jobs/cancel/dependencies/pause/owner worker tick; CLI worker thực thi từ persisted jobs.

@@ -95,10 +95,10 @@
         article.append(button('Phục hồi nhiệm vụ quá 5 phút', async () => { await api(taskPath(task, 'recover'), {}); await refresh(); }));
       }
       if (task.status === 'review') {
-        article.append(button('Duyệt bản nháp', async () => { await api(taskPath(task, 'review'), {action:'approve'}); await refresh(); }));
+        article.append(button('Duyệt bản nháp', async () => { await api(taskPath(task, 'review'), {action:'approve', artifact_version_id:task.artifact_version_id}); await refresh(); }));
         article.append(button('Yêu cầu sửa', async () => {
           const feedback = prompt('Phản hồi chỉnh sửa');
-          if (feedback !== null) { await api(taskPath(task, 'review'), {action:'revise', feedback}); await refresh(); }
+          if (feedback !== null) { await api(taskPath(task, 'review'), {action:'revise', feedback, artifact_version_id:task.artifact_version_id}); await refresh(); }
         }));
       }
       return article;

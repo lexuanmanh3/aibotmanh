@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử khởi tạo
 
+F04: 43 regression/14 HTTP smoke qua. Kiểm atomic budget khi chạy đồng thời, worker tool/budget denial, unknown usage conservative, immutable artifact versions và approval version/action/destination/expiry/revoke/scope. Reports JSON là lần chạy mới nhất; không priced-cost/live-publish claim.
+
 F03: 35 regression/14 actual HTTP smoke qua; report JSON hiện chứa kết quả F03. Có worker subprocess restart, lease cap, ambiguous dispatch blocking, duplicate delivery/concurrent claim, cancellation/fence, DAG gate và pause. Model responses trong test vẫn được gắn fixture; không live AI.
 
 F02: 25 regression/8 HTTP smoke qua; authorization reader/editor, hash/revoke/restart, migration v0/v1→v2 được kiểm trên database tạm. Reports JSON hiện chứa lần chạy F02; các bảng khởi tạo bên dưới là lịch sử kiểm ban đầu.

@@ -80,6 +80,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class ChatCompletionsProvider:
     def __init__(self, settings: ModelSettings):
         self.settings = settings
+        self.last_usage = None
 
     def generate(self, messages: list[dict[str, str]]) -> str:
         settings = self.settings
@@ -97,7 +98,9 @@ class ChatCompletionsProvider:
                 raw = response.read(2_000_001)
             if len(raw) > 2_000_000:
                 raise ValueError("Response exceeds limit")
-            result = json.loads(raw)["choices"][0]["message"]["content"]
+            body = json.loads(raw)
+            self.last_usage = body.get("usage") if isinstance(body.get("usage"), dict) else None
+            result = body["choices"][0]["message"]["content"]
             if not isinstance(result, str) or not result.strip():
                 raise ValueError("Empty or non-text model response")
             return result

@@ -26,6 +26,10 @@ class Memory(Input):
 class Review(Input):
     action: Literal["approve", "revise"]
     feedback: str = Field(default="", max_length=4000)
+    artifact_version_id: str | None = Field(default=None, min_length=1, max_length=64)
+    approval_action: Literal["draft.accept", "publish"] = "draft.accept"
+    destination: str = Field(default="workspace", min_length=1, max_length=500)
+    expires_in_seconds: int = Field(default=86400, ge=1, le=604800)
 
 
 class Credential(Input):
@@ -44,3 +48,13 @@ class Dependencies(Input):
 
 class Pause(Input):
     paused: bool
+
+
+class Budget(Input):
+    request_limit: int = Field(ge=0, le=1000000)
+    output_token_limit: int = Field(ge=0, le=1000000000)
+
+
+class ToolPermission(Input):
+    tool: Literal["draft.generate", "draft.accept", "external.publish"]
+    enabled: bool

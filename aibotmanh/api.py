@@ -12,7 +12,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
 from aibotmanh.auth import Principal, authenticate, authorize, owner_only, token_hash
-from aibotmanh.schemas import Credential, Dependencies, Enqueue, Memory, Pause, Project, Review, Task
+from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, Memory, Pause, Project, Review, Task, ToolPermission
+from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.storage import connect, initialize
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
@@ -37,6 +38,15 @@ def create_app(db_path: Path | None = None):
     app.state.db_path = path
     service = TaskService(path)
     queue = DurableQueue(path)
+
+    @app.middleware("http")
+    async def private_response_headers(request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith('/api/'):
+            response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'DENY'
+        return response
 
     @app.get("/")
     def home():
@@ -100,7 +110,8 @@ def create_app(db_path: Path | None = None):
         authorize(principal, project_id)
         with connect(path) as connection:
             project_exists(connection, project_id)
-            return [dict(row) for row in connection.execute("""SELECT id,project_id,request,agent,status,result,created_at,started_at
+            return [dict(row) for row in connection.execute("""SELECT id,project_id,request,agent,status,result,created_at,started_at,
+                         (SELECT a.id FROM artifact_versions a WHERE a.task_id=tasks.id ORDER BY a.version DESC LIMIT 1) artifact_version_id
                          FROM tasks WHERE project_id=? ORDER BY id DESC LIMIT ? OFFSET ?""", (project_id, limit, offset))]
 
     @app.post("/api/tasks")
@@ -167,6 +178,66 @@ def create_app(db_path: Path | None = None):
             project_exists(connection, project_id)
             return [dict(row) for row in connection.execute("""SELECT id,task_id,status,attempts,max_attempts,available_at,
                          lease_until,worker_id,error_code,created_at FROM jobs WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?""", (project_id, limit, offset))]
+
+    @app.get('/api/tasks/{task_id}/artifacts')
+    def artifacts(task_id: int, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            find_task(connection, task_id, project_id)
+            return [dict(row) for row in connection.execute('SELECT * FROM artifact_versions WHERE task_id=? AND project_id=? ORDER BY version DESC', (task_id, project_id))]
+
+    @app.get('/api/budget')
+    def get_budget(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            return budget_summary(connection, project_id)
+
+    @app.put('/api/projects/{project_id}/budget')
+    def set_budget(project_id: int, value: Budget, principal: Identity):
+        owner_only(principal)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            connection.execute('INSERT INTO project_budgets(project_id,request_limit,output_token_limit) VALUES(?,?,?) ON CONFLICT(project_id) DO UPDATE SET request_limit=excluded.request_limit,output_token_limit=excluded.output_token_limit', (project_id, value.request_limit, value.output_token_limit))
+            return budget_summary(connection, project_id)
+
+    @app.get('/api/usage')
+    def usage(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            return [dict(row) for row in connection.execute('SELECT task_id,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at FROM usage_reservations WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?', (project_id, limit, offset))]
+
+    @app.get('/api/permissions')
+    def permissions(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            values = {row['tool']: bool(row['enabled']) for row in connection.execute('SELECT tool,enabled FROM project_tool_permissions WHERE project_id=?', (project_id,))}
+            return {tool: values.get(tool, default) for tool, default in BUILTIN_DEFAULTS.items()}
+
+    @app.put('/api/projects/{project_id}/permissions')
+    def set_permission(project_id: int, value: ToolPermission, principal: Identity):
+        owner_only(principal)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            connection.execute('INSERT INTO project_tool_permissions(project_id,tool,enabled) VALUES(?,?,?) ON CONFLICT(project_id,tool) DO UPDATE SET enabled=excluded.enabled', (project_id, value.tool, int(value.enabled)))
+        return {'tool': value.tool, 'enabled': value.enabled}
+
+    @app.get('/api/approvals')
+    def approvals(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            return [dict(row) for row in connection.execute('SELECT * FROM approvals WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?', (project_id, limit, offset))]
+
+    @app.delete('/api/approvals/{approval_id}')
+    def revoke_approval(approval_id: str, project_id: ProjectId, principal: Identity):
+        owner_only(principal)
+        with connect(path) as connection:
+            if not connection.execute("UPDATE approvals SET status='revoked' WHERE id=? AND project_id=? AND status='approved'", (approval_id, project_id)).rowcount:
+                raise HTTPException(404, 'Active approval not found in project')
+        return {'status': 'revoked'}
 
     @app.post("/api/worker/run-once")
     def run_once(project_id: ProjectId, principal: Identity):

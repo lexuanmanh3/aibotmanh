@@ -48,6 +48,10 @@ class WorkspaceTests(unittest.TestCase):
         with connect(self.path) as connection:
             return dict(connection.execute("SELECT * FROM tasks WHERE id=?", (task,)).fetchone())
 
+    def review_payload(self, task, action, feedback=''):
+        versions = self.client.get(self.url(task, 'artifacts')).json()
+        return {'action': action, 'feedback': feedback, 'artifact_version_id': versions[0]['id']}
+
     def test_import_has_no_database_side_effect(self):
         new_path = Path(self.temp.name) / "not-created" / "new.db"
         env = dict(os.environ, DB_PATH=str(new_path))
@@ -125,13 +129,13 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(self.client.post(self.url(task, "run")).json()["status"], "review")
             self.assertEqual(self.client.post(self.url(task, "run")).status_code, 409)
             self.assertEqual(self.client.post(self.url(task, "review"), json={"action": "revise", "feedback": " "}).status_code, 422)
-            self.assertEqual(self.client.post(self.url(task, "review"), json={"action": "revise", "feedback": "Cite verified sources"}).json()["status"], "revision")
+            self.assertEqual(self.client.post(self.url(task, "review"), json=self.review_payload(task, 'revise', 'Cite verified sources')).json()["status"], "revision")
             self.assertEqual(self.state(task)["request"], "Original request")
             self.assertEqual(self.client.post(self.url(task, "run")).status_code, 200)
             prompt = json.loads(factory.return_value.generate.call_args.args[0][1]["content"])
             self.assertEqual(prompt["reviews_newest_first"][0]["feedback"], "Cite verified sources")
-            self.assertEqual(self.client.post(self.url(task, "review"), json={"action": "approve"}).json()["status"], "approved")
-            self.assertEqual(self.client.post(self.url(task, "review"), json={"action": "approve"}).status_code, 409)
+            self.assertEqual(self.client.post(self.url(task, "review"), json=self.review_payload(task, 'approve')).json()["status"], "approved")
+            self.assertEqual(self.client.post(self.url(task, "review"), json=self.review_payload(task, 'approve')).status_code, 409)
         self.assertEqual(self.client.get(f"/api/memory?project_id={self.project}").json(), before)
         self.assertEqual(self.state(task)["status"], "approved")
         events = self.client.get(self.url(task, "events")).json()
@@ -210,7 +214,7 @@ class MigrationTests(unittest.TestCase):
                 task = connection.execute("SELECT * FROM tasks WHERE id=1").fetchone()
                 self.assertEqual((task['result'], task['run_token'], task['started_at']), ('preserved', 'fixture-run', 123))
                 self.assertEqual(connection.execute("SELECT feedback FROM task_reviews").fetchone()[0], 'preserved feedback')
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
 
     def test_original_schema_upgrades_without_losing_records(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -230,7 +234,7 @@ class MigrationTests(unittest.TestCase):
                 self.assertIsNone(row["started_at"])
                 self.assertEqual(connection.execute("SELECT count(*) FROM memory").fetchone()[0], 4)
                 self.assertEqual(connection.execute("SELECT content FROM memory WHERE id=1").fetchone()[0], "preserve legacy memory fixture")
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
                 self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 

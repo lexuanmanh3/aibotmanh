@@ -83,6 +83,7 @@ class DurableQueue:
         return {"project_id": project_id, "paused": paused}
 
     def cancel(self, task_id, project_id):
+        from aibotmanh.policy import retire
         with connect(self.path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             task = find_task(connection, task_id, project_id)
@@ -90,18 +91,21 @@ class DurableQueue:
                 return {"status": "cancelled"}
             if task["status"] in ("approved", "succeeded", "executing"):
                 raise HTTPException(409, "Cannot cancel a completed or externally executing task")
+            retire(connection, task['run_token'])
             connection.execute("UPDATE tasks SET status='cancelled',run_token=NULL WHERE id=?", (task_id,))
             connection.execute("UPDATE jobs SET status='cancelled',attempt_token=NULL,lease_until=NULL WHERE task_id=? AND status IN ('queued','retry_wait','running','blocked')", (task_id,))
             event(connection, task_id, "cancelled")
         return {"status": "cancelled"}
 
     def _recover(self, connection, now, project_id):
+        from aibotmanh.policy import retire
         query = "SELECT * FROM jobs WHERE status='running' AND lease_until<=?"
         params = [now]
         if project_id is not None:
             query += " AND project_id=?"
             params.append(project_id)
         for job in connection.execute(query, params).fetchall():
+            retire(connection, job['attempt_token'])
             if job["external_started_at"] is not None:
                 status, task_status, code = "blocked", "blocked", "lease_expired_after_dispatch_review_usage"
             elif job["attempts"] >= job["max_attempts"]:
@@ -164,11 +168,13 @@ class DurableQueue:
             raise HTTPException(409, "Worker lease expired; late result discarded")
 
     def fail(self, job, error_code):
+        from aibotmanh.policy import retire
         with connect(self.path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = connection.execute("SELECT * FROM jobs WHERE id=? AND status='running' AND attempt_token=?", (job["id"], job["attempt_token"])).fetchone()
             if not current:
                 return
+            retire(connection, job['attempt_token'])
             connection.execute("UPDATE jobs SET status='blocked',attempt_token=NULL,lease_until=NULL,error_code=? WHERE id=?", (error_code, job["id"]))
             connection.execute("UPDATE tasks SET status='blocked',run_token=NULL WHERE id=? AND status IN ('running','failed')", (job["task_id"],))
             event(connection, job["task_id"], error_code)
@@ -196,7 +202,7 @@ class Worker:
             result = TaskService(self.path).run(job["task_id"], job["project_id"], job=job, queue=self.queue)
             return {"status": "review", "job_id": job["id"], "task_id": job["task_id"]}
         except HTTPException as error:
-            code = "provider_configuration_missing" if error.status_code == 503 else "run_failed_review_usage" if error.status_code == 502 else "run_interrupted"
+            code = "provider_configuration_missing" if error.status_code == 503 else "run_failed_review_usage" if error.status_code == 502 else "budget_exhausted" if error.status_code == 402 else "tool_permission_denied" if error.status_code == 403 else "run_interrupted"
             self.queue.fail(job, code)
             with connect(self.path) as connection:
                 status = connection.execute("SELECT status FROM jobs WHERE id=?", (job["id"],)).fetchone()[0]

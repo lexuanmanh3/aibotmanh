@@ -1,5 +1,13 @@
 # Dữ liệu, trạng thái và API
 
+## Runtime F04 — schema v4
+
+`usage_reservations` lưu run fence ID nội bộ, request/output-token reservation và actual/unknown usage; không xuất fence ID qua usage API. `project_budgets` default 100 request/200000 output-token trên vòng đời project; owner thay bằng PUT `/api/projects/{id}/budget`. GET `/api/budget`, `/api/usage`, `/api/permissions`, `/api/approvals` đều có project_id và authorization. Owner PUT `/api/projects/{id}/permissions` có tool allowlist; external.publish mặc định false. Chưa có external publisher dù permission có thể được owner cấu hình.
+
+`artifact_versions` chứa version/content/hash bất biến qua API; GET `/api/tasks/{id}/artifacts?project_id=...` đọc lịch sử. Task list trả artifact_version_id mới nhất. POST review phải gửi `artifact_version_id` đúng version hiện hành, `action:approve|revise`, feedback khi revise. Approval mặc định `approval_action:draft.accept`, `destination:workspace`, `expires_in_seconds:86400`; publish approval cần external.publish permission và destination explicit, không tự thực thi. DELETE `/api/approvals/{id}?project_id=...` revoke owner-only. Validator kiểm hash/project/version/action/destination/expiry/current permission, không thay thế publisher adapter hoặc receipt.
+
+V4 migration backfill result V1–V3 thành legacy_draft version riêng, không tự tạo publication approval. Unknown provider usage giữ max-output-token reservation; monetary cost trả null/unknown_not_priced, không suy ra giá hoặc phí thực.
+
 ## Runtime bổ sung F02 (ưu tiên hơn mô tả v1 lịch sử bên dưới)
 
 Schema hiện tại v2 thêm `project_credentials(id,project_id,token_hash,label,role,created_at,revoked_at)`. Owner APP_TOKEN có mọi dự án; credential reader/editor giới hạn một project, đọc/ghi được kiểm server-side. Editor không thể approve hoặc tự cấp quyền; reader không ghi. Owner-only GET/POST `/api/projects/{project_id}/credentials` và DELETE `/api/projects/{project_id}/credentials/{id}` quản lý metadata/thu hồi. POST trả token một lần; hash không xuất qua GET, không gửi token vào model. Mỗi token sinh ngẫu nhiên 32 byte; thu hồi có hiệu lực request tiếp theo. Không có PostgreSQL RLS trong backend SQLite.

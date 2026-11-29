@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## F04 — policy, budget và approval có binding
+
+- F03 commit `ea711a0`. Schema v4 thêm permissions, project budget và reservation/usage, immutable artifact versions và approvals. Budget reserve cùng transaction claim, áp dụng cả synchronous API và worker.
+- Owner quản lý request/output-token limits và tool permissions; mặc định 100 request/200000 output token trên vòng đời project, không tự reset. Usage provider không có thì unknown và giữ upper bound; currency cost chưa priced là null, không 0 giả.
+- Review bắt buộc artifact_version_id hiện hành, gắn hash/action/destination/expiry; bản sửa giữ version cũ và không thể duyệt nhầm version. API dùng no-store, không xuất key/hash credential; tất cả route private có auth tests.
+- 43 regression/14 HTTP smoke qua: atomic concurrent budget, worker bypass denial, known/unknown usage, stale/action/destination/expiry/revoke/project gates. Publishing chưa triển khai; approval không phải receipt đã đăng bài. Push Git vẫn BLOCKED credential.
+
 ## F03 — durable queue hoạt động thực tế
 
 - F02 commit `04da378`. Schema v3 lưu jobs, dependency DAG và pause per project. Thêm enqueue với Idempotency-Key, atomic worker claim, lease/heartbeat, retry/backoff có cap trước dispatch, cancel và token fence.

@@ -1,6 +1,8 @@
 """SQLite storage and additive migrations for the local single-owner MVP."""
 
 from contextlib import contextmanager
+import hashlib
+import secrets
 import sqlite3
 from pathlib import Path
 
@@ -21,7 +23,7 @@ def connect(path: Path):
 def initialize(path: Path):
     with connect(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        if connection.execute("PRAGMA user_version").fetchone()[0] > 3:
+        if connection.execute("PRAGMA user_version").fetchone()[0] > 4:
             raise RuntimeError("Database schema is newer than this application")
         statements = [
             "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL)",
@@ -50,6 +52,23 @@ def initialize(path: Path):
             """CREATE TABLE IF NOT EXISTS task_dependencies(project_id INTEGER NOT NULL REFERENCES projects(id),
                task_id INTEGER NOT NULL REFERENCES tasks(id),depends_on INTEGER NOT NULL REFERENCES tasks(id),
                PRIMARY KEY(task_id,depends_on),CHECK(task_id<>depends_on))""",
+            """CREATE TABLE IF NOT EXISTS project_budgets(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+               request_limit INTEGER NOT NULL DEFAULT 100,output_token_limit INTEGER NOT NULL DEFAULT 200000,
+               CHECK(request_limit>=0),CHECK(output_token_limit>=0))""",
+            """CREATE TABLE IF NOT EXISTS usage_reservations(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               task_id INTEGER NOT NULL REFERENCES tasks(id),max_output_tokens INTEGER NOT NULL,
+               state TEXT NOT NULL,dispatched_at REAL,actual_input_tokens INTEGER,actual_output_tokens INTEGER,
+               model TEXT NOT NULL,provider TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            """CREATE TABLE IF NOT EXISTS project_tool_permissions(project_id INTEGER NOT NULL REFERENCES projects(id),
+               tool TEXT NOT NULL,enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),PRIMARY KEY(project_id,tool))""",
+            """CREATE TABLE IF NOT EXISTS artifact_versions(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               task_id INTEGER NOT NULL REFERENCES tasks(id),version INTEGER NOT NULL,kind TEXT NOT NULL,
+               content TEXT NOT NULL,content_hash TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+               UNIQUE(task_id,version))""",
+            """CREATE TABLE IF NOT EXISTS approvals(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               task_id INTEGER NOT NULL REFERENCES tasks(id),artifact_version_id TEXT NOT NULL REFERENCES artifact_versions(id),
+               content_hash TEXT NOT NULL,action TEXT NOT NULL,destination TEXT NOT NULL,expires_at REAL NOT NULL,
+               status TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
         ]
         for statement in statements:
             connection.execute(statement)
@@ -74,4 +93,12 @@ def initialize(path: Path):
         connection.execute("CREATE INDEX IF NOT EXISTS credentials_project ON project_credentials(project_id,id)")
         connection.execute("CREATE INDEX IF NOT EXISTS jobs_ready ON jobs(status,available_at,project_id)")
         connection.execute("CREATE INDEX IF NOT EXISTS jobs_task ON jobs(project_id,task_id,status)")
-        connection.execute("PRAGMA user_version=3")
+        # Preserve existing result text as an immutable legacy artifact. This grants no
+        # publication approval, even for old tasks with status=approved.
+        for task in connection.execute("SELECT id,project_id,result FROM tasks WHERE result IS NOT NULL AND project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM artifact_versions a WHERE a.task_id=tasks.id)").fetchall():
+            connection.execute("INSERT INTO artifact_versions(id,project_id,task_id,version,kind,content,content_hash) VALUES(?,?,?,1,'legacy_draft',?,?)",
+                               (secrets.token_hex(16), task['project_id'], task['id'], task['result'], hashlib.sha256(task['result'].encode()).hexdigest()))
+        connection.execute("CREATE INDEX IF NOT EXISTS usage_project ON usage_reservations(project_id,state)")
+        connection.execute("CREATE INDEX IF NOT EXISTS artifacts_project_task ON artifact_versions(project_id,task_id,version)")
+        connection.execute("CREATE INDEX IF NOT EXISTS approvals_task ON approvals(project_id,task_id,status)")
+        connection.execute("PRAGMA user_version=4")
