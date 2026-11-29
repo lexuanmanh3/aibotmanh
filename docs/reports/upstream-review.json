@@ -1,0 +1,59 @@
+{
+  "reviewed_at_utc": "2026-11-29 18:45:47 UTC",
+  "scope": "Official repository commit pins, licenses, manifests and runtime declarations only; no framework installed or executed",
+  "projects": [
+    {
+      "repository": "openclaw/openclaw",
+      "reviewed_commit": "0ebe414929fce9995c2a70f767913b12eda6c4f3",
+      "manifest_path": "package.json",
+      "manifest_blob": "d34e2cea3033778d82f63ebd2309540e0875c9a6",
+      "license_path": "LICENSE",
+      "license_blob": "ed064819ab537575d0cad902f7e5af4a3488b1d0",
+      "declared_version": "2026.11.11",
+      "runtime": {
+        "node": ">=24.16.0 <25 || >=26.1.0"
+      },
+      "status": "source metadata reviewed; not installed, not full dependency/security audit"
+    },
+    {
+      "repository": "assafelovic/gpt-researcher",
+      "reviewed_commit": "38bfe6814ef48dd9b8787b5f851a3c18236848ef",
+      "manifest_path": "pyproject.toml",
+      "manifest_blob": "1e035eba72270ba1c1a0dfacac1ca888317d1e77",
+      "license_path": "LICENSE",
+      "license_blob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "declared_version": "0.17.0",
+      "runtime": {
+        "requires-python": "\">=3.12\""
+      },
+      "status": "source metadata reviewed; not installed, not full dependency/security audit"
+    },
+    {
+      "repository": "unclecode/crawl4ai",
+      "reviewed_commit": "4e4bab5d44a7557eb403f137ec589833368a3e38",
+      "manifest_path": "pyproject.toml",
+      "manifest_blob": "bee42353889cf292a33a0f82693579fed65b420a",
+      "license_path": "LICENSE",
+      "license_blob": "ade44a7824869fe57a3dfa98ad4b7ffb764c3cb0",
+      "declared_version": "dynamic_unresolved",
+      "runtime": {
+        "requires-python": "\">=3.10\""
+      },
+      "status": "source metadata reviewed; not installed, not full dependency/security audit"
+    },
+    {
+      "repository": "n8n-io/n8n",
+      "reviewed_commit": "48a8cc1b17fd8c2c6f7349089c430b830d2e9500",
+      "manifest_path": "package.json",
+      "manifest_blob": "8cb9afbbe93d5da8682a75e32c081f14bd88a17d",
+      "license_path": "LICENSE.md",
+      "license_blob": "f85f59baa906530c26cee26e0c9ddd6bd5f86dbd",
+      "declared_version": "2.50.0",
+      "runtime": {
+        "node": ">=24.0.0",
+        "pnpm": ">=12.4.2"
+      },
+      "status": "source metadata reviewed; not installed, not full dependency/security audit"
+    }
+  ]
+}

@@ -16,6 +16,7 @@ Các quyết định sau được đề xuất cho đích và áp dụng từng 
 | 010 | At-least-once jobs + dedup/fence/reconcile | Không hứa exactly-once cho provider hoặc Internet. MVP đã có task claim/fence, chưa có job outbox |
 | 011 | Learning qua candidate → eval → review → canary | Không self-modify production hoặc auto fine-tune. Giữ frozen holdout, rollback và lịch sử version |
 | 012 | Reviewed wheel locks theo nền tảng hiện tại | Tránh source install/build hooks chưa kiểm tra, có hash/advisory evidence. Đổi Python/OS cần review lock mới |
+| 013 | Pinned upstream review + contracts trước engine installation | R01 đã chốt [adapter contracts](ADAPTER_CONTRACTS.md) và pin/source metadata. Giữ backend queue/approval/evidence authoritative; GPTR license metadata còn khác LICENSE, không cài trước khi xử lý. Chưa adapter nào được coi live vì có contract |
 
 Phương án chưa chọn: rewrite toàn app bằng OpenClaw, vector database riêng, Kubernetes, nhiều broker, auto-publishing và tự cài marketplace skills. Chỉ xem lại khi có requirement/tải/giới hạn cụ thể; không triển khai chỉ vì các công cụ sẵn có.
 

@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — R01 pinned OSS review và adapter contracts
+
+- Lưu pin nguồn, manifest/license hashes và runtime declarations từ repository chính chủ; xác nhận GPTR license metadata discrepancy, n8n SUL/EE và Crawl4AI attribution gate. Không cài framework hoặc chép source vào runtime.
+- Chốt contracts cho search/crawl/research/metrics/publishing/webhooks; giữ AIBotManh là nguồn task/project/approval authoritative. R01 hoàn thành review/contracts; không đánh dấu live adapter đã xong.
+
 ## 2026-11-30 — F07 dashboard thực và browser verification
 
 - Thay dashboard CRUD cũ bằng các trang thực đọc backend: overview, office, tasks/artifacts/timeline, projects, Memory, approvals, usage/logs/settings; quyền controls theo owner/editor/reader và module chưa có backend disabled rõ.

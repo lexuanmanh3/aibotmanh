@@ -12,6 +12,7 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | [Master tasks](MASTER_TASKS.md) | Checklist ưu tiên triển khai chính thức |
 | [Môi trường](ENVIRONMENT.md) | Phần cứng, công cụ, hạn chế và lựa chọn triển khai |
 | [Nghiên cứu nền tảng](RESEARCH.md) | Nguồn chính thức, build/reuse, license và cổng tích hợp |
+| [Adapter contracts](ADAPTER_CONTRACTS.md) | Pin nguồn R01, error taxonomy, evidence/metrics/external-write contracts |
 | [Kiến trúc](ARCHITECTURE.md) | Multi-Agent/Multi-Project, model routing, worker và ranh giới tin cậy |
 | [Dữ liệu và API](DATA_API.md) | Schema hiện tại/đích, state machine, migration và hợp đồng API |
 | [Memory, Skills, Learning](MEMORY_SKILLS_LEARNING.md) | Provenance, retrieval, version, eval, promotion và quên dữ liệu |

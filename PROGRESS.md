@@ -1,5 +1,11 @@
 # Tiến độ AIBotManh
 
+## R01 — review upstream và adapter contracts
+
+- F07 commit `b819294`. Đọc manifest/LICENSE từ exact commits chính chủ của OpenClaw, GPT Researcher, Crawl4AI và n8n; lưu metadata/hash tại docs/reports/upstream-review.json, không clone/cài/chạy framework.
+- [ADAPTER_CONTRACTS](docs/ADAPTER_CONTRACTS.md) chốt project/capability/budget/fence/evidence/usage/error/side-effect contracts, không orchestration state thứ hai. GPTR LICENSE/metadata còn khác trên cùng pin, để gate trước adoption.
+- Nhiệm vụ tài liệu: link/secret pattern/diff kiểm tra phù hợp; regression/browser 52/14/14 là bằng chứng code F07 hiện tại, không phải framework đã tích hợp. R03/R06/live integrations vẫn blocked/unimplemented đúng trạng thái.
+
 ## F07 — dashboard có backend/state và browser test thực
 
 - F06 commit `9ecd939`. Dashboard tiếng Việt dùng API thật cho overview, worker leases/idle, task queue/cancel, timeline, so sánh draft versions/exact approval/revoke, Memory, budget/usage và settings/pause. Module chưa có backend hiển thị disabled/unavailable, không giả số liệu hoặc tiến độ.
