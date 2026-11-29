@@ -5,6 +5,11 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | Tài liệu | Nội dung |
 |---|---|
 | [Audit](AUDIT.md) | Kiểm kê toàn bộ V1, lỗi, mức độ và xử lý |
+| [Audit theo checklist chính thức](IMPLEMENTATION_AUDIT.md) | Đối chiếu từng F/R/L/U/O và các kịch bản S01–S07 |
+| [System blueprint](SYSTEM_BLUEPRINT.md) | Kiến trúc đích chính thức |
+| [System simulation](SYSTEM_SIMULATION.md) | Các luồng nghiệm thu S01–S07; ví dụ là fixture |
+| [UI specification](UI_SPECIFICATION.md) | UI tiếng Việt dựa trên dữ liệu lưu thật |
+| [Master tasks](MASTER_TASKS.md) | Checklist ưu tiên triển khai chính thức |
 | [Môi trường](ENVIRONMENT.md) | Phần cứng, công cụ, hạn chế và lựa chọn triển khai |
 | [Nghiên cứu nền tảng](RESEARCH.md) | Nguồn chính thức, build/reuse, license và cổng tích hợp |
 | [Kiến trúc](ARCHITECTURE.md) | Multi-Agent/Multi-Project, model routing, worker và ranh giới tin cậy |

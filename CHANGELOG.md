@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — F01 audit theo bộ đặc tả chính thức
+
+- Merge nguyên commit tài liệu upstream `fb425cd` với lịch sử local; giải conflict AGENTS bằng giữ chỉ dẫn chính thức và quy tắc an toàn/Auto Sync.
+- Đưa SYSTEM_BLUEPRINT, SYSTEM_SIMULATION, UI_SPECIFICATION và MASTER_TASKS vào nguồn phát triển chính; khôi phục nội dung MASTER_PLAN chính thức và liên kết tài liệu triển khai.
+- Audit từng nhiệm vụ/kịch bản tại `docs/IMPLEMENTATION_AUDIT.md`; đánh dấu F01 bằng bằng chứng thật: 20 regression, 8 HTTP smoke, pip check và repository checks qua.
+- Git push đang BLOCKED vì credential Git transport chưa có; không force hoặc rewrite lịch sử để vượt chặn.
+
 ## 2026-11-30 — Git Auto Sync
 
 - Thêm quy trình Git Auto Sync bắt buộc vào `AGENTS.md` cho mọi phiên: kiểm tra thay đổi, kiểm thử, cập nhật tiến độ/changelog, rà dữ liệu nhạy cảm, commit, push và xác minh SHA remote.

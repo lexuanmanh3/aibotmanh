@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-11-29T17:21:45.260234+00:00",
+  "timestamp_utc": "2026-11-29T18:04:19.330717+00:00",
   "python": "3.14.0",
   "scope": "Regression tests with isolated databases, mock providers, and a real loopback HTTP test server; no real AI/research/SEO evaluation",
   "tests_run": 20,
@@ -7,7 +7,7 @@
   "failed": 0,
   "errors": 0,
   "skipped": 0,
-  "seconds": 2.908,
+  "seconds": 2.673,
   "passed_tests": [
     "test_backup.BackupTests.test_backup_restore_preserves_records_and_schema",
     "test_backup.BackupTests.test_no_overwrite_or_accidental_creation_of_missing_source",

@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## Checklist chính thức — F01, 2026-11-30
+
+- Đọc đầy đủ sáu tài liệu chính thức ở upstream `fb425cd`; nhập Git objects qua connector với kiểm SHA và merge bảo toàn lịch sử local/upstream. Giữ các quy tắc an toàn/Auto Sync khi giải conflict AGENTS.
+- [IMPLEMENTATION_AUDIT](docs/IMPLEMENTATION_AUDIT.md) đối chiếu toàn bộ 19 nhiệm vụ và S01–S07, chỉ ra gap thực tế; `docs/MASTER_TASKS.md` là checklist chính thay cho thứ tự roadmap cũ.
+- F01 hoàn thành: 20/20 regression, 8/8 Uvicorn HTTP smoke, pip dependency consistency và repository checks qua. Chưa live AI, không dùng metric/mô phỏng như kết quả nghiệp vụ.
+- Bắt đầu F02 theo phụ thuộc: module backend và quyền truy cập theo dự án. Push vẫn bị chặn do Git CLI thiếu credential; commit mới không đồng nghĩa đã sync.
+
 Cập nhật khởi tạo 2026-11-30 (Asia/Bangkok). Baseline `06080a0`; commit chứa bản cập nhật này được xác định bằng `git log`, không tự ghi một commit hash chưa tồn tại vào báo cáo.
 
 ## Kết quả giai đoạn khởi tạo

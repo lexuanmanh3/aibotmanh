@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử khởi tạo
 
+F01 tái kiểm 2026-11-30 theo bộ đặc tả upstream `fb425cd`: 20/20 regression và 8/8 HTTP thực qua, pip check qua, 53 file văn bản qua link/secret patterns. Kết quả mới được ghi trong reports JSON bên dưới. Chưa live AI hoặc tích hợp ngoài.
+
 Ngày 2026-11-30 (Asia/Bangkok). Máy thực thi: Windows AMD64, Python 3.14.0 trong `.venv`; [chi tiết môi trường](ENVIRONMENT.md). Baseline `06080a0`. Test records/providers là fixture được chỉ rõ, không phải dữ liệu VIMICRO thật.
 
 ## Kết quả có bằng chứng

@@ -1,3 +1,6 @@
+# AIBotManh — developer instructions
+Read docs/MASTER_PLAN.md, docs/SYSTEM_BLUEPRINT.md, docs/SYSTEM_SIMULATION.md, docs/UI_SPECIFICATION.md and docs/MASTER_TASKS.md before changes. Treat existing code as an unverified MVP. Inspect repository and working tree; preserve user changes. Target: modular, multi-project personal AI OS, VIMICRO first. Use actual persisted state, not simulated progress. Implement in dependency order and verify acceptance criteria. Research official integration docs, licenses and versions; do not install unreviewed skills. Maintain progress and changelog. Never commit secrets, personal data, database or logs. Restrict external side effects to explicitly authorized version and destination. Use mocks labeled as such if credentials unavailable; mark real integration BLOCKED. After each completed, tested task, stage only scoped changes, inspect diff/secrets, commit and push to authorized working branch, verify remote SHA; never force push or overwrite user changes. If branch diverges or credentials are missing report blocker. Do not deploy production automatically. Do not claim ranking guarantees or learning by model weight training. Use Vietnamese UI by default. Tests, authorization and project isolation are mandatory from foundation, not deferred to production.
+
 # Hướng dẫn Codex — AIBotManh
 
 ## Mục tiêu và sự thật hiện tại
