@@ -1,0 +1,22 @@
+{
+  "timestamp_utc": "2026-11-29T18:41:46.226Z",
+  "scope": "Actual installed headless browser and Uvicorn; isolated databases; model responses are deterministic TEST FIXTURE ONLY, not live AI",
+  "browser": "msedge.exe",
+  "passed": 14,
+  "checks": [
+    "login gates private workspace",
+    "token cleared from DOM and never stored",
+    "VIMICRO state and idle agents from database",
+    "queue persists and shows actual queued state",
+    "browser renders artifact from explicit model fixture",
+    "exact-version revision accepted",
+    "both immutable artifact versions displayed",
+    "browser approval binds current version",
+    "provider outage is visibly blocked",
+    "cancel action updates real task",
+    "project switch removes VIMICRO memory",
+    "untrusted markup rendered as text",
+    "mobile viewport has no horizontal overflow",
+    "reader sees one project and owner actions disabled"
+  ]
+}

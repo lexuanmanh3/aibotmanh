@@ -8,7 +8,7 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [x] F04 Auth, secret handling, tool permissions, budgets, approval binding; acceptance: unauthorized/stale/overbudget actions rejected.
 - [ ] F05 CI, config validation, local Docker setup and backup/restore; acceptance: documented reproducible run.
 - [x] F06 Agent registry, model adapter, manager/project router and context; acceptance: real draft task or clearly labeled mock, ambiguous project handling.
-- [ ] F07 Basic web dashboard showing actual tasks/events; acceptance: S07 state correctness.
+- [x] F07 Basic web dashboard showing actual tasks/events; acceptance: S07 state correctness.
 
 ## P1 Research and execution
 - [ ] R01 Review OpenClaw/GPT Researcher/n8n/Crawl4AI alternatives and licenses; document ADR and adapter contracts, no redundant orchestration.
@@ -37,5 +37,6 @@ Complete vertical slices, not placeholder modules. Every task: scope, test evide
 - F04: deterministic tool permissions, atomic request/output-token reservations, actual/unknown usage, immutable artifact versions and owner approvals bound to version/hash/action/destination/expiry; revoke/stale/overbudget/cross-project checks. 43 regression/14 HTTP checks pass. Budget is not a priced currency ledger; no publisher/paid-service success claimed.
 - F05 PARTIAL/BLOCKED: config/body limits/readiness/CI workflow/Dockerfile/Compose and reviewed Linux wheel lock implemented; 46 regression/14 HTTP checks pass. Docker daemon/base-image review and actual container run still missing; GitHub CI has not run because Git push credentials are unavailable. See [CI_SETUP](CI_SETUP.md); leave F05 unchecked until these gates pass.
 - F06: code-versioned capability/tool/schema registry, actual lease state, project resolver with clarification/no task on ambiguity, scoped relevance/byte-bounded context, text adapter integration. 51 regression/14 HTTP checks pass; draft execution tests are explicitly labeled mocks, not real model qualification. Research/SEO remain draft-only; Design is unavailable, not fabricated output.
+- F07: Vietnamese responsive dashboard with actual overview/jobs/agents/tasks/timeline/artifact versions/approvals/Memory/usage/settings, auth roles and stale-project-response guards. 52 regression, 14 real HTTP and 14 installed Edge browser checks pass. Browser model is explicitly a deterministic fixture; Research/Learning/advanced S07 pages and full U01 remain incomplete/unavailable.
 - Git push: BLOCKED by missing Git transport credentials (`unable to get password from user`); GitHub connector can read the private repository. Commit locally after each completed task and report actual push state; never fabricate remote sync or replace histories.
 - Live provider/search/analytics/publishing/Drive/Zalo: BLOCKED until owner supplies scoped credentials/configuration/budget. Contract fixtures do not imply live integration complete.

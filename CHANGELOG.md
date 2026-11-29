@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — F07 dashboard thực và browser verification
+
+- Thay dashboard CRUD cũ bằng các trang thực đọc backend: overview, office, tasks/artifacts/timeline, projects, Memory, approvals, usage/logs/settings; quyền controls theo owner/editor/reader và module chưa có backend disabled rõ.
+- Static JS/CSS riêng với CSP, no-store/private APIs, fixed asset paths; ngăn stale detail/project response và giữ đúng busy/loading state. Không synthetic agent activity hoặc phần trăm giả.
+- 52 regression/14 HTTP/14 actual Edge checks qua. Browser model là fixture, database/profile tạm, không sử dụng cookies hoặc dữ liệu nghiệp vụ. F07 basic đạt; full U01 và live integrations chưa đạt.
+
 ## 2026-11-30 — F06 capabilities, project manager và context
 
 - Thêm registry có version/tool/schema/limits và actual worker lease state; role không tự cấp tool. Chặn Design chưa có adapter thay vì trả text rồi gọi là image.

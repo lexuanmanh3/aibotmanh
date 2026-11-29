@@ -1,0 +1,88 @@
+/* Actual browser + Uvicorn smoke. Model server is an explicitly labeled fixture. */
+'use strict';
+const fs=require('fs'),path=require('path'),os=require('os'),http=require('http'),crypto=require('crypto');
+const {spawn}=require('child_process');
+const root=path.resolve(__dirname,'..');
+const dataRoot=path.join(root,'data');fs.mkdirSync(dataRoot,{recursive:true});
+const temp=fs.mkdtempSync(path.join(dataRoot,'browser-smoke-'));
+const python=process.platform==='win32'?path.join(root,'.venv','Scripts','python.exe'):path.join(root,'.venv','bin','python');
+const browserPath=process.env.AIBOTMANH_TEST_BROWSER||['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find(p=>fs.existsSync(p));
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let server,browser,socket,modelServer,modelCount=0,failModel=false;
+const checks=[];
+const token=crypto.randomBytes(32).toString('base64url');
+async function waitUntil(fn,label,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await fn())return;}catch{}await delay(100);}throw Error('Timeout: '+label);}
+function check(name,condition){if(!condition)throw Error(name);checks.push(name);}
+async function listen(server){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});return server.address().port;}
+let nextId=0;const pending=new Map();
+async function cdp(method,params={},sessionId){const id=++nextId;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},20000);pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
+let session;
+async function evaluate(expression){const result=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},session);if(result.exceptionDetails)throw Error('Browser evaluation failed');return result.result?.value;}
+async function waitDOM(expression,label){await waitUntil(()=>evaluate(expression),label);}
+async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);}
+async function fill(id,value){await evaluate(`document.getElementById(${JSON.stringify(id)}).value=${JSON.stringify(value)}`);}
+async function submit(id){await evaluate(`document.getElementById(${JSON.stringify(id)}).requestSubmit()`);}
+async function taskDetail(){await click('#tasks .task-card button');await waitDOM(`!document.getElementById('task-detail').hidden`,'task detail');}
+async function clickDetail(label){await evaluate(`[...document.querySelectorAll('#task-detail button')].find(b=>b.textContent.startsWith(${JSON.stringify(label)})).click()`);}
+async function tick(){await click('[data-view="office"]');await click('#worker-tick');await waitDOM(`!document.getElementById('worker-tick').disabled`,'worker completion');}
+async function main(){
+  if(!browserPath)throw Error('No installed test browser. Set AIBOTMANH_TEST_BROWSER; no browser will be installed automatically.');
+  modelServer=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{res.setHeader('Content-Type','application/json');if(failModel){res.statusCode=503;res.end(JSON.stringify({error:'TEST FIXTURE outage'}));}else{modelCount++;res.end(JSON.stringify({choices:[{message:{content:'BROWSER TEST FIXTURE ONLY — version '+modelCount}}],usage:{prompt_tokens:10,completion_tokens:10}}));}});});
+  const modelPort=await listen(modelServer);
+  const probe=http.createServer();const port=await listen(probe);await new Promise(resolve=>probe.close(resolve));
+  const base='http://127.0.0.1:'+port;
+  const env={...process.env};for(const key of Object.keys(env))if(key.startsWith('LLM_')||key.startsWith('OPENAI_'))delete env[key];
+  Object.assign(env,{APP_TOKEN:token,DB_PATH:path.join(temp,'browser.db'),LLM_PROVIDER:'openai-compatible',LLM_BASE_URL:'http://127.0.0.1:'+modelPort+'/v1',LLM_MODEL:'explicit-browser-test-fixture'});
+  server=spawn(python,['-m','uvicorn','app:app','--host','127.0.0.1','--port',String(port)],{cwd:root,env,stdio:'ignore',windowsHide:true});
+  await waitUntil(async()=>{if(server.exitCode!==null)throw Error('Server exited');return(await fetch(base+'/ready')).ok;},'server ready');
+  browser=spawn(browserPath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--no-proxy-server','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+path.join(temp,'profile'),'about:blank'],{stdio:'ignore',windowsHide:true});
+  const activePort=path.join(temp,'profile','DevToolsActivePort');await waitUntil(()=>fs.existsSync(activePort),'browser debugger');
+  const [debugPort,debugPath]=fs.readFileSync(activePort,'utf8').trim().split(/\r?\n/);
+  socket=new WebSocket('ws://127.0.0.1:'+debugPort+debugPath);
+  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
+  socket.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.id&&pending.has(message.id)){const item=pending.get(message.id);pending.delete(message.id);clearTimeout(item.timer);message.error?item.reject(Error(message.error.message)):item.resolve(message.result);}});
+  const target=await cdp('Target.createTarget',{url:base});session=(await cdp('Target.attachToTarget',{targetId:target.targetId,flatten:true})).sessionId;
+  await waitDOM(`document.readyState==='complete'&&!!document.getElementById('connect')`,'dashboard loaded');
+  check('login gates private workspace',await evaluate(`!document.getElementById('login').hidden&&document.getElementById('workspace').hidden`));
+  await fill('token',token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'owner login');
+  check('token cleared from DOM and never stored',await evaluate(`document.getElementById('token').value===''&&localStorage.length===0`));
+  check('VIMICRO state and idle agents from database',await evaluate(`document.getElementById('project').selectedOptions[0].textContent==='VIMICRO'&&[...document.querySelectorAll('.agent .chip')].every(n=>n.textContent==='idle')`));
+  await fill('request','BROWSER TEST ONLY: content draft');await submit('task-form');await waitDOM(`document.querySelector('#tasks .task-card')!==null`,'task persisted');
+  await taskDetail();await clickDetail('Đưa vào hàng đợi');await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'queued state');
+  check('queue persists and shows actual queued state',true);
+  await tick();await click('[data-view="tasks"]');await taskDetail();await waitDOM(`document.querySelector('#task-detail [data-state="review"]')!==null`,'review state');
+  check('browser renders artifact from explicit model fixture',await evaluate(`document.getElementById('task-detail').textContent.includes('BROWSER TEST FIXTURE ONLY — version 1')`));
+  const firstTask=await evaluate(`Number(document.getElementById('task-detail').dataset.taskId)`);
+  // Revision via real API, then browser verifies/executes the resulting persisted state.
+  const auth={Authorization:'Bearer '+token,'Content-Type':'application/json'};
+  const project=await evaluate(`Number(document.getElementById('project').value)`);
+  const artifacts=await(await fetch(base+`/api/tasks/${firstTask}/artifacts?project_id=${project}`,{headers:auth})).json();
+  const revision=await fetch(base+`/api/tasks/${firstTask}/review?project_id=${project}`,{method:'POST',headers:auth,body:JSON.stringify({action:'revise',feedback:'BROWSER TEST FIXTURE: new angle',artifact_version_id:artifacts[0].id})});check('exact-version revision accepted',revision.ok);
+  await click('#refresh');await waitDOM(`document.querySelector('#tasks [data-state="revision"]')!==null`,'revision refresh');await taskDetail();await clickDetail('Đưa vào hàng đợi');await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'revision queued');await tick();await click('[data-view="tasks"]');await taskDetail();
+  await waitDOM(`document.querySelectorAll('#task-detail .artifact-grid section').length===2`,'version history');
+  check('both immutable artifact versions displayed',await evaluate(`document.getElementById('task-detail').textContent.includes('version 1')&&document.getElementById('task-detail').textContent.includes('version 2')`));
+  await clickDetail('Duyệt đúng phiên bản');await waitDOM(`document.querySelector('#task-detail [data-state="approved"]')!==null`,'approved state');
+  check('browser approval binds current version',true);
+  await click('[data-view="overview"]');await fill('request','BROWSER TEST ONLY: outage');await submit('task-form');await waitDOM(`document.querySelectorAll('#tasks .task-card').length===2`,'second task');await taskDetail();await clickDetail('Đưa vào hàng đợi');await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'second queued');failModel=true;await tick();await click('[data-view="tasks"]');await taskDetail();
+  await waitDOM(`document.querySelector('#task-detail [data-state="blocked"]')!==null`,'blocked provider');check('provider outage is visibly blocked',true);
+  await clickDetail('Hủy nhiệm vụ');await waitDOM(`document.querySelector('#task-detail [data-state="cancelled"]')!==null`,'cancel state');check('cancel action updates real task',true);
+  await click('[data-view="projects"]');await fill('name','BROWSER ISOLATION TEST');await fill('description','TEST FIXTURE ONLY');await submit('project-form');await waitDOM(`document.getElementById('project').selectedOptions[0].textContent==='BROWSER ISOLATION TEST'&&document.getElementById('workspace').dataset.projectId===document.getElementById('project').value&&document.getElementById('workspace').getAttribute('aria-busy')==='false'`,'new project');
+  await click('[data-view="memory"]');check('project switch removes VIMICRO memory',await evaluate(`document.getElementById('mem').textContent.includes('Dự án chưa có Memory.')`));
+  await fill('memory','BROWSER TEST <img src=x onerror="window.fixtureXss=true">');await submit('memory-form');await waitDOM(`document.getElementById('mem').textContent.includes('<img')`,'safe memory rendering');check('untrusted markup rendered as text',await evaluate(`window.fixtureXss===undefined&&!document.querySelector('#mem img')`));
+  await cdp('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true},session);check('mobile viewport has no horizontal overflow',await evaluate(`document.documentElement.scrollWidth<=window.innerWidth`));
+  const newProject=await evaluate(`Number(document.getElementById('project').value)`);
+  const credential=await(await fetch(base+`/api/projects/${newProject}/credentials`,{method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER TEST ONLY',role:'reader'})})).json();
+  await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
+  check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled`));
+  const report={timestamp_utc:new Date().toISOString(),scope:'Actual installed headless browser and Uvicorn; isolated databases; model responses are deterministic TEST FIXTURE ONLY, not live AI',browser:path.basename(browserPath),passed:checks.length,checks};
+  fs.writeFileSync(path.join(root,'docs','reports','browser-smoke.json'),JSON.stringify(report,null,2)+'\n');console.log('PASS: '+checks.length+' actual browser checks; model explicitly a fixture');
+}
+async function cleanup(){
+  if(socket?.readyState===WebSocket.OPEN){try{await cdp('Browser.close');}catch{}socket.close();}
+  if(browser&&browser.exitCode===null){await Promise.race([new Promise(resolve=>browser.once('exit',resolve)),delay(3000)]);if(browser.exitCode===null)browser.kill();}
+  if(server&&server.exitCode===null){server.kill();await Promise.race([new Promise(resolve=>server.once('exit',resolve)),delay(3000)]);}
+  if(modelServer)await new Promise(resolve=>modelServer.close(resolve));
+  const resolved=path.resolve(temp);if(!resolved.startsWith(path.resolve(dataRoot)+path.sep))throw Error('Unsafe cleanup path rejected');
+  try{fs.rmSync(resolved,{recursive:true,force:true,maxRetries:20,retryDelay:100});}catch{console.error('Test temp directory retained for manual cleanup; no private production data was used.');}
+}
+main().then(cleanup).catch(async error=>{console.error(error.message);console.error('Completed checks: '+JSON.stringify(checks));if(session&&socket?.readyState===WebSocket.OPEN){try{const diagnostics=await evaluate(`({url:location.href,title:document.title,readyState:document.readyState,hasConnect:!!document.getElementById('connect'),page:document.getElementById('page-title')?.textContent,error:document.getElementById('error')?.textContent})`);console.error(JSON.stringify(diagnostics));}catch{}}await cleanup();process.exitCode=1;});

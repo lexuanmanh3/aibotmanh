@@ -3,135 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AIBotManh</title>
-  <style>
-    body{font:16px system-ui;background:#f2f5f8;color:#203044;max-width:1000px;margin:40px auto;padding:16px}
-    section,article{background:white;border:1px solid #dce3ea;border-radius:12px;padding:18px;margin:14px 0}
-    input,textarea,select,button{font:inherit;padding:10px;margin:5px 0;border:1px solid #b8c5d2;border-radius:6px}
-    input,textarea{box-sizing:border-box;width:100%}button{background:#24496b;color:white;cursor:pointer;margin-right:8px}
-    button:disabled{opacity:.5;cursor:wait}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#526477}
-    #error{color:#a12020}label{display:block}
-  </style>
+  <title>AIBotManh · Personal AI OS</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/app.js" defer></script>
 </head>
 <body>
-  <h1>AIBotManh / AI Workspace</h1>
-  <p>Không gian bản nháp có kiểm duyệt. Nghiên cứu web và đo lường SEO chưa được kết nối.</p>
-  <section>
-    <label for="token">APP_TOKEN</label><input id="token" type="password" autocomplete="off">
-    <button id="connect">Kết nối</button>
-    <label for="project">Dự án</label><select id="project"></select>
-    <label for="name">Tên dự án mới</label><input id="name" maxlength="100">
-    <button id="add-project">Thêm dự án</button>
+  <section id="login" class="login panel">
+    <div class="eyebrow">Personal AI OS</div><h1>AIBotManh</h1>
+    <p>Đăng nhập workspace. Dữ liệu và trạng thái bên trong được đọc từ database thực.</p>
+    <form id="login-form"><label for="token">Owner hoặc project token</label><input id="token" type="password" autocomplete="off" required><div class="actions"><button id="connect" class="primary">Kết nối</button></div></form>
+    <p id="login-error" role="alert" class="error" hidden></p>
+    <small>Token chỉ giữ trong bộ nhớ phiên, không lưu vào localStorage hoặc URL.</small>
   </section>
-  <section>
-    <h2>Giao việc</h2>
-    <label for="request">Yêu cầu</label><textarea id="request" maxlength="10000"></textarea>
-    <button id="add-task">Tạo nhiệm vụ</button>
-  </section>
-  <section>
-    <h2>Memory dự án</h2>
-    <small>Ghi nhớ thủ công; cần tự kiểm chứng thông tin trước khi lưu.</small>
-    <label for="memory">Quy tắc hoặc ghi chú đã xác nhận</label><textarea id="memory" maxlength="4000"></textarea>
-    <button id="add-memory">Lưu ghi nhớ</button><div id="mem"></div>
-    <button id="memory-prev">Trang trước</button><button id="memory-next">Trang sau</button>
-  </section>
-  <section>
-    <h2>Công việc</h2>
-    <button id="refresh">Làm mới</button><div id="tasks"></div>
-    <button id="tasks-prev">Trang trước</button><button id="tasks-next">Trang sau</button>
-  </section>
-  <p id="error" role="alert"></p>
-  <script>
-    const $ = id => document.getElementById(id);
-    const pageSize = 25;
-    let taskOffset = 0, memoryOffset = 0, generation = 0;
-    const pid = () => Number($('project').value);
-    const taskPath = (task, action) => `tasks/${task.id}/${action}?project_id=${task.project_id}`;
-
-    async function api(path, body) {
-      const response = await fetch('/api/' + path, {
-        method: body === undefined ? 'GET' : 'POST',
-        headers: {Authorization: 'Bearer ' + $('token').value, 'Content-Type': 'application/json'},
-        body: body === undefined ? undefined : JSON.stringify(body)
-      });
-      if (!response.ok) throw Error(await response.text());
-      return response.json();
-    }
-    async function safe(action, control) {
-      if (control) control.disabled = true;
-      try { $('error').textContent = ''; await action(); }
-      catch (error) { $('error').textContent = error.message; }
-      finally { if (control) control.disabled = false; }
-    }
-    function bind(id, action) { $(id).onclick = () => safe(action, $(id)); }
-    function button(label, action) {
-      const control = document.createElement('button');
-      control.textContent = label;
-      control.onclick = () => safe(action, control);
-      return control;
-    }
-    async function load() {
-      const oldProject = pid();
-      let projects = [], offset = 0, page;
-      do {
-        page = await api(`projects?limit=100&offset=${offset}`);
-        projects.push(...page); offset += 100;
-      } while (page.length === 100);
-      $('project').replaceChildren(...projects.map(project => new Option(project.name, project.id)));
-      if (projects.some(project => project.id === oldProject)) $('project').value = oldProject;
-      taskOffset = memoryOffset = 0;
-      await refresh();
-    }
-    function renderTask(task) {
-      const article = document.createElement('article');
-      const title = document.createElement('h3'), request = document.createElement('p'), result = document.createElement('pre');
-      title.textContent = `#${task.id} · ${task.agent} · ${task.status}`;
-      request.textContent = task.request; result.textContent = task.result || '';
-      article.append(title, request, result);
-      if (['pending', 'failed', 'revision'].includes(task.status)) {
-        article.append(button('Tạo bản nháp AI', async () => { await api(taskPath(task, 'run'), {}); await refresh(); }));
-      }
-      if (task.status === 'running') {
-        article.append(button('Phục hồi nhiệm vụ quá 5 phút', async () => { await api(taskPath(task, 'recover'), {}); await refresh(); }));
-      }
-      if (task.status === 'review') {
-        article.append(button('Duyệt bản nháp', async () => { await api(taskPath(task, 'review'), {action:'approve', artifact_version_id:task.artifact_version_id}); await refresh(); }));
-        article.append(button('Yêu cầu sửa', async () => {
-          const feedback = prompt('Phản hồi chỉnh sửa');
-          if (feedback !== null) { await api(taskPath(task, 'review'), {action:'revise', feedback, artifact_version_id:task.artifact_version_id}); await refresh(); }
-        }));
-      }
-      return article;
-    }
-    async function refresh() {
-      const projectId = pid(), current = ++generation;
-      if (!projectId) return;
-      const [tasks, memories] = await Promise.all([
-        api(`tasks?project_id=${projectId}&limit=${pageSize}&offset=${taskOffset}`),
-        api(`memory?project_id=${projectId}&limit=${pageSize}&offset=${memoryOffset}`)
-      ]);
-      if (current !== generation || pid() !== projectId) return;
-      $('tasks').replaceChildren(...tasks.map(renderTask));
-      $('mem').replaceChildren(...memories.map(memory => {
-        const paragraph = document.createElement('p'); paragraph.textContent = memory.content; return paragraph;
-      }));
-      $('tasks-prev').disabled = taskOffset === 0; $('tasks-next').disabled = tasks.length < pageSize;
-      $('memory-prev').disabled = memoryOffset === 0; $('memory-next').disabled = memories.length < pageSize;
-    }
-    $('project').onchange = () => { taskOffset = memoryOffset = 0; safe(refresh); };
-    bind('connect', load); bind('refresh', refresh);
-    bind('add-project', async () => { await api('projects', {name:$('name').value}); $('name').value = ''; await load(); });
-    bind('add-task', async () => {
-      await api('tasks', {project_id:pid(), request:$('request').value}); $('request').value = ''; taskOffset = 0; await refresh();
-    });
-    bind('add-memory', async () => {
-      await api('memory', {project_id:pid(), content:$('memory').value}); $('memory').value = ''; memoryOffset = 0; await refresh();
-    });
-    // Pagination buttons manage disabled states in refresh, not in safe's finalizer.
-    $('tasks-prev').onclick = () => safe(async () => { taskOffset = Math.max(0, taskOffset-pageSize); await refresh(); });
-    $('tasks-next').onclick = () => safe(async () => { taskOffset += pageSize; await refresh(); });
-    $('memory-prev').onclick = () => safe(async () => { memoryOffset = Math.max(0, memoryOffset-pageSize); await refresh(); });
-    $('memory-next').onclick = () => safe(async () => { memoryOffset += pageSize; await refresh(); });
-  </script>
+  <div id="workspace" hidden>
+    <aside class="sidebar"><div class="wordmark">AIBotManh<span aria-hidden="true">.</span></div><div class="eyebrow">Personal AI OS</div>
+      <nav id="navigation" aria-label="Điều hướng workspace">
+        <button data-view="overview" class="active">Tổng quan</button><button disabled title="Chưa có lịch sử hội thoại bền vững">AI Chat · chưa sẵn sàng</button>
+        <button data-view="office">AI Office</button><button data-view="projects">Dự án</button><button disabled>Mục tiêu · chưa sẵn sàng</button>
+        <button data-view="tasks">Nhiệm vụ</button><button disabled>Research / SEO · chưa kết nối</button><button disabled>Knowledge · chưa sẵn sàng</button>
+        <button data-view="memory">Memory</button><button disabled>Skills · chưa sẵn sàng</button><button disabled>Workflows · chưa sẵn sàng</button><button disabled>Learning · chưa sẵn sàng</button>
+        <button disabled>Thử nghiệm · chưa sẵn sàng</button><button data-view="approvals">Phê duyệt</button><button disabled>Báo cáo · chưa kết nối</button>
+        <button data-view="costs">Ngân sách / Usage</button><button data-view="logs">Nhật ký</button><button data-view="settings">Cài đặt</button>
+      </nav><footer>Local workspace · dữ liệu thật<br>Chưa có quyền tự xuất bản.</footer>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div class="project-picker"><label for="project">Dự án</label><select id="project" aria-label="Dự án hiện tại"></select></div><div class="top-actions"><span id="role" class="role"></span><button id="refresh">Làm mới</button><button id="logout">Đăng xuất</button></div></header>
+      <p id="error" role="alert" class="notice error status-message" hidden></p><p id="notice" role="status" class="notice status-message" hidden></p>
+      <div class="page-head"><div class="eyebrow">Workspace</div><h1 id="page-title">Tổng quan</h1><p id="page-description" class="muted"></p><small id="updated"></small></div>
+      <section id="view-overview" data-page>
+        <div id="stats" class="cards"></div><div id="pause-notice" class="notice" hidden>Dự án đang tạm dừng. Không nhận/chạy job mới.</div>
+        <div class="split"><section class="panel"><h2>Giao việc cho Manager</h2><p class="muted">Tạo nhiệm vụ theo ngữ cảnh dự án đã chọn; chưa tự chạy hoặc đăng nội dung.</p>
+          <form id="task-form"><label for="request">Yêu cầu</label><textarea id="request" maxlength="10000" required></textarea><div class="actions"><button id="add-task" class="primary">Tạo nhiệm vụ</button></div></form></section>
+          <section class="panel"><h2>Nguồn và năng lực</h2><div id="capability-summary"></div><p class="muted">Không có dữ liệu ranking, traffic hoặc kết quả nghiên cứu web nếu chưa kết nối nguồn thật.</p></section></div>
+        <section class="panel"><h2>Cần xử lý</h2><div id="attention"></div></section>
+      </section>
+      <section id="view-office" data-page hidden><div class="toolbar"><p class="muted">Worker chỉ hiển thị running khi có lease thực còn hiệu lực.</p><button id="worker-tick" class="primary">Xử lý một job</button></div><div id="agent-cards" class="agent-grid"></div></section>
+      <section id="view-tasks" data-page hidden><section class="panel"><div class="toolbar"><h2>Danh sách nhiệm vụ</h2><label for="task-filter">Lọc trang hiện tại <select id="task-filter"><option value="">Tất cả</option><option>pending</option><option>queued</option><option>running</option><option>review</option><option>approved</option><option>blocked</option><option>failed</option><option>cancelled</option></select></label></div><div id="tasks"></div><div class="pager"><button id="tasks-prev">Trang trước</button><button id="tasks-next">Trang sau</button></div></section><section id="task-detail" class="panel" hidden></section></section>
+      <section id="view-projects" data-page hidden><div class="split"><section class="panel"><h2>Dự án được phép truy cập</h2><div id="project-list"></div></section><section class="panel"><h2>Thêm dự án</h2><form id="project-form"><label for="name">Tên</label><input id="name" maxlength="100" required><label for="description">Mô tả đã xác nhận</label><textarea id="description" maxlength="4000"></textarea><button id="add-project" class="primary">Tạo dự án</button></form><small>Chỉ owner; profile edit/archive sẽ được bổ sung sau.</small></section></div></section>
+      <section id="view-memory" data-page hidden><div class="split"><section class="panel"><h2>Ghi nhớ thủ công</h2><div id="mem"></div><div class="pager"><button id="memory-prev">Trang trước</button><button id="memory-next">Trang sau</button></div></section><section class="panel"><h2>Lưu ghi chú</h2><p class="muted">Ghi chú thủ công chưa có provenance/verification đầy đủ. Tự kiểm chứng trước khi dùng như fact.</p><form id="memory-form"><label for="memory">Nội dung</label><textarea id="memory" maxlength="4000" required></textarea><button id="add-memory" class="primary">Lưu Memory</button></form></section></div></section>
+      <section id="view-approvals" data-page hidden><section class="panel"><h2>Approval có version binding</h2><p class="muted">Approval không phải receipt đã xuất bản. Đọc bản nháp và duyệt ở chi tiết nhiệm vụ.</p><div id="approvals"></div></section></section>
+      <section id="view-costs" data-page hidden><div id="budget-stats" class="cards"></div><section class="panel"><h2>Usage thực / chưa biết</h2><p class="muted">Không có bảng giá đã xác minh. Chi phí tiền tệ hiển thị “chưa tính”, không ghi 0 giả.</p><div id="usage" class="table-scroll"></div></section></section>
+      <section id="view-logs" data-page hidden><section class="panel"><h2>Timeline của dự án</h2><div id="logs" class="timeline"></div><div class="pager"><button id="logs-prev">Trang trước</button><button id="logs-next">Trang sau</button></div></section></section>
+      <section id="view-settings" data-page hidden><div class="split"><section class="panel"><h2>Cấu hình hiện tại</h2><div id="settings-summary"></div><button id="pause-project">Tạm dừng dự án</button></section><section class="panel"><h2>Ngân sách project</h2><p class="muted">Giới hạn request và output token trên vòng đời project; chưa là ngân sách tiền tệ.</p><form id="budget-form"><label for="request-limit">Request limit</label><input id="request-limit" type="number" min="0" max="1000000" required><label for="token-limit">Output token limit</label><input id="token-limit" type="number" min="0" max="1000000000" required><div class="actions"><button id="save-budget" class="primary">Lưu giới hạn</button></div></form><div class="actions"><button id="toggle-generation">Tắt tạo draft</button></div></section></div></section>
+    </main>
+  </div>
 </body>
 </html>

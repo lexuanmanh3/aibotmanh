@@ -1,8 +1,8 @@
 # AIBotManh — Personal AI OS
 
-Workspace AI cá nhân, lấy **VIMICRO** làm dự án đầu tiên, ưu tiên SEO, Content, Research và Memory. Hiện chạy được MVP **một người dùng trên localhost**: quản lý dự án, phân tuyến nhiệm vụ bằng từ khóa, ghi nhớ thủ công, gọi mô hình tạo bản nháp và duyệt/chỉnh sửa bản nháp.
+Workspace AI cá nhân, lấy **VIMICRO** làm dự án đầu tiên, ưu tiên SEO, Content, Research và Memory. Runtime local đã có owner và project reader/editor credentials, durable queue/worker, lease/cancel/pause, budget reservation, versioned drafts/approval và dashboard dùng dữ liệu thật. Nguồn phát triển chính: [MASTER_TASKS](docs/MASTER_TASKS.md), [SYSTEM_BLUEPRINT](docs/SYSTEM_BLUEPRINT.md), [SYSTEM_SIMULATION](docs/SYSTEM_SIMULATION.md), [UI_SPECIFICATION](docs/UI_SPECIFICATION.md).
 
-Multi-Agent runtime, nghiên cứu web, pgvector, đo lường SEO, Skills, lịch tự động và Continuous Learning mới ở mức thiết kế. Không có dữ liệu hiệu quả SEO hay kết quả nghiên cứu VIMICRO thực tế được tạo trong đợt khởi tạo.
+Manager hiện resolve project và tạo task; registry giới hạn capabilities, mỗi job draft chạy một text adapter. Chưa có LLM Multi-Agent DAG planner, web research, pgvector, SEO metrics, Skills, scheduler hoặc Continuous Learning. Không có dữ liệu hiệu quả SEO/nghiên cứu VIMICRO thật được tạo để giả hoàn thành.
 
 ## Chạy trên máy hiện tại
 
@@ -36,17 +36,20 @@ Hoặc đặt `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL` tới endpoint đ
 .\.venv\Scripts\python.exe scripts/smoke_http.py
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe scripts/check_repository.py
+node scripts/browser_smoke.cjs
 ```
 
-Regression dùng database tạm, provider mock và HTTP server loopback của bộ test. Smoke test khởi chạy Uvicorn thật rồi dừng và xóa database test. Chúng xác minh phần mềm, không chứng minh mô hình có năng lực nghiên cứu hoặc tạo nội dung đúng. Xem [báo cáo kiểm thử](docs/TEST_REPORT.md), [tiến độ](PROGRESS.md) và [lộ trình](ROADMAP.md).
+Regression dùng database tạm, provider mock và HTTP server loopback. HTTP smoke chạy Uvicorn thật. Browser smoke dùng Edge/Chrome cài sẵn, profile/DB riêng và model fixture được gắn nhãn; không tự cài browser hoặc dùng profile cá nhân. Chúng kiểm phần mềm, không chứng minh AI quality. Xem [báo cáo kiểm thử](docs/TEST_REPORT.md), [tiến độ](PROGRESS.md) và [checklist chính thức](docs/MASTER_TASKS.md). [CI/Docker](docs/CI_SETUP.md) ghi rõ các bước còn blocked.
 
 ## Hành vi cần biết
 
-- `research`, `seo`, `content` hiện là nhãn phân tuyến cho cùng một lời gọi tạo bản nháp; `design` không tạo ảnh.
-- Duyệt chỉ chuyển trạng thái sang `approved`; không đăng bài và không tự đưa phản hồi vào Memory.
+- `research`, `seo`, `content`, `qa` có capability text draft; `design` chưa có image adapter nên bị chặn, không trả ảnh giả.
+- Duyệt yêu cầu đúng artifact_version_id, gắn hash/action/destination/expiry. Draft acceptance chỉ chuyển `approved`, không đăng bài hoặc tự học.
+- Enqueue qua task detail hoặc API có Idempotency-Key; chạy worker trong process có cùng DB/model config: `.\.venv\Scripts\python.exe scripts/worker.py`. Hoặc owner dùng nút Xử lý một job. Queue/worker tồn tại thật, chưa distributed deployment.
+- Pause/cancel và quyền tool được kiểm server-side; budget mặc định 100 requests/200000 output token vòng đời project, có thể đổi bởi owner. Unknown usage giữ upper bound; currency cost chưa priced không ghi 0 giả.
 - Nhiệm vụ `running` quá 300 giây hoặc nhiệm vụ cũ không có timestamp có thể phục hồi thủ công về `failed`. Sau đó người dùng quyết định chạy lại; kết quả cũ trả muộn bị loại bỏ.
-- API `run`, `review`, `recover`, `events` yêu cầu query `project_id`. Client V1 gọi chỉ bằng task ID phải cập nhật. Đây là phạm vi thao tác, chưa phải phân quyền nhiều người dùng.
-- Danh sách API có `limit` từ 1–100 và `offset`; dashboard có phân trang nhiệm vụ và Memory. Prompt dùng tối đa 20 ghi nhớ gần nhất và 10 lượt review gần nhất.
+- API project data/actions yêu cầu project_id và authorization. APP_TOKEN là owner toàn workspace; owner cấp reader/editor token theo project qua credential API, chỉ lưu hash và có revoke. Chưa PostgreSQL RLS hoặc enterprise identity.
+- Danh sách có limit 1–100/offset; dashboard phân trang tasks/Memory/logs. Context chọn tối đa 20 ghi nhớ từ 200 mục gần nhất theo keyword relevance/16000 byte, còn manual_unverified; 10 review gần nhất.
 - `/health` chỉ kiểm tra liveness. Không có API key thì gọi chạy AI trả `503`, không tạo thành công giả.
 
 [Mục lục kỹ thuật](docs/README.md) · [Hướng dẫn Codex](AGENTS.md) · [Audit](docs/AUDIT.md) · [Kiến trúc](docs/ARCHITECTURE.md)

@@ -20,6 +20,7 @@ from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY
 from aibotmanh.manager import resolve
+from aibotmanh.providers import ConfigurationError, ModelSettings
 from aibotmanh.storage import connect, initialize
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
 
@@ -59,7 +60,16 @@ def create_app(db_path: Path | None = None):
 
     @app.get("/")
     def home():
-        return FileResponse(ROOT / "index.html", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+        return FileResponse(ROOT / "index.html", headers={'Cache-Control': 'no-store',
+            'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
+
+    @app.get('/assets/app.js')
+    def javascript():
+        return FileResponse(ROOT/'web/app.js', media_type='text/javascript')
+
+    @app.get('/assets/styles.css')
+    def stylesheet():
+        return FileResponse(ROOT/'web/styles.css', media_type='text/css')
 
     @app.get("/health")
     def health():
@@ -82,6 +92,45 @@ def create_app(db_path: Path | None = None):
             else:
                 rows = connection.execute("SELECT * FROM projects WHERE id=? LIMIT ? OFFSET ?", (principal.project_id, limit, offset))
             return [dict(row) for row in rows]
+
+    @app.get('/api/me')
+    def me(principal: Identity):
+        return {'owner': principal.owner, 'role': principal.role, 'project_id': principal.project_id}
+
+    @app.get('/api/overview')
+    def overview(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            counts = {row['status']: row['count'] for row in connection.execute('SELECT status,count(*) count FROM tasks WHERE project_id=? GROUP BY status', (project_id,))}
+            job_counts = {row['status']: row['count'] for row in connection.execute('SELECT status,count(*) count FROM jobs WHERE project_id=? GROUP BY status', (project_id,))}
+            active = connection.execute("SELECT count(*) FROM jobs WHERE project_id=? AND status='running' AND lease_until>?", (project_id, time.time())).fetchone()[0]
+            controls = connection.execute('SELECT paused FROM project_controls WHERE project_id=?', (project_id,)).fetchone()
+            return {'project_id': project_id, 'tasks': counts, 'jobs': job_counts, 'active_runs': active,
+                    'paused': bool(controls[0]) if controls else False, 'budget': budget_summary(connection, project_id),
+                    'memory_count': connection.execute('SELECT count(*) FROM memory WHERE project_id=?', (project_id,)).fetchone()[0],
+                    'artifact_count': connection.execute('SELECT count(*) FROM artifact_versions WHERE project_id=?', (project_id,)).fetchone()[0]}
+
+    @app.get('/api/events')
+    def project_events(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+            return [dict(row) for row in connection.execute('SELECT l.id,l.task_id,l.event,l.created_at FROM logs l JOIN tasks t ON t.id=l.task_id WHERE t.project_id=? ORDER BY l.id DESC LIMIT ? OFFSET ?', (project_id, limit, offset))]
+
+    @app.get('/api/settings')
+    def settings_status(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            project_exists(connection, project_id)
+        try:
+            model = ModelSettings.from_env()
+            provider = {'configured': True, 'provider': model.provider, 'model': model.model}
+        except ConfigurationError:
+            provider = {'configured': False, 'reason': 'Provider/model/key configuration is missing or invalid'}
+        return {'provider': provider, 'runtime': {'max_body_bytes': settings.max_body_bytes, 'worker_lease_seconds': settings.worker_lease_seconds},
+                'integrations': {name: {'status': 'unavailable', 'reason': 'Adapter not yet implemented/configured'}
+                                 for name in ['web_research','gsc','ga4','serp','design','publishing','drive','zalo']}}
 
     @app.post("/api/projects")
     def add_project(project: Project, principal: Identity):
@@ -188,6 +237,14 @@ def create_app(db_path: Path | None = None):
         with connect(path) as connection:
             find_task(connection, task_id, project_id)
             return [dict(row) for row in connection.execute("SELECT id,event,created_at FROM logs WHERE task_id=? ORDER BY id DESC LIMIT ? OFFSET ?", (task_id, limit, offset))]
+
+    @app.get('/api/tasks/{task_id}')
+    def task_detail(task_id: int, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        with connect(path) as connection:
+            row = dict(find_task(connection, task_id, project_id))
+            row.pop('run_token', None)
+            return row
 
     @app.post("/api/tasks/{task_id}/run")
     def run(task_id: int, project_id: ProjectId, principal: Identity):

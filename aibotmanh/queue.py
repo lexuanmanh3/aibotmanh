@@ -204,7 +204,7 @@ class Worker:
             result = TaskService(self.path).run(job["task_id"], job["project_id"], job=job, queue=self.queue)
             return {"status": "review", "job_id": job["id"], "task_id": job["task_id"]}
         except HTTPException as error:
-            code = "provider_configuration_missing" if error.status_code == 503 else "run_failed_review_usage" if error.status_code == 502 else "budget_exhausted" if error.status_code == 402 else "tool_permission_denied" if error.status_code == 403 else "run_interrupted"
+            code = "capability_unavailable" if error.status_code == 503 and error.detail == 'Agent capability is not implemented/configured' else "provider_configuration_missing" if error.status_code == 503 else "run_failed_review_usage" if error.status_code == 502 else "budget_exhausted" if error.status_code == 402 else "tool_permission_denied" if error.status_code == 403 else "run_interrupted"
             self.queue.fail(job, code)
             with connect(self.path) as connection:
                 status = connection.execute("SELECT status FROM jobs WHERE id=?", (job["id"],)).fetchone()[0]

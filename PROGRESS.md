@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## F07 — dashboard có backend/state và browser test thực
+
+- F06 commit `9ecd939`. Dashboard tiếng Việt dùng API thật cho overview, worker leases/idle, task queue/cancel, timeline, so sánh draft versions/exact approval/revoke, Memory, budget/usage và settings/pause. Module chưa có backend hiển thị disabled/unavailable, không giả số liệu hoặc tiến độ.
+- Backend thêm overview/events/task detail/me/settings với project authorization, không xuất secret/fence token; static asset routes cố định và CSP không cho inline script/HTML injection. Project switch xóa view cũ ngay và loại bỏ response lỗi thời; giữ busy state khi request đang chạy.
+- 52 regression, 14 HTTP smoke và 14 browser checks qua trên Edge headless cài sẵn. Browser chạy Uvicorn và model fixture có nhãn, không AI thật; kiểm queue/revision/versions/approve/outage/blocked/cancel/project isolation/XSS/mobile/reader role. Đã sửa race mở task detail và project switch phát hiện trong browser test.
+- F07 basic hoàn thành; U01/Research/Knowledge/Skills/Learning/Experiments/Scheduler/publishing chưa được đánh dấu xong. F05 vẫn blocked ở actual container/CI. Push chưa thành công vì Git credential.
+
 ## F06 — registry, manager và context thực
 
 - F05 preparation commit `e431c0d` giữ container/CI gates chưa qua. F06 có registry version/capabilities/tools/schema/token cap; card state lấy jobs/lease thật, idle nếu không active run. Design không có adapter thì 503/blocked, không giả ảnh thành công.

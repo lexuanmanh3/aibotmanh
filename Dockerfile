@@ -12,6 +12,7 @@ RUN python -m pip --isolated install --no-cache-dir --index-url https://pypi.org
 COPY --chown=10001:10001 aibotmanh /app/aibotmanh
 COPY --chown=10001:10001 scripts /app/scripts
 COPY --chown=10001:10001 app.py index.html /app/
+COPY --chown=10001:10001 web /app/web
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=3)"
