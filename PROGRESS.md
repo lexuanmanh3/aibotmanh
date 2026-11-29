@@ -1,5 +1,11 @@
 # Tiến độ AIBotManh
 
+## Rà soát tài liệu sau R02
+
+- R02 commit `df3e4bf`. Sửa mất dấu tiếng Việt do PowerShell pipeline ở phần bổ sung AGENTS/MASTER_PLAN; cập nhật bản đồ web assets, trạng thái Knowledge trong README và quy tắc ghi UTF-8 để tránh lặp lỗi.
+- Kiểm tra docs/link/secret patterns và diff; không thay đổi runtime hoặc dùng timestamp làm lý do tạo commit. Danh sách file/commit theo từng lát cắt ở [delivery evidence](docs/reports/delivery.json); file hiện mô tả F01–R02.
+- F01–F04, F06–F07, R01–R02 đã có implementation/evidence tương ứng; F05 partial (container/remote CI chưa chạy). R03 và các task sau chưa được đánh dấu hoàn thành, đang chờ domain/nguồn/credentials/budget cần thiết; push vẫn thiếu Git credential.
+
 ## R02 — Knowledge ingestion/retrieval/versioning chạy thực
 
 - R01 commit `46781ea`. Schema v5 thêm Knowledge/source versions/SHA256/FTS/events. Candidate không vào context trước owner review exact version; confirmed còn hạn mới retrieve, source URL vẫn provided_not_fetched, không giả crawl thành công.

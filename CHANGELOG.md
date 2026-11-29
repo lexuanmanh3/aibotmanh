@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Sửa encoding và đồng nhất hướng dẫn triển khai
+
+- Sửa các dòng mất dấu trong AGENTS/MASTER_PLAN, chỉ rõ checklist chính thức ưu tiên, cập nhật web assets/Knowledge hiện có và hướng dẫn UTF-8 trên PowerShell.
+- Đồng nhất README với runtime R02. Kiểm tra tài liệu/link/secrets/diff; runtime giữ nguyên kết quả 60 regression/18 HTTP/18 browser đã được kiểm.
+
 ## 2026-11-30 — R02 versioned Knowledge và verified local retrieval
 
 - Migration v5 thêm source snapshots/version hash, candidate/confirmed/rejected, expiry/owner attestation, rollback, purge và SQLite FTS5 project search.

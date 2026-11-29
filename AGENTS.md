@@ -5,16 +5,16 @@ Read docs/MASTER_PLAN.md, docs/SYSTEM_BLUEPRINT.md, docs/SYSTEM_SIMULATION.md, d
 
 ## Mục tiêu và sự thật hiện tại
 
-AIBotManh là Personal AI OS, VIMICRO là dự án đầu tiên; ưu tiên SEO, Content, Research, Memory. Đọc `PROGRESS.md`, `ROADMAP.md`, `docs/AUDIT.md`, `docs/ARCHITECTURE.md` và tài liệu module liên quan trước khi sửa.
+AIBotManh là Personal AI OS, VIMICRO là dự án đầu tiên; ưu tiên SEO, Content, Research, Memory. Nguồn tham chiếu chính: `docs/MASTER_PLAN.md`, `docs/SYSTEM_BLUEPRINT.md`, `docs/SYSTEM_SIMULATION.md`, `docs/UI_SPECIFICATION.md`, `docs/MASTER_TASKS.md`; sau đó đọc `PROGRESS.md` và tài liệu module. Checklist chính thức có ưu tiên cao hơn thứ tự roadmap cũ.
 
-Runtime local dùng FastAPI + SQLite với owner token và credential reader/editor theo project; schema v5. Knowledge R02 ? `knowledge.py`/`sensitive.py`, FTS5 v? owner attestation; provided_not_fetched kh?ng l? web crawl. Policy/budget/exact-version approvals ? `policy.py`; kh?ng d?ng cost unknown nh? 0. Durable queue ? `queue.py`, worker CLI `scripts/worker.py`; ch? retry t? ??ng tr??c external dispatch, sau dispatch ph?i ??i so?t. Code module hóa trong `aibotmanh/api.py`, `auth.py`, `schemas.py`, `tasks.py`, `storage.py`; `app.py` là ASGI entry point. Không gọi nhãn agent là runtime Multi-Agent. Không báo Research, SEO, tự học, scheduler hay tích hợp là hoàn thành dựa trên mock, dữ liệu mẫu hoặc thiết kế.
+Runtime local dùng FastAPI + SQLite với owner token và credential reader/editor theo project; schema v5. Knowledge R02 ở `knowledge.py`/`sensitive.py`, dùng FTS5 và owner attestation; provided_not_fetched không phải web crawl. Policy/budget/exact-version approvals ở `policy.py`; không coi cost unknown là 0. Durable queue ở `queue.py`, worker CLI `scripts/worker.py`; chỉ retry tự động trước external dispatch, sau dispatch phải đối soát. Code module hóa trong `aibotmanh/api.py`, `auth.py`, `schemas.py`, `tasks.py`, `storage.py`; `app.py` là ASGI entry point. Chưa có LLM Multi-Agent DAG planner. Không báo Research, SEO, tự học, scheduler hay tích hợp hoàn thành dựa trên mock, dữ liệu mẫu hoặc thiết kế.
 
 ## Bản đồ mã nguồn
 
 - `app.py`: ASGI entry point; `aibotmanh/api.py` tạo app và route; `auth.py` kiểm quyền; `schemas.py` input; `tasks.py` domain workflow. Khởi tạo database trong lifespan.
 - `aibotmanh/storage.py`: kết nối SQLite, migration additive và chính sách VIMICRO có sẵn từ V1.
 - `aibotmanh/providers.py`: giao diện provider; OpenAI và generic Chat Completions; không tool execution.
-- `index.html`: dashboard thuần HTML/JS, dùng `textContent` cho dữ liệu và kết quả AI.
+- `index.html`, `web/app.js`, `web/styles.css`: dashboard dùng API/state thật và CSP, render textContent. Kiểm browser bằng `node scripts/browser_smoke.cjs`: browser cài sẵn, profile/DB tạm, model fixture có nhãn; không live AI.
 - `tests/`: hồi quy bằng dữ liệu test tạm, không dữ liệu nghiệp vụ đã kiểm chứng.
 - `scripts/`: review dependency, kiểm thử, smoke HTTP, kiểm tra repository.
 - `docs/reports/`: bằng chứng đã loại secrets; đọc `docs/TEST_REPORT.md` để hiểu giới hạn.
@@ -23,6 +23,7 @@ Runtime local dùng FastAPI + SQLite với owner token và credential reader/edi
 
 1. Bảo toàn thay đổi sẵn có của người dùng. Kiểm tra `git status` và chỉ stage file thuộc công việc.
 2. Dùng `.venv\Scripts\python.exe` trong PowerShell; không đổi ExecutionPolicy, không cài toàn hệ thống. Máy kiểm thử là Python 3.14/Windows AMD64; lock có wheel theo nền tảng.
+   Khi ghi nội dung tiếng Việt, dùng apply_patch hoặc UTF-8 rõ ràng; không pipe script Unicode qua PowerShell 5 với OutputEncoding mặc định ASCII. Kiểm tra lại file để tránh mất dấu hoặc thay chữ bằng dấu hỏi.
 3. Không cài OpenClaw, GPT Researcher, Crawl4AI, n8n, browser, plugin hoặc skill bên ngoài trước khi xác minh nguồn, phiên bản/hash, license, advisory và quyền thực thi. Không chạy install script lấy từ web. Quy trình tại `docs/SECURITY.md`.
 4. Secrets chỉ ở môi trường hoặc secret store. Không in secret, không đọc/in toàn bộ môi trường, `.env`, config credential hay prompt riêng để debug. Không commit database, transcript, backup, khóa, token hoặc báo cáo chứa PII.
 5. Mỗi retrieval/mutation phải kiểm identity và project scope server-side. APP_TOKEN là owner toàn workspace; credential reader/editor chỉ có một project, editor không tự duyệt hoặc cấp quyền. Hash-only storage, không log token. PostgreSQL/RLS cần kiểm thử riêng trước triển khai, không diễn giải API authorization thành RLS đã có.

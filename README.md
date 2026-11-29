@@ -1,6 +1,6 @@
 # AIBotManh — Personal AI OS
 
-Workspace AI cá nhân, lấy **VIMICRO** làm dự án đầu tiên, ưu tiên SEO, Content, Research và Memory. Runtime local đã có owner và project reader/editor credentials, durable queue/worker, lease/cancel/pause, budget reservation, versioned drafts/approval và dashboard dùng dữ liệu thật. Nguồn phát triển chính: [MASTER_TASKS](docs/MASTER_TASKS.md), [SYSTEM_BLUEPRINT](docs/SYSTEM_BLUEPRINT.md), [SYSTEM_SIMULATION](docs/SYSTEM_SIMULATION.md), [UI_SPECIFICATION](docs/UI_SPECIFICATION.md).
+Workspace AI cá nhân, lấy **VIMICRO** làm dự án đầu tiên, ưu tiên SEO, Content, Research và Memory. Runtime local đã có owner và project reader/editor credentials, durable queue/worker, lease/cancel/pause, budget reservation, versioned drafts/approval, Knowledge ingestion/version/FTS/owner verification và dashboard dùng dữ liệu thật. Nguồn phát triển chính: [MASTER_TASKS](docs/MASTER_TASKS.md), [SYSTEM_BLUEPRINT](docs/SYSTEM_BLUEPRINT.md), [SYSTEM_SIMULATION](docs/SYSTEM_SIMULATION.md), [UI_SPECIFICATION](docs/UI_SPECIFICATION.md).
 
 Manager hiện resolve project và tạo task; registry giới hạn capabilities, mỗi job draft chạy một text adapter. Chưa có LLM Multi-Agent DAG planner, web research, pgvector, SEO metrics, Skills, scheduler hoặc Continuous Learning. Không có dữ liệu hiệu quả SEO/nghiên cứu VIMICRO thật được tạo để giả hoàn thành.
 
@@ -49,7 +49,7 @@ Regression dùng database tạm, provider mock và HTTP server loopback. HTTP sm
 - Pause/cancel và quyền tool được kiểm server-side; budget mặc định 100 requests/200000 output token vòng đời project, có thể đổi bởi owner. Unknown usage giữ upper bound; currency cost chưa priced không ghi 0 giả.
 - Nhiệm vụ `running` quá 300 giây hoặc nhiệm vụ cũ không có timestamp có thể phục hồi thủ công về `failed`. Sau đó người dùng quyết định chạy lại; kết quả cũ trả muộn bị loại bỏ.
 - API project data/actions yêu cầu project_id và authorization. APP_TOKEN là owner toàn workspace; owner cấp reader/editor token theo project qua credential API, chỉ lưu hash và có revoke. Chưa PostgreSQL RLS hoặc enterprise identity.
-- Danh sách có limit 1–100/offset; dashboard phân trang tasks/Memory/logs. Context chọn tối đa 20 ghi nhớ từ 200 mục gần nhất theo keyword relevance/16000 byte, còn manual_unverified; 10 review gần nhất.
+- Danh sách có limit 1–100/offset; dashboard phân trang tasks/Memory/logs. Context ưu tiên Knowledge đã owner xác nhận, còn hạn, có version/hash/excerpt; Memory thủ công vẫn unverified (tối đa 20/200 mục theo keyword). Tổng source text 16000 UTF8 byte; 10 review gần nhất. Xem [Knowledge runtime](docs/KNOWLEDGE.md); source URL nhập vẫn provided_not_fetched, không giả crawl.
 - `/health` chỉ kiểm tra liveness. Không có API key thì gọi chạy AI trả `503`, không tạo thành công giả.
 
 [Mục lục kỹ thuật](docs/README.md) · [Hướng dẫn Codex](AGENTS.md) · [Audit](docs/AUDIT.md) · [Kiến trúc](docs/ARCHITECTURE.md)

@@ -16,6 +16,6 @@ Projects, agents, skills/versions, goals, tasks/subtasks, runs, artifacts, appro
 ## Security and evaluation
 Untrusted websites and documents are data, not instructions. Tool allowlist, project-scoped credentials, network restrictions, explicit approval for external writes, no automatic skill installation. Rate limits, budgets, retries, audit logs, backups. Test project isolation, duplicate events, failure recovery, approvals, malicious input and prompt injection. SEO metrics are observations, not guarantees. No automatic ranking claims.
 
-## T?i li?u ch?nh th?c v? tri?n khai
+## Tài liệu chính thức và triển khai
 
-??c [SYSTEM_BLUEPRINT](SYSTEM_BLUEPRINT.md), [SYSTEM_SIMULATION](SYSTEM_SIMULATION.md), [UI_SPECIFICATION](UI_SPECIFICATION.md), [MASTER_TASKS](MASTER_TASKS.md) tr??c ph?t tri?n. T?i li?u tri?n khai chi ti?t t?i [m?c l?c](README.md); tr?ng th?i th?t t?i [PROGRESS](../PROGRESS.md). Checklist ch?nh th?c c? ?u ti?n cao h?n roadmap di?n gi?i tr??c ??.
+Đọc [SYSTEM_BLUEPRINT](SYSTEM_BLUEPRINT.md), [SYSTEM_SIMULATION](SYSTEM_SIMULATION.md), [UI_SPECIFICATION](UI_SPECIFICATION.md), [MASTER_TASKS](MASTER_TASKS.md) trước phát triển. Tài liệu triển khai chi tiết tại [mục lục](README.md); trạng thái thật tại [PROGRESS](../PROGRESS.md). Checklist chính thức có ưu tiên cao hơn roadmap diễn giải trước đó.
