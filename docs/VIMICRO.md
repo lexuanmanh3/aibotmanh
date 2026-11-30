@@ -1,6 +1,6 @@
 # VIMICRO — dự án pilot đầu tiên
 
-Đã có project bootstrap trong SQLite và ba chính sách biên tập từ V1. Repository chỉ mô tả VIMICRO liên quan nông nghiệp/nhà vườn; **chưa có website được xác nhận, danh mục sản phẩm, nhãn, hồ sơ kỹ thuật, GSC/GA4, đối thủ hoặc bộ dữ liệu khách hàng**. Không tự tìm một thương hiệu cùng tên rồi gán làm dữ liệu dự án.
+Đã có project bootstrap trong SQLite và ba chính sách biên tập từ V1. Người dùng đã xác nhận domain `https://vimicro.vn/`; [public crawl probe](reports/vimicro-public-crawl.json) đã đọc homepage thật, không xác minh claim sản phẩm. **Chưa có danh mục/nhãn/hồ sơ kỹ thuật đã được duyệt, cấu hình GSC/GA4 được xác minh, đối thủ hoặc bộ dữ liệu khách hàng**. Người dùng cho biết có đầy đủ quyền/nguồn, chưa cung cấp property/export/config cụ thể; không diễn giải thành analytics đã kết nối.
 
 ## Đầu vào phải có trước pilot nghiệp vụ
 

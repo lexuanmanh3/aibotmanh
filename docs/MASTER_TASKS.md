@@ -28,6 +28,8 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 
 ## Release discipline
 
+R03 partial public crawl: owner policy + scoped persisted reports, HTTPS DNS/IP pinning/robots/redirect/budget/lease fences, actual VIMICRO homepage HTTP200 metadata/hash evidence. Search/discovery/GSC/GA4/SERP and autonomous synthesis remain unimplemented; R03 unchecked. See [PUBLIC_RESEARCH](PUBLIC_RESEARCH.md).
+
 User-requested O01 slice: deterministic System Auditor/API/UI/periodic CLI implemented with schema v6; 71 regression/20 HTTP/20 Edge pass, independent reviewer checkpoint passed. Coverage bounded/explicit, no auto-repair/model/network. O01 remains unchecked pending broader operational qualification; see [SYSTEM_AUDITOR](SYSTEM_AUDITOR.md).
 Complete vertical slices, not placeholder modules. Every task: scope, test evidence, status, limitations, commit. Update PROGRESS.md and CHANGELOG.md. Push only verified scoped changes to authorized branch and confirm remote SHA; no force push. VIMICRO pilot before generalizing. External credentials and paid services require owner configuration and budget.
 

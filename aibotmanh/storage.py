@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 
 @contextmanager
@@ -86,6 +86,12 @@ def initialize(path: Path):
             """CREATE TABLE IF NOT EXISTS system_check_reports(id TEXT PRIMARY KEY,
                project_id INTEGER NOT NULL REFERENCES projects(id),created_at REAL NOT NULL,
                status TEXT NOT NULL,report_json TEXT NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS research_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+               version TEXT NOT NULL,hosts_json TEXT NOT NULL,enabled INTEGER NOT NULL,attestation TEXT NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS research_runs(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               policy_version TEXT NOT NULL,status TEXT NOT NULL,started_at REAL NOT NULL,lease_until REAL NOT NULL,report_json TEXT NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS research_requests(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               run_id TEXT NOT NULL REFERENCES research_runs(id),dispatched_at REAL NOT NULL)""",
         ]
         for statement in statements:
             connection.execute(statement)
@@ -121,4 +127,6 @@ def initialize(path: Path):
         connection.execute("CREATE INDEX IF NOT EXISTS knowledge_project_status ON knowledge_items(project_id,status)")
         connection.execute("CREATE INDEX IF NOT EXISTS knowledge_versions_scope ON knowledge_versions(project_id,item_id,version)")
         connection.execute('CREATE INDEX IF NOT EXISTS system_reports_scope ON system_check_reports(project_id,created_at)')
+        connection.execute('CREATE INDEX IF NOT EXISTS research_runs_scope ON research_runs(project_id,started_at)')
+        connection.execute('CREATE INDEX IF NOT EXISTS research_requests_budget ON research_requests(project_id,dispatched_at)')
         connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")

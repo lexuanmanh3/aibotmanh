@@ -24,7 +24,7 @@ class AgentDefinition:
 REGISTRY = {
     'manager': AgentDefinition('manager', 'Điều phối', 'deterministic_router', capability_note='Giải project/ambiguity và tạo task; chưa LLM DAG planner.'),
     'content': AgentDefinition('content', 'Nội dung', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Tạo bản nháp, cần người dùng kiểm chứng claim.'),
-    'research': AgentDefinition('research', 'Nghiên cứu', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Chỉ bản nháp/kế hoạch nghiên cứu; chưa web search/crawl.'),
+    'research': AgentDefinition('research', 'Nghiên cứu', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Task model tạo nháp; public crawl chạy riêng tại Research theo owner policy. Chưa autonomous web search/analytics.'),
     'seo': AgentDefinition('seo', 'SEO', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Chỉ bản nháp; chưa có số liệu GSC/GA4/SERP.'),
     'qa': AgentDefinition('qa', 'Kiểm duyệt', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Đề xuất kiểm tra bằng text; chưa QA độc lập cho publish.'),
     'design': AgentDefinition('design', 'Thiết kế', 'unavailable', capability_note='Chưa cấu hình/triển khai image adapter.'),

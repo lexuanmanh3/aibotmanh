@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from aibotmanh.auth import Principal, authenticate, authorize, check_owner_token, owner_only, token_hash
 from aibotmanh.config import RuntimeSettings
 from aibotmanh.middleware import BodyLimitMiddleware
-from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, KnowledgeCreate, KnowledgeReview, KnowledgeRollback, KnowledgeVersion, ManagerRequest, Memory, Pause, Project, Review, Task, ToolPermission
+from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, KnowledgeCreate, KnowledgeReview, KnowledgeRollback, KnowledgeVersion, ManagerRequest, Memory, Pause, Project, ResearchRun, ResearchSettings, Review, Task, ToolPermission
 from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY
@@ -28,6 +28,7 @@ from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import connect, initialize
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
 from aibotmanh.system_checks import SystemCheckService, reports as system_reports
+from aibotmanh.research import ResearchService, settings as research_settings, reports as research_reports
 
 ROOT = Path(__file__).resolve().parents[1]
 Identity = Annotated[Principal, Depends(authenticate)]
@@ -109,6 +110,30 @@ def create_app(db_path: Path | None = None):
     def me(principal: Identity):
         return {'owner': principal.owner, 'role': principal.role, 'project_id': principal.project_id}
 
+    @app.get('/api/research/settings')
+    def public_source_settings(project_id: ProjectId, principal: Identity):
+        authorize(principal,project_id)
+        with connect(path) as db:
+            project_exists(db,project_id)
+            return research_settings(db,project_id)
+
+    @app.put('/api/research/settings')
+    def configure_public_sources(project_id: ProjectId, value: ResearchSettings, principal: Identity):
+        authorize(principal,project_id,write=True);owner_only(principal)
+        return ResearchService(path).configure(project_id,value)
+
+    @app.get('/api/research/runs')
+    def public_reports(project_id: ProjectId, principal: Identity, limit: Limit = 20):
+        authorize(principal,project_id)
+        with connect(path) as db:
+            project_exists(db,project_id)
+            return research_reports(db,project_id,limit)
+
+    @app.post('/api/research/runs')
+    def run_public_research(project_id: ProjectId, value: ResearchRun, principal: Identity):
+        authorize(principal,project_id,write=True);owner_only(principal)
+        return ResearchService(path).run(project_id,value.urls)
+
     @app.get('/api/system-checks')
     def checks(project_id: ProjectId, principal: Identity, limit: Limit = 20):
         authorize(principal,project_id)
@@ -153,7 +178,8 @@ def create_app(db_path: Path | None = None):
             provider = {'configured': False, 'reason': 'Provider/model/key configuration is missing or invalid'}
         return {'provider': provider, 'runtime': {'max_body_bytes': settings.max_body_bytes, 'worker_lease_seconds': settings.worker_lease_seconds},
                 'integrations': {name: {'status': 'unavailable', 'reason': 'Adapter not yet implemented/configured'}
-                                 for name in ['web_research','gsc','ga4','serp','design','publishing','drive','zalo']}}
+                                 for name in ['web_search','gsc','ga4','serp','design','publishing','drive','zalo']},
+                'public_crawl': {'status':'implemented_owner_policy_required','settings_endpoint':'/api/research/settings'}}
 
     @app.post("/api/projects")
     def add_project(project: Project, principal: Identity):
@@ -207,7 +233,7 @@ def create_app(db_path: Path | None = None):
                             FROM jobs j JOIN tasks t ON t.id=j.task_id AND t.project_id=j.project_id
                             WHERE j.project_id=? AND t.agent=? AND j.status='running' AND j.lease_until>?""", (project_id, definition.id, time.time()))]
                 result.append({**asdict(definition), 'state': 'running' if active else 'idle', 'active_runs': active,
-                               'model_policy': 'environment_configured_text_adapter', 'available': definition.execution_mode != 'unavailable'})
+                               'model_policy': 'none' if definition.execution_mode=='deterministic_observer' else 'environment_configured_text_adapter', 'available': definition.execution_mode != 'unavailable'})
             return result
 
     @app.post('/api/manager/tasks')

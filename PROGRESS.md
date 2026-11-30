@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## R03 partial — public crawl VIMICRO chạy thật
+
+- Sau security commit `a067a07` và runtime auditor `1bc7d3c`, schema v7 thêm owner-confirmed public source policy, persisted runs/leases/request budget, API và trang Research / SEO.
+- HTTPS allowlist, DNS/IP pinning và reserved/site-local guards, robots/wildcards/redirect/delay, bounded body/timeout, secret guards và policy/lease completion fence đã được reviewer độc lập kiểm. Auditor cũng kiểm lease/quota và nội dung report của module mới.
+- Live probe trên domain người dùng cung cấp `https://vimicro.vn/` thành công HTTP200/370040 bytes; chỉ metadata/hash/timestamp trong Git, không snapshot hoặc analytics giả. [PUBLIC_RESEARCH](docs/PUBLIC_RESEARCH.md) và [report](docs/reports/vimicro-public-crawl.json) ghi phạm vi.
+- R03 vẫn partial: chưa discovery/search/GSC/GA4/SERP hoặc autonomous evidence synthesis. Kết quả regression/HTTP/Edge mới nhất ở TEST_REPORT/reports JSON; sửa harness HTTP để kiểm riêng pause409 và ngoài allowlist422 sau unpause.
+
 ## Agent kiểm tra runtime — nền O01 theo yêu cầu bổ sung
 
 - Schema v6, `system_checks.py`, API owner-run/scoped-read/cooldown và trang Kiểm tra hệ thống. Đọc snapshot thật; report không raw content, không tự sửa hoặc model/mạng/shell. CLI chạy một lần hoặc định kỳ, không cài service.

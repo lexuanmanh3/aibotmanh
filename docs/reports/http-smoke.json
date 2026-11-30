@@ -1,7 +1,7 @@
 {
-  "timestamp_utc": "2026-11-30T02:26:29.975405+00:00",
+  "timestamp_utc": "2026-11-30T02:42:10.054029+00:00",
   "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
-  "passed": 20,
+  "passed": 23,
   "checks": [
     "public liveness HTTP 200",
     "real dashboard served",
@@ -22,6 +22,9 @@
     "owner confirms exact knowledge version",
     "confirmed source retrieval retains honest provenance",
     "runtime auditor returns actual scoped checks",
-    "runtime auditor report persists through HTTP"
+    "runtime auditor report persists through HTTP",
+    "public crawl policy persists through owner API",
+    "paused project prevents public crawl",
+    "outside domain cannot dispatch public HTTP"
   ]
 }

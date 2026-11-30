@@ -258,7 +258,7 @@ class MigrationTests(unittest.TestCase):
                 task = connection.execute("SELECT * FROM tasks WHERE id=1").fetchone()
                 self.assertEqual((task['result'], task['run_token'], task['started_at']), ('preserved', 'fixture-run', 123))
                 self.assertEqual(connection.execute("SELECT feedback FROM task_reviews").fetchone()[0], 'preserved feedback')
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 6)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 7)
 
     def test_original_schema_upgrades_without_losing_records(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -278,7 +278,7 @@ class MigrationTests(unittest.TestCase):
                 self.assertIsNone(row["started_at"])
                 self.assertEqual(connection.execute("SELECT count(*) FROM memory").fetchone()[0], 4)
                 self.assertEqual(connection.execute("SELECT content FROM memory WHERE id=1").fetchone()[0], "preserve legacy memory fixture")
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 6)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 7)
                 self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 

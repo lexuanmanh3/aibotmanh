@@ -1,0 +1,41 @@
+{
+  "scope": "Actual public HTTPS crawl via project policy in temporary database; no AI, GSC, GA4 or SERP metrics. Raw snapshots and page excerpt are excluded.",
+  "domain": "vimicro.vn",
+  "status": "completed",
+  "started_at": 1796006337.3577814,
+  "pages": [
+    {
+      "url": "https://vimicro.vn/",
+      "fetched_at": 1796006340.4225,
+      "http_status": 200,
+      "bytes": 370040,
+      "body_sha256": "137e4c995760d25e8cc7124b195b48d07488e5c70b836fb7f515717da3822597",
+      "content_type": "text/html",
+      "title": "Vimicro: Cung Cấp Chế Phẩm Vi Sinh Nông Nghiệp Chất Lượng",
+      "source_status": "fetched_public_https",
+      "verification": "untrusted_fetched_not_owner_confirmed",
+      "robots_checks": [
+        {
+          "host": "vimicro.vn",
+          "status": "fetched",
+          "body_sha256": "5a7c021eef0cb22e666df26fab688c17d54f0797ed27d21b496612af3fb2f280"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "metrics": {
+    "gsc": {
+      "status": "blocked",
+      "reason": "Adapter/credentials/property not configured; no metrics fetched"
+    },
+    "ga4": {
+      "status": "blocked",
+      "reason": "Adapter/credentials/property not configured; no metrics fetched"
+    },
+    "serp": {
+      "status": "blocked",
+      "reason": "Adapter/credentials/property not configured; no metrics fetched"
+    }
+  }
+}

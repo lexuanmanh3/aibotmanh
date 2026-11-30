@@ -14,6 +14,7 @@
     costs:['Ngân sách / Usage','Usage có provenance từ provider hoặc trạng thái unknown.'],
     logs:['Nhật ký','Sự kiện thực của các nhiệm vụ trong dự án.'],
     diagnostics:['Kiểm tra hệ thống','Bộ kiểm tra đọc dữ liệu thật, lưu kết quả và không tự sửa hệ thống.'],
+    research:['Research / SEO','Đọc URL công khai được owner cho phép; giữ provenance và trạng thái thiếu nguồn.'],
     settings:['Cài đặt','Trạng thái cấu hình, quyền công cụ, pause và giới hạn project.']
   };
   const canWrite = () => state.me && (state.me.owner || state.me.role === 'editor');
@@ -55,7 +56,8 @@
   }
   function applyPermissions() {
     for(const id of ['add-task','add-memory','ingest-knowledge'])$(id).disabled=!canWrite()||$(id).dataset.busy==='true';
-    for(const id of ['add-project','save-budget','pause-project','toggle-generation','worker-tick','run-system-check'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
+    for(const id of ['add-project','save-budget','pause-project','toggle-generation','worker-tick','run-system-check','save-research','run-research'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
+    if(!state.data?.researchPolicy.enabled)$('run-research').disabled=true;
     if(state.data?.overview.paused)$('worker-tick').disabled=true;
   }
   function resetProjectView() {
@@ -63,7 +65,8 @@
     $('workspace').setAttribute('aria-busy','true');$('workspace').dataset.projectId='';
     $('task-detail').hidden=true;$('task-detail').replaceChildren();
     $('knowledge-detail').hidden=true;$('knowledge-detail').replaceChildren();$('knowledge-results').replaceChildren();
-    for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list','system-check-reports'])$(id).replaceChildren(empty('Đang tải dự án…'));
+    $('research-hosts').value='';$('research-attestation').value='';$('research-urls').value='';$('research-enabled').checked=false;delete $('research-settings-form').dataset.project;
+    for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list','system-check-reports','research-reports'])$(id).replaceChildren(empty('Đang tải dự án…'));
     $('updated').textContent='Đang tải dữ liệu dự án…';
   }
   function disconnect() {
@@ -88,7 +91,7 @@
     const data=state.data, overview=data.overview, counts=overview.tasks, budget=overview.budget;
     $('stats').replaceChildren(stat('Tổng nhiệm vụ',Object.values(counts).reduce((a,b)=>a+b,0)),stat('Worker đang chạy',overview.active_runs,'Lease còn hiệu lực'),stat('Chờ kiểm duyệt',counts.review||0),stat('Bị chặn',(counts.blocked||0)+(counts.failed||0)));
     $('pause-notice').hidden=!overview.paused;
-    $('capability-summary').replaceChildren(element('p',data.settings.provider.configured?'Model đã cấu hình: '+data.settings.provider.model:'Model chưa được cấu hình.',data.settings.provider.configured?'':'muted'),element('p','Web research, analytics và publishing chưa sẵn sàng.','muted'));
+    $('capability-summary').replaceChildren(element('p',data.settings.provider.configured?'Model đã cấu hình: '+data.settings.provider.model:'Model chưa được cấu hình.',data.settings.provider.configured?'':'muted'),element('p','Public crawl: '+data.researchPolicy.status+'. Analytics và publishing chưa sẵn sàng.','muted'));
     const attention=data.tasks.filter(task=>['blocked','failed','review'].includes(task.status));
     $('attention').replaceChildren(...(attention.length?attention.map(taskCard):[empty('Không có mục cần xử lý trong trang hiện tại.')]));
     const filtered=data.tasks.filter(task=>!$('task-filter').value||task.status===$('task-filter').value);
@@ -106,6 +109,17 @@
     $('usage').replaceChildren(table(['Task','Trạng thái','Input token','Output token','Giữ chỗ tối đa','Model'],data.usage.map(row=>['#'+row.task_id,row.state,row.actual_input_tokens,row.actual_output_tokens,row.max_output_tokens,row.model])));
     $('logs').replaceChildren(...(data.events.length?data.events.map(event=>{const item=element('p',event.event);item.append(element('small','#'+event.task_id+' · '+event.created_at+' UTC'));return item;}):[empty('Chưa có sự kiện.')]));
     $('logs-prev').disabled=state.logOffset===0;$('logs-next').disabled=data.events.length<50;
+    $('research-status').textContent='Public crawl: '+data.researchPolicy.status+' · 40 HTTP attempts/giờ/project · 1 run mỗi 30 giây.';
+    if($('research-settings-form').dataset.project!==String(overview.project_id)){
+      $('research-hosts').value=data.researchPolicy.hosts.join(', ');$('research-enabled').checked=data.researchPolicy.enabled;$('research-settings-form').dataset.project=String(overview.project_id);
+    }
+    $('research-reports').replaceChildren(...(data.researchRuns.length?data.researchRuns.map(item=>{
+      const card=element('article',undefined,'task-card');card.dataset.researchId=item.id;card.append(chip(item.status),element('p',new Date(item.started_at*1000).toLocaleString('vi-VN')));
+      for(const page of item.report.pages||[]){card.append(element('h3',page.title||'Không có title'),element('p',page.url),element('small',page.source_status+' · '+page.verification),element('p','HTTP '+page.http_status+' · '+page.bytes+' bytes · '+new Date(page.fetched_at*1000).toLocaleString('vi-VN')),element('p',page.body_sha256,'hash'),element('p',page.description||'Chưa có meta description'),element('pre',page.excerpt));}
+      for(const error of item.report.errors||[])card.append(element('p',error.url+' · '+error.code,'error'));
+      if(item.report.reason)card.append(element('p',item.report.reason,'error'));
+      for(const text of item.report.limitations||[])card.append(element('small',text));return card;
+    }):[empty('Chưa có run; chưa thu thập nguồn web.')]));
     $('system-check-reports').replaceChildren(...(data.systemReports.length?data.systemReports.map(item=>{
       const card=element('article',undefined,'task-card');card.dataset.checkId=item.id;
       card.append(element('h3',new Date(item.created_at*1000).toLocaleString('vi-VN')),chip(item.status));
@@ -126,12 +140,12 @@
   async function refresh() {
     const project=state.project,generation=++state.generation;if(!project||!state.token)return;
     const query='?project_id='+project;
-    const [overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports]=await Promise.all([
+    const [overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns]=await Promise.all([
       api('overview'+query),api('tasks'+query+'&limit='+size+'&offset='+state.taskOffset),api('memory'+query+'&limit='+size+'&offset='+state.memoryOffset),
-      api('agent-registry'+query),api('approvals'+query),api('usage'+query),api('events'+query+'&limit=50&offset='+state.logOffset),api('settings'+query),api('permissions'+query),api('knowledge'+query).catch(error=>{if(error.message==='Tool permission denied')return [];throw error;}),api('system-checks'+query+'&limit=5')
+      api('agent-registry'+query),api('approvals'+query),api('usage'+query),api('events'+query+'&limit=50&offset='+state.logOffset),api('settings'+query),api('permissions'+query),api('knowledge'+query).catch(error=>{if(error.message==='Tool permission denied')return [];throw error;}),api('system-checks'+query+'&limit=5'),api('research/settings'+query),api('research/runs'+query+'&limit=5')
     ]);
     if(generation!==state.generation||project!==state.project||!state.token)return;
-    state.data={overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports};render();
+    state.data={overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns};render();
     if(state.view==='tasks'&&!$('task-detail').hidden)await openTask({id:Number($('task-detail').dataset.taskId),project_id:project},true);
   }
   async function enqueue(task) {
@@ -180,6 +194,8 @@
   $('toggle-generation').addEventListener('click',()=>safe(async()=>{await api('projects/'+state.project+'/permissions',{tool:'draft.generate',enabled:!state.data.permissions['draft.generate']},'PUT');await refresh();},$('toggle-generation')));
   $('worker-tick').addEventListener('click',()=>safe(async()=>{const result=await api('worker/run-once?project_id='+state.project,{});await refresh();notify('Worker: '+result.status+(result.reason?' · '+result.reason:''));},$('worker-tick')));
   $('run-system-check').addEventListener('click',()=>safe(async()=>{const project=state.project;const result=await api('system-checks?project_id='+project,{});await refresh();if(project===state.project)notify('Đã kiểm tra hệ thống: '+result.status+'. Không tự sửa dữ liệu.');},$('run-system-check')));
+  submit('research-settings-form',async()=>{const project=state.project;await api('research/settings?project_id='+project,{hosts:$('research-hosts').value.split(',').map(s=>s.trim()).filter(Boolean),enabled:$('research-enabled').checked,attestation:$('research-attestation').value},'PUT');if(project===state.project){delete $('research-settings-form').dataset.project;$('research-attestation').value='';}await refresh();});
+  submit('research-form',async()=>{const project=state.project;const result=await api('research/runs?project_id='+project,{urls:$('research-urls').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)});await refresh();if(project===state.project)notify('Public crawl: '+result.status+'. Chưa tự xác nhận Knowledge hoặc lấy analytics.');});
   $('project').addEventListener('change',()=>safe(async()=>{state.project=Number($('project').value);state.taskOffset=state.memoryOffset=state.logOffset=0;resetProjectView();notify('');await refresh();}));
   $('refresh').addEventListener('click',()=>safe(refresh,$('refresh')));
   $('logout').addEventListener('click',disconnect);

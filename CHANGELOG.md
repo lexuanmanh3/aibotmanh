@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Public crawl theo project và pilot VIMICRO thật
+
+- Schema v7, owner source policy, request budget/lease/fencing và Research UI/API. Crawler dùng Python stdlib, IP pinning/TLS hostname, robots bảo thủ/wildcard, không proxy/auth/JS và không auto-confirm Knowledge.
+- Reviewer tìm và kiểm lại lỗi special IPv6, percent-secret/anchor, incomplete HTTP, malformed HTML, delay và rollback trạng thái blocked. Live VIMICRO homepage HTTP200 được ghi metadata/hash, không snapshot hoặc số liệu analytics giả.
+- R03 partial, GSC/GA4/SERP/search chưa tích hợp; phần diagnostics vẫn là observer, không tự sửa hệ thống.
+
 ## 2026-11-30 — Agent kiểm tra runtime
 
 - Observer đọc snapshot DB, kiểm queue/fence/budget/source integrity/secret patterns, lưu findings theo project.

@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử AIBotManh
 
+R03 public crawl slice: **82 regression, 23 HTTP, 23 installed Edge checks qua**, pip check qua. Có network-policy/special IPv6/DNS pin/TLS-host, robots/wildcard/percent anchor, malformed HTML, incomplete response, encoded secret, budget/pause/role/scope, policy/lease fence và UI source policy tests. Fixture transport không phải live crawl; [VIMICRO probe](reports/vimicro-public-crawl.json) riêng ghi HTTP200/370040 bytes thật, không live AI hoặc analytics. HTTP smoke lúc đầu bị harness giữ project paused; sau sửa kiểm rõ pause409 rồi unpause→ngoài allowlist422. Reviewer độc lập kiểm lại 11 Research tests qua, không thấy P1/P2 còn mở trong phạm vi slice.
+
 System Auditor: **71 regression, 20 HTTP và 20 Edge checks qua**, gồm readonly parity/isolation/roles/429/restart/truncation/BLOB corruption/CLI/migration v6 và UI report thực. [SYSTEM_AUDITOR](SYSTEM_AUDITOR.md) ghi nghiệm thu/giới hạn; O01 chưa hoàn thành toàn bộ.
 
 Security review: **64 regression và 18 HTTP qua** sau các bản sửa SEC-01–04. Agent độc lập dùng fixture tái hiện secret leak, overflow và stale dependency; xem [SECURITY_REVIEW](SECURITY_REVIEW.md). Báo cáo browser trước đó là lần kiểm R02; chưa dùng nó thay bằng chứng browser cho module mới.

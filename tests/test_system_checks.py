@@ -79,7 +79,7 @@ class SystemCheckTests(unittest.TestCase):
             db.execute('INSERT INTO project_budgets(project_id,request_limit,output_token_limit) VALUES(1,7,42)')
         initialize(self.path)
         with connect(self.path) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],6)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],7)
             self.assertEqual(tuple(db.execute('SELECT request_limit,output_token_limit FROM project_budgets WHERE project_id=1').fetchone()),(7,42))
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
 

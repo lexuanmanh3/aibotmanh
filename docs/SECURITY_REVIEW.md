@@ -15,4 +15,6 @@ Các test mới ở `test_workspace.py` và `test_queue.py` tái hiện secret t
 
 ## Giới hạn
 
+Checkpoint R03 bổ sung: reviewer tái hiện và xác minh đã sửa special IPv6 reserved/site-local, encoded configured-secret URL, malformed meta, thiếu Content-Length bytes, spacing qua DNS/redirect, completion UPDATE rollback trước 409 và robots wildcard/encoded `$` anchor. 11 Research tests được reviewer chạy độc lập qua; live VIMICRO probe do agent chính chạy riêng. Không có blocker P1/P2 được tìm thấy trong phạm vi bounded public crawl. Xem [PUBLIC_RESEARCH](PUBLIC_RESEARCH.md) cho policy bảo thủ/giới hạn, không diễn giải thành full pentest/RFC compliance.
+
 Quét pattern không chứng minh phát hiện mọi secret. Approval check trước dispatch không đảo ngược tác vụ đã gọi ra ngoài. Không có publisher hiện tại. Rà soát này không thay pentest, sandbox hệ điều hành, kiểm thử tải hoặc security audit toàn bộ dependency. Bộ kiểm tra runtime không được tự cấp quyền, chạy shell, cài code hay tự sửa production.

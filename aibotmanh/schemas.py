@@ -91,3 +91,13 @@ class KnowledgeReview(Input):
 class KnowledgeRollback(Input):
     version_id: str = Field(min_length=1, max_length=64)
     attestation: str = Field(min_length=1, max_length=2000)
+
+
+class ResearchSettings(Input):
+    hosts: list[Annotated[str,Field(min_length=1,max_length=253)]] = Field(min_length=1,max_length=10)
+    enabled: bool = False
+    attestation: str = Field(min_length=1,max_length=2000)
+
+
+class ResearchRun(Input):
+    urls: list[Annotated[str,Field(min_length=1,max_length=2000)]] = Field(min_length=1,max_length=5)

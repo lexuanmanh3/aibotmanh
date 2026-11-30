@@ -101,6 +101,17 @@ def main():
                 check('runtime auditor returns actual scoped checks', status == 200 and system_report['project_id'] == project and system_report['mode'] == 'deterministic_read_only' and bool(system_report['checks']))
                 status, body = request(f'/api/system-checks?project_id={project}')
                 check('runtime auditor report persists through HTTP', status == 200 and json.loads(body)[0]['id'] == system_report['id'])
+                req = urllib.request.Request(base + f'/api/research/settings?project_id={project}',method='PUT',
+                    data=json.dumps({'hosts':['example.org'],'enabled':True,'attestation':'OWNER HTTP TEST FIXTURE public domain'}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+                with opener.open(req,timeout=2) as configured:
+                    check('public crawl policy persists through owner API', configured.status == 200 and json.load(configured)['enabled'])
+                status, body = request(f'/api/research/runs?project_id={project}',{'urls':['https://example.org/']})
+                check('paused project prevents public crawl', status == 409)
+                req = urllib.request.Request(base + f'/api/projects/{project}/pause',method='PUT',
+                    data=json.dumps({'paused':False}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+                with opener.open(req,timeout=2):pass
+                status, body = request(f'/api/research/runs?project_id={project}',{'urls':['https://outside.example.net/']})
+                check('outside domain cannot dispatch public HTTP', status == 422)
             finally:
                 server.terminate()
                 try:

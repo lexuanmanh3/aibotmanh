@@ -21,6 +21,7 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | [Bảo mật](SECURITY.md) | Threat model, dependency gate và quyền thực thi |
 | [Rà soát độc lập](SECURITY_REVIEW.md) | Lỗi tái hiện và các bản sửa có regression |
 | [System Auditor](SYSTEM_AUDITOR.md) | Snapshot diagnostics, reports và loop định kỳ |
+| [Public Research](PUBLIC_RESEARCH.md) | R03 public crawl/SSRF/robots, live VIMICRO evidence và giới hạn |
 | [Vận hành](OPERATIONS.md) | Khởi chạy, backup/restore, phục hồi và xử lý lỗi |
 | [CI/config/Docker](CI_SETUP.md) | Các bước tái lập và cổng container/CI còn blocked |
 | [Nghiệm thu](ACCEPTANCE.md) | Tiêu chí có thể đo cho từng module |

@@ -49,6 +49,8 @@ def inspect_project(path: Path, project_id: int):
             add('stalled_synchronous_runs',count("""SELECT count(*) FROM tasks t WHERE project_id=? AND status='running'
                 AND (started_at IS NULL OR started_at<=?) AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.task_id=t.id AND j.project_id=t.project_id AND j.status='running')""",(project_id,time.time()-300)))
             add('blocked_jobs',count("SELECT count(*) FROM jobs WHERE project_id=? AND status='blocked'"))
+            add('expired_research_leases',count("SELECT count(*) FROM research_runs WHERE project_id=? AND status='running' AND lease_until<=?",(project_id,time.time())))
+            add('public_request_budget_exhausted',int(count('SELECT count(*) FROM research_requests WHERE project_id=? AND dispatched_at>?',(project_id,time.time()-3600))>=40))
             add('unknown_model_usage',count("SELECT count(*) FROM usage_reservations WHERE project_id=? AND state='unknown'"))
             limits=db.execute('SELECT request_limit,output_token_limit FROM project_budgets WHERE project_id=?',(project_id,)).fetchone()
             limits=tuple(limits) if limits else (100,200000)
@@ -70,6 +72,8 @@ def inspect_project(path: Path, project_id: int):
                 'tasks': ('SELECT request,result FROM tasks WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'approvals': ('SELECT destination FROM approvals WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'knowledge_items': ('SELECT title,attestation FROM knowledge_items WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'research_settings': ('SELECT hosts_json,attestation FROM research_settings WHERE project_id=?',(project_id,)),
+                'research_runs': ('SELECT report_json FROM research_runs WHERE project_id=? ORDER BY started_at DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'task_reviews': ('''SELECT r.feedback FROM task_reviews r JOIN tasks t ON t.id=r.task_id
                     WHERE t.project_id=? ORDER BY r.id DESC LIMIT ?''',(project_id,ROW_LIMIT+1)),
                 'artifact_versions': ('SELECT content,content_hash FROM artifact_versions WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
