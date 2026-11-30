@@ -38,6 +38,18 @@ class ChatTests(unittest.TestCase):
         self.client.headers["Authorization"] = "Bearer " + self.token
         self.project = self.client.get("/api/projects").json()[0]["id"]
 
+    def test_provider_usage_metadata_never_leaks_secrets_or_invalid_numbers(self):
+        key=self.client.post(f'/api/projects/{self.project}/credentials',json={'label':'TEST','role':'editor'}).json()['token']
+        with patch('aibotmanh.chat.create_provider') as factory:
+            factory.return_value.generate.return_value='USAGE TEST FIXTURE ONLY'
+            factory.return_value.last_usage={'prompt_tokens':1,'completion_tokens':2,'total_tokens':3,'provider_debug':self.token}
+            response=self.client.post(f'/api/chat?project_id={self.project}',json={'message':'test usage'},headers={'Authorization':'Bearer '+key})
+        self.assertEqual(response.status_code,200)
+        self.assertNotIn(self.token,response.text)
+        self.assertEqual(response.json()['usage'],{'prompt_tokens':1,'completion_tokens':2,'total_tokens':3})
+        from aibotmanh.providers import normalized_usage
+        self.assertEqual(normalized_usage({'prompt_tokens':True,'completion_tokens':2**80,'total_tokens':float('inf'),'extra':'private'}),{})
+
     def test_chat_persists_history_uses_project_context_and_isolates_projects(self):
         other = self.client.post("/api/projects", json={"name": "OTHER CHAT FIXTURE"}).json()["id"]
         self.client.post("/api/memory", json={"project_id": self.project, "content": "VIMICRO PRIVATE CONTEXT FIXTURE"})

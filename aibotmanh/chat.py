@@ -9,7 +9,7 @@ import time
 from fastapi import HTTPException
 
 from aibotmanh.policy import dispatch_chat_reservation, reserve_chat, settle_chat
-from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS, create_provider
+from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS, create_provider, normalized_usage
 from aibotmanh.queue import is_paused
 from aibotmanh.registry import build_context
 from aibotmanh.sensitive import reject_secrets
@@ -144,7 +144,7 @@ class ChatService:
         return {
             "user_message": user_row,
             "assistant_message": assistant_row,
-            "usage": getattr(provider, "last_usage", None),
+            "usage": normalized_usage(getattr(provider, "last_usage", None)),
         }
 
     def clear(self, project_id: int):

@@ -1,5 +1,9 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Loại metadata usage không tin cậy
+
+- Whitelist số nguyên token usage; chặn raw provider_debug/secret trong response Chat. 101 regression qua với fixture, không live-model claim.
+
 ## 2026-11-30 — Phân loại lỗi provider an toàn và hỗ trợ text parts
 
 - Thêm `SAFE_PROVIDER_ERRORS` và `ProviderError.code` cho `ChatCompletionsProvider`, `ChatService` và `TaskService` để báo mã lỗi an toàn (`http_400`/`401`/`403`/`404`/`429`/`5xx`, `redirect_rejected`, `timeout`, `network_error`, `empty_response`, `invalid_response`, `unsafe_output`) mà không bao giờ phản chiếu raw body hay secret; bổ sung `Accept`/`User-Agent` và hỗ trợ `content` dạng danh sách text parts.

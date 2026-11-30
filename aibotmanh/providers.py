@@ -14,6 +14,12 @@ class ConfigurationError(ValueError):
     pass
 
 
+def normalized_usage(value):
+    if not isinstance(value,dict):return None
+    return {name:number for name in ('prompt_tokens','completion_tokens','total_tokens')
+            if isinstance(number:=value.get(name),int) and not isinstance(number,bool) and 0<=number<=2**63-1}
+
+
 SAFE_PROVIDER_ERRORS = {
     "http_400": "HTTP 400 — tham số hoặc model không được provider chấp nhận",
     "http_401": "HTTP 401 — API key sai hoặc không hợp lệ",
@@ -141,7 +147,7 @@ class ChatCompletionsProvider:
                     part["text"] for part in content
                     if isinstance(part, dict) and isinstance(part.get("text"), str) and part["text"].strip()
                 )
-            self.last_usage = body.get("usage") if isinstance(body.get("usage"), dict) else None
+            self.last_usage = normalized_usage(body.get('usage'))
             if not isinstance(content, str) or not content.strip():
                 raise ProviderError("Empty or non-text model response", "empty_response")
             return content
