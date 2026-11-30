@@ -30,6 +30,7 @@ class LaunchOptions:
     model:str=''
     base_url:str=''
     api_key:str=field(default='',repr=False)
+    coding_github_token:str=field(default='',repr=False)
     enable_vimicro:bool=True
     auto_audit:bool=True
     auto_worker:bool=True
@@ -39,6 +40,7 @@ def prepare_environment(options,base=None):
     if isinstance(options.port,bool) or not isinstance(options.port,int) or not 1024<=options.port<=65535:
         raise LaunchError('Cổng phải nằm trong khoảng 1024–65535.')
     env=dict(os.environ if base is None else base)
+    if options.coding_github_token.strip():env['CODING_GITHUB_TOKEN']=options.coding_github_token.strip()
     owner=env.get('APP_TOKEN','')
     if not owner:
         owner=secrets.token_urlsafe(32)
@@ -65,6 +67,7 @@ def prepare_environment(options,base=None):
                 'Invalid model configuration text':'Model ID, Endpoint hoặc API key chứa ký tự điều khiển/xuống dòng hoặc quá dài.',
                 'Sensitive credential detected in model identifier or endpoint':'Phát hiện chuỗi giống secret/key nằm nhầm trong ô Model ID hoặc Endpoint.',
                 'Workspace owner token cannot be used as a provider credential':'Không thể dùng owner token của AIBotManh làm API key AI.',
+                'GitHub credential cannot be used as a provider credential':'GitHub token đang nằm nhầm trong ô API key AI; nhập vào ô GitHub coding riêng.',
             }
             detail=hints.get(str(error),'Kiểm tra provider/model/endpoint/key, hoặc chọn chế độ disabled.')
             raise LaunchError('Cấu hình AI không hợp lệ: '+detail) from None

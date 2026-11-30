@@ -46,7 +46,19 @@ async function main(){
   check('login gates private workspace',await evaluate(`!document.getElementById('login').hidden&&document.getElementById('workspace').hidden`));
   await fill('token',token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'owner login');
   check('token cleared from DOM and never stored',await evaluate(`document.getElementById('token').value===''&&localStorage.length===0`));
-  check('VIMICRO state and idle agents from database',await evaluate(`document.getElementById('project').selectedOptions[0].textContent==='VIMICRO'&&[...document.querySelectorAll('.agent .chip')].every(n=>n.textContent==='idle')`));
+  check('VIMICRO local agents idle and external coding scope explicit',await evaluate(`document.getElementById('project').selectedOptions[0].textContent==='VIMICRO'&&[...document.querySelectorAll('.agent')].every(n=>n.querySelector('.chip').textContent===(n.dataset.agentId==='developer'?'external':'idle'))`));
+  await click('[data-view="coding"]');await waitDOM(`document.getElementById('coding-status').textContent.includes('đang tắt')`,'coding disabled by default');check('coding defaults disabled with no fabricated runs',await evaluate(`document.getElementById('submit-coding').disabled&&!document.querySelector('#coding-runs [data-coding-id]')`));
+  let codingPosts=0;const codingKeys=[];
+  const codingFixture=async event=>{const message=JSON.parse(event.data);if(message.method!=='Fetch.requestPaused')return;const request=message.params.request;let status=200,body;
+    if(request.url.includes('/coding/settings'))body={repository:'lexuanmanh3/aibotmanh',enabled:true,daily_limit:3,credential_configured:true};
+    else if(request.method==='POST'){codingPosts++;codingKeys.push(Object.entries(request.headers).find(([key])=>key.toLowerCase()==='idempotency-key')?.[1]);status=codingPosts===1?422:200;body=codingPosts===1?{detail:'CODING UI TEST FIXTURE invalid path'}:{id:'fixture-only',status:'blocked'};}
+    else body=[];
+    await cdp('Fetch.fulfillRequest',{requestId:message.params.requestId,responseCode:status,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify(body)).toString('base64')},message.sessionId);
+  };
+  socket.addEventListener('message',codingFixture);await cdp('Fetch.enable',{patterns:[{urlPattern:'*/api/coding/*'}]},session);await click('#refresh-coding');await waitDOM(`!document.getElementById('submit-coding').disabled`,'coding fixture enabled');
+  await fill('coding-instruction','CODING UI TEST FIXTURE ONLY');await fill('coding-paths','.github/workflows/blocked.yml');await submit('coding-form');await waitDOM(`document.getElementById('error').textContent.includes('CODING UI TEST FIXTURE')&&!document.getElementById('submit-coding').disabled`,'coding fixture422');
+  await fill('coding-paths','web/allowed.js');await submit('coding-form');await waitDOM(`document.getElementById('coding-instruction').value===''`,'coding correction retry');check('coding correction after definitive422 uses a fresh idempotency key (intercepted fixture only)',codingPosts===2&&codingKeys[0]&&codingKeys[1]&&codingKeys[0]!==codingKeys[1]);
+  await cdp('Fetch.disable',{},session);socket.removeEventListener('message',codingFixture);await click('#refresh-coding');await waitDOM(`document.getElementById('submit-coding').disabled`,'coding actual policy restored');
   await click('[data-view="testing"]');
   check('testing view renders observed status without false local-test banner',await evaluate(`document.getElementById('testing-status').textContent.includes('Workspace hiện tại')&&document.getElementById('local-test-banner').hidden`));
   await click('[data-view="chat"]');await fill('chat-input','BROWSER CHAT <img src=x onerror="window.chatXss=true">');await submit('chat-form');
@@ -93,7 +105,7 @@ async function main(){
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
-  const report={timestamp_utc:new Date().toISOString(),scope:'Actual installed headless browser and Uvicorn; isolated databases; model responses are deterministic TEST FIXTURE ONLY, not live AI',browser:path.basename(browserPath),passed:checks.length,checks};
+  const report={timestamp_utc:new Date().toISOString(),scope:'Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry are explicitly intercepted TEST FIXTURES, not live AI/coding/GitHub execution.',browser:path.basename(browserPath),passed:checks.length,checks};
   fs.writeFileSync(path.join(root,'docs','reports','browser-smoke.json'),JSON.stringify(report,null,2)+'\n');console.log('PASS: '+checks.length+' actual browser checks; model explicitly a fixture');
 }
 async function cleanup(){

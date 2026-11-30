@@ -28,6 +28,14 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 
 ## Release discipline
 
+### C01 — Coding agent bổ sung theo yêu cầu owner (P1)
+
+- [x] C01a Owner/project-scoped API, default-off, quota, pause/idempotency, migration giữ Chat; contract/security regression qua.
+- [x] C01b Workflow tách generator/validator/publisher, exact path/base/content hash, skill riêng được review, provider Vilao/OpenAI và giao diện trạng thái thật. Kiểm local/fixture qua, chưa nghiệm thu thực thi workflow từ các kiểm tra này.
+- [ ] C01c Owner cấu hình credential/secret/Model ID, chạy một yêu cầu thật qua Responses/tool loop, kiểm baseline/candidate trên GitHub và tạo Draft PR thật; owner review diff. **BLOCKED: chưa cấu hình và chưa chạy live.** Không đánh dấu C01 đầy đủ hoặc L02/U01 hoàn thành.
+
+Nghiệm thu/giới hạn: [CODING_AGENT](CODING_AGENT.md). Không tự merge/deploy, sửa workflow/controller hoặc cài skill từ model output.
+
 R03 partial public crawl: owner policy + scoped persisted reports, HTTPS DNS/IP pinning/robots/redirect/budget/lease fences, actual VIMICRO homepage HTTP200 metadata/hash evidence. Search/discovery/GSC/GA4/SERP and autonomous synthesis remain unimplemented; R03 unchecked. See [PUBLIC_RESEARCH](PUBLIC_RESEARCH.md).
 
 User-requested O01 slice: deterministic System Auditor/API/UI/periodic CLI implemented with schema v6; 71 regression/20 HTTP/20 Edge pass, independent reviewer checkpoint passed. Coverage bounded/explicit, no auto-repair/model/network. O01 remains unchecked pending broader operational qualification; see [SYSTEM_AUDITOR](SYSTEM_AUDITOR.md).

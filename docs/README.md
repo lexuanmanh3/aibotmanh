@@ -21,6 +21,8 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | [Bảo mật](SECURITY.md) | Threat model, dependency gate và quyền thực thi |
 | [Rà soát độc lập](SECURITY_REVIEW.md) | Lỗi tái hiện và các bản sửa có regression |
 | [System Auditor](SYSTEM_AUDITOR.md) | Snapshot diagnostics, reports và loop định kỳ |
+| [Coding agent](CODING_AGENT.md) | Owner coding, Vilao/OpenAI, runner tách riêng, kiểm thử và Draft PR; cổng live còn blocked |
+| [Coding upstream review](CODING_UPSTREAM_REVIEW.md) | Pin official CLI/Action, license/advisory, skill và giới hạn kiểm chứng |
 | [Public Research](PUBLIC_RESEARCH.md) | R03 public crawl/SSRF/robots, live VIMICRO evidence và giới hạn |
 | [Vận hành](OPERATIONS.md) | Khởi chạy, backup/restore, phục hồi và xử lý lỗi |
 | [Bản test local](LOCAL_TEST.md) | Launcher giao diện, DB test riêng và quy trình thao tác thử trên máy hiện tại |

@@ -49,6 +49,7 @@ def inspect_project(path: Path, project_id: int):
             add('stalled_synchronous_runs',count("""SELECT count(*) FROM tasks t WHERE project_id=? AND status='running'
                 AND (started_at IS NULL OR started_at<=?) AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.task_id=t.id AND j.project_id=t.project_id AND j.status='running')""",(project_id,time.time()-300)))
             add('blocked_jobs',count("SELECT count(*) FROM jobs WHERE project_id=? AND status='blocked'"))
+            add('coding_dispatch_requires_reconciliation',count("SELECT count(*) FROM coding_runs WHERE project_id=? AND (status='dispatch_unknown' OR (status IN ('preparing','dispatching') AND updated_at<=?))",(project_id,time.time()-300)))
             add('expired_research_leases',count("SELECT count(*) FROM research_runs WHERE project_id=? AND status='running' AND lease_until<=?",(project_id,time.time())))
             add('public_request_budget_exhausted',int(count('SELECT count(*) FROM research_requests WHERE project_id=? AND dispatched_at>?',(project_id,time.time()-3600))>=40))
             add('unknown_model_usage',
@@ -78,6 +79,7 @@ def inspect_project(path: Path, project_id: int):
                 'projects': ('SELECT name,description FROM projects WHERE id=?',(project_id,)),
                 'memory': ('SELECT content FROM memory WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'tasks': ('SELECT request,result FROM tasks WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'coding_runs': ('SELECT instruction,paths_json FROM coding_runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'approvals': ('SELECT destination FROM approvals WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'knowledge_items': ('SELECT title,attestation FROM knowledge_items WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'research_settings': ('SELECT hosts_json,attestation FROM research_settings WHERE project_id=?',(project_id,)),

@@ -28,7 +28,8 @@ def budget_summary(connection, project_id):
                     UNION ALL
                     SELECT max_output_tokens,actual_output_tokens,state FROM chat_usage WHERE project_id=? AND state<>'released'
                   )""", (project_id, project_id)).fetchone()
-    return {**limits, **dict(usage), "currency_cost": None, "currency_cost_status": "unknown_not_priced",
+    coding_runs=connection.execute('SELECT count(*) FROM coding_runs WHERE project_id=?',(project_id,)).fetchone()[0]
+    return {**limits, **dict(usage), 'external_coding_runs':coding_runs,'external_coding_usage':'unknown_not_in_token_totals', "currency_cost": None, "currency_cost_status": "unknown_not_priced",
             "units": "requests and output tokens; unknown usage retains the reserved upper bound"}
 
 

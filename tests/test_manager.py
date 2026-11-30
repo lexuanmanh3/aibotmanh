@@ -50,7 +50,10 @@ class ManagerTests(unittest.TestCase):
         response = self.client.post('/api/manager/tasks', json={'request': 'Content test fixture'}).json()
         task = response['task_id']
         registry = self.client.get(f'/api/agent-registry?project_id={self.project}').json()
-        self.assertTrue(all(agent['state']=='idle' for agent in registry))
+        self.assertTrue(all(agent['state']==('external' if agent['id']=='developer' else 'idle') for agent in registry))
+        developer = next(agent for agent in registry if agent['id']=='developer')
+        self.assertEqual(developer['execution_mode'], 'github_workflow')
+        self.assertEqual(developer['active_runs'], [])
         queue = DurableQueue(self.path)
         queue.enqueue(task, self.project, 'manager-registry-test')
         job = queue.claim('actual-test-worker')
@@ -60,7 +63,7 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual(content['active_runs'][0]['task_id'], task)
         self.assertNotIn('attempt_token', str(registry))
         queue.cancel(task, self.project)
-        self.assertTrue(all(agent['state']=='idle' for agent in self.client.get(f'/api/agent-registry?project_id={self.project}').json()))
+        self.assertTrue(all(agent['state']==('external' if agent['id']=='developer' else 'idle') for agent in self.client.get(f'/api/agent-registry?project_id={self.project}').json()))
 
     def test_context_retrieves_relevant_older_memory_with_bounded_project_scope(self):
         with connect(self.path) as connection:

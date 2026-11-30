@@ -6,6 +6,7 @@ import re
 from fastapi import HTTPException
 
 PATTERNS = [
+    re.compile(r'\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{25,}'),
     re.compile(r'\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}'),
     re.compile(r'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b'),
     re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'),
@@ -14,7 +15,7 @@ PATTERNS = [
 
 
 def reject_secrets(text, configured=None):
-    configured = [os.getenv(name, '') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY')] if configured is None else configured
+    configured = [os.getenv(name, '') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY','CODING_GITHUB_TOKEN','CODEX_API_KEY')] if configured is None else configured
     if any(pattern.search(text) for pattern in PATTERNS) or any(len(value)>=16 and value in text for value in configured):
         raise HTTPException(422, 'Sensitive credential pattern detected; remove secrets before saving or sending to a model')
 

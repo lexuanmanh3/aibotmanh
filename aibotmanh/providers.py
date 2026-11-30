@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import ipaddress
 import json
 import os
+import re
 from typing import Protocol
 from urllib.parse import unquote, urlsplit
 import urllib.error
@@ -88,12 +89,15 @@ class ModelSettings:
         from fastapi import HTTPException
         from aibotmanh.sensitive import reject_secrets
         try:
-            reject_secrets(model+'\n'+unquote(base_url),configured=[environ.get(name,'') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY')])
+            reject_secrets(model+'\n'+unquote(base_url),configured=[environ.get(name,'') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY','CODING_GITHUB_TOKEN','CODEX_API_KEY')])
         except HTTPException:
             raise ConfigurationError('Sensitive credential detected in model identifier or endpoint') from None
         owner=environ.get('APP_TOKEN','')
         if len(owner)>=16 and owner in key:
             raise ConfigurationError('Workspace owner token cannot be used as a provider credential')
+        coding_key=environ.get('CODING_GITHUB_TOKEN','')
+        if re.search(r'(?:gh[pousr]_[A-Za-z0-9_]{25,}|github_pat_[A-Za-z0-9_]{25,})',key) or (len(coding_key)>=16 and coding_key in key):
+            raise ConfigurationError('GitHub credential cannot be used as a provider credential')
         if not key and not is_loopback:
             raise ConfigurationError("Configure model API key for remote provider")
         try:

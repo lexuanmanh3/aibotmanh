@@ -29,6 +29,8 @@ from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import connect, initialize
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
 from aibotmanh.system_checks import SystemCheckService, reports as system_reports
+from aibotmanh.coding import CodingService,settings as coding_settings
+from aibotmanh.schemas import CodingSettings,CodingRequest
 from aibotmanh.research import ResearchService, settings as research_settings, reports as research_reports
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,6 +113,35 @@ def create_app(db_path: Path | None = None):
     @app.get('/api/me')
     def me(principal: Identity):
         return {'owner': principal.owner, 'role': principal.role, 'project_id': principal.project_id}
+
+    @app.get('/api/coding/settings')
+    def coding_config(project_id: ProjectId, principal: Identity):
+        authorize(principal,project_id);owner_only(principal)
+        with connect(path) as db:
+            project_exists(db,project_id)
+            return coding_settings(db,project_id)
+
+    @app.put('/api/coding/settings')
+    def configure_coding(project_id: ProjectId, value: CodingSettings, principal: Identity):
+        authorize(principal,project_id,write=True);owner_only(principal)
+        return CodingService(path).configure(project_id,value.enabled,value.daily_limit)
+
+    @app.post('/api/coding/tasks')
+    def create_coding(project_id: ProjectId, value: CodingRequest, principal: Identity,idempotency_key: str | None = Header(default=None)):
+        authorize(principal,project_id,write=True);owner_only(principal)
+        return CodingService(path).create(project_id,value.instruction,value.paths,idempotency_key)
+
+    @app.get('/api/coding/tasks')
+    def coding_tasks(project_id: ProjectId, principal: Identity,limit: Limit=20):
+        authorize(principal,project_id);owner_only(principal)
+        with connect(path) as db:
+            project_exists(db,project_id)
+            return [CodingService(path).public(row) for row in db.execute('SELECT * FROM coding_runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?',(project_id,limit))]
+
+    @app.post('/api/coding/tasks/{run_id}/refresh')
+    def refresh_coding(run_id: str,project_id: ProjectId, principal: Identity):
+        authorize(principal,project_id);owner_only(principal)
+        return CodingService(path).refresh(run_id,project_id)
 
     @app.get('/api/runtime')
     def runtime_identity(principal: Identity):
@@ -256,8 +287,9 @@ def create_app(db_path: Path | None = None):
                 active = [dict(row) for row in connection.execute("""SELECT j.id job_id,j.task_id,j.worker_id,j.lease_until,t.request
                             FROM jobs j JOIN tasks t ON t.id=j.task_id AND t.project_id=j.project_id
                             WHERE j.project_id=? AND t.agent=? AND j.status='running' AND j.lease_until>?""", (project_id, definition.id, time.time()))]
-                result.append({**asdict(definition), 'state': 'running' if active else 'idle', 'active_runs': active,
-                               'model_policy': 'none' if definition.execution_mode=='deterministic_observer' else 'environment_configured_text_adapter', 'available': definition.execution_mode != 'unavailable'})
+                external=definition.execution_mode=='github_workflow'
+                result.append({**asdict(definition), 'state': 'external' if external else 'running' if active else 'idle', 'active_runs': active,
+                               'model_policy': 'repository_configured_responses_adapter' if external else 'none' if definition.execution_mode=='deterministic_observer' else 'environment_configured_text_adapter', 'available': definition.execution_mode != 'unavailable'})
             return result
 
     @app.post('/api/manager/tasks')

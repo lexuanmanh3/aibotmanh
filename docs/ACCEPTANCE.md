@@ -1,5 +1,7 @@
 # Tiêu chí nghiệm thu module
 
+Coding C01 bổ sung: các cổng owner/quota/idempotency/snapshot/hash/tamper/migration và UI đã có kiểm thử local. Nghiệm thu live bắt buộc model Responses/tool loop, baseline/candidate checks trên GitHub, nhánh đúng phạm vi và Draft PR thật để owner review. Chưa có key/model/run nên cổng live **BLOCKED**. Không đồng nhất Coding skill với L02 skill promotion tổng quát; [ma trận nghiệm thu và giới hạn](CODING_AGENT.md).
+
 Mỗi dòng phân biệt **nền đã kiểm thử** và **cổng còn phải đạt**. Unit/mock/contract tests không đủ nghiệm thu năng lực AI/research/SEO thật. Test dùng dữ liệu fixture phải gắn nhãn, không trộn vào business report. Đích P1–P3 là yêu cầu thiết kế, chưa có kết quả đạt.
 
 | Module / ưu tiên | Cổng nghiệm thu | Bằng chứng bắt buộc / trạng thái hiện tại |

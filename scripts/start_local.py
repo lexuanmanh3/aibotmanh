@@ -35,6 +35,7 @@ class LauncherWindow:
         self.state_path=Path(state_path) if state_path else ROOT/'data/local-test/launcher-state.json'
         self.port=tk.StringVar(value=str(port));self.mode=tk.StringVar(value='disabled')
         self.model=tk.StringVar();self.endpoint=tk.StringVar();self.key=tk.StringVar()
+        self.coding_key=tk.StringVar()
         self.sources=tk.BooleanVar(value=True);self.audit=tk.BooleanVar(value=True);self.worker=tk.BooleanVar(value=True)
         self.status=tk.StringVar(value='Sẵn sàng. Dữ liệu test được lưu riêng tại data/local-test/workspace.db.')
         canvas=tk.Canvas(root,highlightthickness=0);scroll=ttk.Scrollbar(root,orient='vertical',command=canvas.yview)
@@ -66,12 +67,15 @@ class LauncherWindow:
         ttk.Label(frame,textvariable=self.status,wraplength=610).grid(row=14,column=0,columnspan=2,sticky='w',pady=12)
         ttk.Label(frame,text='Dán token vào trang đăng nhập. Giữ cửa sổ này để server, worker và observer chạy; đóng để dừng. Không gửi token/API key qua chat.',wraplength=610).grid(row=15,column=0,columnspan=2,sticky='w')
         root.protocol('WM_DELETE_WINDOW',self.close)
+        ttk.Label(frame,text='GitHub token cho Coding (tùy chọn, chỉ trong phiên)').grid(row=16,column=0,columnspan=2,sticky='w')
+        coding_entry=ttk.Entry(frame,textvariable=self.coding_key,show='*');coding_entry.grid(row=17,column=0,columnspan=2,sticky='ew');self.inputs.append(coding_entry)
         root.after(150,self.poll)
 
     def start(self):
         if self.closing or self.thread and self.thread.is_alive() or self.server and self.server.alive():return
         try:
             options=LaunchOptions(port=int(self.port.get().strip()),db_path=self.db_path,model_mode=self.mode.get().strip(),model=self.model.get().strip(),base_url=self.endpoint.get().strip(),api_key=self.key.get().strip(),enable_vimicro=self.sources.get(),auto_audit=self.audit.get(),auto_worker=self.worker.get())
+            options.coding_github_token=self.coding_key.get().strip()
             self.server=LocalTestServer(options)
         except (ValueError,LaunchError) as error:
             self.status.set(str(error) if isinstance(error,LaunchError) else 'Cổng không hợp lệ.');return
@@ -92,6 +96,7 @@ class LauncherWindow:
                 event,value=self.events.get_nowait()
                 if event=='ready':
                     self.key.set('')
+                    self.coding_key.set('')
                     self.copy_button.configure(state='normal');self.open_button.configure(state='normal')
                     self.status.set('Đã chạy '+self.server.url+'. '+(' '.join(self.server.warnings) if self.server.warnings else 'Sao chép token rồi mở ứng dụng.'))
                     self.write_state('ready')
@@ -131,7 +136,7 @@ class LauncherWindow:
                 if self.root.clipboard_get()==self.server.token:self.root.clipboard_clear()
             except self.tk.TclError:pass
             if self.state_written:self.write_state('stopped')
-        self.key.set('');self.root.destroy()
+        self.key.set('');self.coding_key.set('');self.root.destroy()
 
 
 if __name__=='__main__':main()

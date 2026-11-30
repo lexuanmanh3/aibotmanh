@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Coding agent owner và GitHub Draft PR workflow
+
+- Thêm coding API/schema v9/registry external, policy/quota/idempotency/diagnostics, UI Lập trình và token GitHub có che trong launcher. Workflow chính thức Codex được pin, provider Vilao mặc định/OpenAI tùy chọn, skill riêng và controller hash/path/snapshot/validation/publisher tách runner. Không tự merge/deploy hoặc chạy candidate trên máy người dùng.
+- Chặn env lồng nhau/hoa thường, persisted source tamper lúc kiểm thử, credential GitHub nhập nhầm vào key model; regression cho từng lỗi. Cập nhật AGENTS, tài liệu cấu hình/nguồn/nghiệm thu/roadmap và tiến độ. 113 regression, 27 HTTP, 28 Edge qua với fixture được nêu rõ; chưa có live coding/model/PR. Validator skill chưa chạy được do thiếu PyYAML.
+
 ## 2026-11-30 — Loại metadata usage không tin cậy
 
 - Whitelist số nguyên token usage; chặn raw provider_debug/secret trong response Chat. 101 regression qua với fixture, không live-model claim.

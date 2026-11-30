@@ -12,6 +12,16 @@ class Input(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", allow_inf_nan=False)
 
 
+class CodingSettings(Input):
+    enabled: bool = False
+    daily_limit: int = Field(default=3,ge=1,le=10)
+
+
+class CodingRequest(Input):
+    instruction: str = Field(min_length=1,max_length=5000)
+    paths: list[Annotated[str,Field(min_length=1,max_length=180)]] = Field(min_length=1,max_length=8)
+
+
 class Project(Input):
     name: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=4000)

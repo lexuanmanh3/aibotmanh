@@ -22,6 +22,8 @@ class AgentDefinition:
 
 
 REGISTRY = {
+    'developer': AgentDefinition('developer','Lập trình','github_workflow',max_output_tokens=0,
+        capability_note='Owner coding qua GitHub runner riêng và Draft PR; cần credential/secret/model, không tự merge/deploy.'),
     'manager': AgentDefinition('manager', 'Điều phối', 'deterministic_router', capability_note='Giải project/ambiguity và tạo task; chưa LLM DAG planner.'),
     'content': AgentDefinition('content', 'Nội dung', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Tạo bản nháp, cần người dùng kiểm chứng claim.'),
     'research': AgentDefinition('research', 'Nghiên cứu', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Task model tạo nháp; public crawl chạy riêng tại Research theo owner policy. Chưa autonomous web search/analytics.'),

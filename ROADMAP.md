@@ -1,5 +1,7 @@
 # Roadmap — AIBotManh / VIMICRO
 
+Yêu cầu bổ sung C01/P1: coding agent GitHub, skill riêng và adapter Vilao/OpenAI đã có implementation/local contract tests. Tiếp theo owner cấu hình secret/model rồi nghiệm thu một coding run và Draft PR thật; còn blocked, không tự merge/deploy. P2 tiếp tục sandbox/network supervision mạnh hơn, usage ledger có bằng chứng và L02 promotion/eval/rollback tổng quát. Xem [CODING_AGENT](docs/CODING_AGENT.md).
+
 Ưu tiên P0 → P1 → P2 → P3; không gán ngày hoàn thành khi chưa biết dữ liệu, ngân sách và thời gian vận hành. Mỗi module có [cổng nghiệm thu](docs/ACCEPTANCE.md). Trạng thái thật xem [PROGRESS](PROGRESS.md); thiết kế không được tính là chức năng hoàn thành.
 
 ## P0 — Nền chạy được, có bằng chứng và hướng dẫn

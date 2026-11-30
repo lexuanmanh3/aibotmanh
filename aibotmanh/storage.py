@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 @contextmanager
@@ -28,6 +28,12 @@ def initialize(path: Path):
         if connection.execute("PRAGMA user_version").fetchone()[0] > SCHEMA_VERSION:
             raise RuntimeError("Database schema is newer than this application")
         statements = [
+            """CREATE TABLE IF NOT EXISTS coding_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+               enabled INTEGER NOT NULL DEFAULT 0,daily_limit INTEGER NOT NULL DEFAULT 3)""",
+            """CREATE TABLE IF NOT EXISTS coding_runs(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               instruction TEXT NOT NULL,paths_json TEXT NOT NULL,idempotency_key TEXT NOT NULL,payload_hash TEXT NOT NULL,
+               base_sha TEXT,status TEXT NOT NULL,created_at REAL NOT NULL,updated_at REAL NOT NULL,
+               remote_json TEXT NOT NULL DEFAULT '{}',UNIQUE(project_id,idempotency_key))""",
             "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL)",
             """CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY,project_id INTEGER REFERENCES projects(id),
                request TEXT NOT NULL,agent TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',result TEXT,

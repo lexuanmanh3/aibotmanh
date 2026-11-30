@@ -1,12 +1,14 @@
 {
-  "timestamp_utc": "2026-11-30T06:36:13.462Z",
-  "scope": "Actual installed headless browser and Uvicorn; isolated databases; model responses are deterministic TEST FIXTURE ONLY, not live AI",
+  "timestamp_utc": "2026-11-30T09:55:16.396Z",
+  "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry are explicitly intercepted TEST FIXTURES, not live AI/coding/GitHub execution.",
   "browser": "msedge.exe",
-  "passed": 26,
+  "passed": 28,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
-    "VIMICRO state and idle agents from database",
+    "VIMICRO local agents idle and external coding scope explicit",
+    "coding defaults disabled with no fabricated runs",
+    "coding correction after definitive422 uses a fresh idempotency key (intercepted fixture only)",
     "testing view renders observed status without false local-test banner",
     "chat sends message and renders fixture reply safely as text",
     "runtime system auditor renders real persisted check results",

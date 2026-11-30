@@ -12,6 +12,7 @@ PATTERNS = {
     "provider_api_key": re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}"),
     "aws_access_key": re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    "github_token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b"),
 }
 
 
@@ -25,10 +26,11 @@ def main():
         path = ROOT / name
         if not path.is_file():
             continue
-        if name == ".env" or (path.name.startswith(".env.") and path.name != ".env.example"):
+        basename = path.name.casefold()
+        if basename == ".env" or (basename.startswith(".env.") and basename != ".env.example"):
             problems.append({"file": name, "kind": "environment_file"})
             continue
-        if path.suffix in {".db", ".pem", ".key", ".sqlite", ".sqlite3"}:
+        if path.suffix.casefold() in {".db", ".pem", ".key", ".pfx", ".log", ".sqlite", ".sqlite3"}:
             problems.append({"file": name, "kind": "sensitive_artifact"})
             continue
         try:

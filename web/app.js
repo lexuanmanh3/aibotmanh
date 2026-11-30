@@ -16,6 +16,7 @@
     logs:['Nhật ký','Sự kiện thực của các nhiệm vụ trong dự án.'],
     diagnostics:['Kiểm tra hệ thống','Bộ kiểm tra đọc dữ liệu thật, lưu kết quả và không tự sửa hệ thống.'],
     research:['Research / SEO','Đọc URL công khai được owner cho phép; giữ provenance và trạng thái thiếu nguồn.'],
+    coding:['Lập trình / Coding','Coding trên runner riêng, kiểm thử và Draft PR để duyệt.'],
     testing:['Bắt đầu test','Các bước dùng API và dữ liệu thật; trạng thái bên dưới là quan sát, không phải kết quả nghiệm thu tự động.'],
     settings:['Cài đặt','Trạng thái cấu hình, quyền công cụ, pause và giới hạn project.']
   };
@@ -31,7 +32,7 @@
     const response=await fetch('/api/'+path,options);
     const result=await response.json().catch(()=>({detail:'Phản hồi server không hợp lệ.'}));
     if(response.status===401&&!$('workspace').hidden){disconnect();$('login-error').textContent='Phiên không còn quyền truy cập. Vui lòng đăng nhập lại.';$('login-error').hidden=false;}
-    if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'Dữ liệu đầu vào hoặc quyền truy cập không hợp lệ.');
+    if(!response.ok){const error=Error(typeof result.detail==='string'?result.detail:'Dữ liệu đầu vào hoặc quyền truy cập không hợp lệ.');error.status=response.status;throw error;}
     return result;
   }
   async function safe(action, button) {
@@ -49,6 +50,7 @@
     for(const section of document.querySelectorAll('[data-page]'))section.hidden=section.id!=='view-'+view;
     for(const button of document.querySelectorAll('[data-view]'))button.classList.toggle('active',button.dataset.view===view);
     [$('page-title').textContent,$('page-description').textContent]=pages[view];
+    if(view==='coding')safe(loadCoding);
     if(view==='chat'){const box=$('chat-messages');box.scrollTop=box.scrollHeight;if(state.data?.chat?.length)state.lastChatId=state.data.chat[0].id;}
   }
   function stat(label,value,caption='') { const card=element('article',undefined,'panel stat');card.append(element('div',label,'muted'),element('div',value,'value'));if(caption)card.append(element('div',caption,'caption'));return card; }
@@ -58,6 +60,8 @@
     const body=element('tbody');for(const row of rows){const r=element('tr');for(const value of row)r.append(element('td',value===null||value===undefined?'Chưa biết':value));body.append(r);}node.append(body);return node;
   }
   function applyPermissions() {
+    $('save-coding').disabled=!state.me?.owner||$('save-coding').dataset.busy==='true';
+    $('submit-coding').disabled=!state.me?.owner||!state.coding?.enabled||!state.coding?.credential_configured||state.data?.overview.paused||$('submit-coding').dataset.busy==='true';
     for(const id of ['add-task','add-run-task','add-memory','ingest-knowledge','send-chat'])$(id).disabled=!canWrite()||$(id).dataset.busy==='true';
     for(const id of ['add-project','save-budget','pause-project','toggle-generation','worker-tick','run-system-check','save-research','run-research','clear-chat'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
     if(!state.data?.researchPolicy.enabled)$('run-research').disabled=true;
@@ -65,6 +69,8 @@
     if(!state.data?.settings.provider.configured||!state.data?.permissions['draft.generate'])$('send-chat').disabled=true;
   }
   function resetProjectView() {
+    state.coding=null;state.codingKey=null;state.codingPending=null;
+    $('coding-runs').replaceChildren();$('coding-status').textContent='';$('coding-instruction').value='';$('coding-paths').value='';$('coding-enabled').checked=false;delete $('coding-settings-form').dataset.project;
     state.data=null;state.generation++;state.detailGeneration++;state.knowledgeGeneration++;state.lastChatId=0;
     $('workspace').setAttribute('aria-busy','true');$('workspace').dataset.projectId='';
     $('task-detail').hidden=true;$('task-detail').replaceChildren();
@@ -197,6 +203,30 @@
     const timeline=element('div',undefined,'timeline');for(const event of events){const item=element('p',event.event);item.append(element('small',event.created_at+' UTC'));timeline.append(item);}panel.append(element('h3','Timeline'),timeline);
   }
   function submit(id,callback) {$(id).addEventListener('submit',event=>{event.preventDefault();safe(callback,event.submitter);});}
+  async function loadCoding() {
+    const project=state.project,token=state.token;
+    if(!state.me?.owner){$('coding-status').textContent='Chỉ owner có quyền coding; Chat/Memory không tự cấp quyền.';return;}
+    const [config,runs]=await Promise.all([api('coding/settings?project_id='+project),api('coding/tasks?project_id='+project)]);
+    if(project!==state.project||token!==state.token)return;
+    state.coding=config;
+    $('coding-status').textContent=config.repository+' · '+(config.enabled?'đã bật':'đang tắt')+' · GitHub credential: '+(config.credential_configured?'đã nhập, chưa xác minh quyền':'chưa cấu hình')+' · model/secret trên GitHub cần cấu hình riêng.';
+    if($('coding-settings-form').dataset.project!==String(project)){$('coding-enabled').checked=config.enabled;$('coding-limit').value=config.daily_limit;$('coding-settings-form').dataset.project=String(project);}
+    $('coding-runs').replaceChildren(...(runs.length?runs.map(run=>{const card=element('article',undefined,'task-card');card.dataset.codingId=run.id;card.append(chip(run.status),element('p',run.instruction),element('p',run.paths.join(', ')),element('small','Base '+(run.base_sha||'chưa xác minh')),action('Đối chiếu GitHub',async()=>{await api('coding/tasks/'+run.id+'/refresh?project_id='+project,{});if(project===state.project&&token===state.token)await loadCoding();}));for(const [label,url] of [['Workflow',run.remote.workflow_url],['Draft PR / xem diff',run.remote.pull_request_url]])if(url?.startsWith('https://github.com/lexuanmanh3/aibotmanh/')){const link=element('a',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';card.append(link);}return card;}):[empty('Chưa có coding task; không có kết quả mô phỏng.')]));
+    applyPermissions();
+  }
+  submit('coding-settings-form',async()=>{const project=state.project;await api('coding/settings?project_id='+project,{enabled:$('coding-enabled').checked,daily_limit:Number($('coding-limit').value)},'PUT');if(project===state.project){delete $('coding-settings-form').dataset.project;await loadCoding();}});
+  submit('coding-form',async()=>{
+    const project=state.project,token=state.token;
+    const body={instruction:$('coding-instruction').value,paths:$('coding-paths').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)},serialized=JSON.stringify(body);
+    if(state.codingKey&&state.codingPending!==serialized)throw Error('Yêu cầu trước chưa rõ kết quả. Đối chiếu GitHub trước khi thay đổi và gửi lại.');
+    state.codingKey ||= crypto.randomUUID();state.codingPending=serialized;
+    let result;
+    try{result=await api('coding/tasks?project_id='+project,body,'POST',{'Idempotency-Key':state.codingKey});}
+    catch(error){if(project===state.project&&token===state.token&&[400,401,402,403,404,409,422,503].includes(error.status)){state.codingKey=null;state.codingPending=null;}throw error;}
+    if(project!==state.project||token!==state.token)return;
+    state.codingKey=null;state.codingPending=null;$('coding-instruction').value='';await loadCoding();notify('Coding task: '+result.status+'. Chưa có nghĩa code/test hoặc PR đã hoàn thành.');
+  });
+  $('refresh-coding').addEventListener('click',()=>safe(loadCoding,$('refresh-coding')));
   async function openKnowledge(id) {
     const project=state.project,generation=++state.knowledgeGeneration;
     const [item,versions]=await Promise.all([api(`knowledge/${id}?project_id=${project}`),api(`knowledge/${id}/versions?project_id=${project}`)]);

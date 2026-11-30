@@ -4,6 +4,8 @@
 
 ## Nguyên tắc
 
+Cập nhật runtime: có Chat theo project, durable worker, Knowledge và public crawl theo policy, System Auditor; xem PROGRESS để phân biệt lát cắt đã kiểm thử và module đích. Coding bổ sung adapter ngoài qua GitHub-hosted VM: owner API → generator Codex → validation riêng → publisher riêng chỉ tạo Draft PR. Controller/model/provider là ranh giới tách được; Vilao/OpenAI Responses là hai cấu hình của harness đầu tiên. Skill không mang quyền shell. [CODING_AGENT](CODING_AGENT.md) ghi hợp đồng, giới hạn và live gates chưa nghiệm thu.
+
 Một control plane sở hữu project identity, task state, approval và audit. Agent là worker có quyền hạn và hợp đồng đầu ra, không phải model được cấp toàn quyền máy. Quyết định bảo mật/budget nằm trong code/policy trước công cụ; prompt chỉ hỗ trợ hành vi. Model là một dependency thay được; trí nhớ và evidence tồn tại độc lập model/provider.
 
 Multi-project ngay từ dữ liệu; multi-user/tenant cần identity/RBAC/RLS riêng. Giao tiếp giữa agent bằng artifact có version và project scope, không ghi nối vào một file Memory chung. Autonomy tăng dần theo policy, ngân sách và bằng chứng kiểm thử.

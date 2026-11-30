@@ -1,0 +1,123 @@
+name: AIBotManh coding agent
+run-name: coding:${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Owner request correlation (32 lowercase hex)
+        required: true
+      base_sha:
+        description: Exact current main commit (40 lowercase hex)
+        required: true
+      instruction:
+        description: Non-sensitive owner coding request
+        required: true
+      paths:
+        description: JSON array of exact allowed source paths
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: aibotmanh-coding-${{ inputs.request_id }}
+  cancel-in-progress: false
+env:
+  CODING_ID: ${{ inputs.request_id }}
+  CODING_BASE: ${{ inputs.base_sha }}
+  CODING_INSTRUCTION: ${{ inputs.instruction }}
+  CODING_PATHS: ${{ inputs.paths }}
+  CODING_PROVIDER: ${{ vars.AIBOTMANH_CODING_PROVIDER || 'vilao' }}
+  CODING_MODEL: ${{ vars.AIBOTMANH_CODING_MODEL }}
+jobs:
+  generate:
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      result: ${{ steps.codex.outputs.final-message }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: control
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require separately configured model and API secret
+        env:
+          HAS_KEY: ${{ secrets[vars.AIBOTMANH_CODING_PROVIDER == 'openai' && 'OPENAI_API_KEY' || 'VILAO_API_KEY'] != '' }}
+        run: |
+          test "$CODING_PROVIDER" = "vilao" -o "$CODING_PROVIDER" = "openai" || { echo "Unsupported coding provider."; exit 1; }
+          test "$HAS_KEY" = "true" || { echo "Configure matching VILAO_API_KEY or OPENAI_API_KEY repository secret first; coding blocked."; exit 1; }
+          test -n "$CODING_MODEL" || { echo "Configure repository variable AIBOTMANH_CODING_MODEL first; coding blocked."; exit 1; }
+      - name: Prepare sanitized source and trusted instructions
+        run: python control/scripts/coding_pipeline.py prepare
+      # Last generator step: no code/artifact/postprocess action after untrusted execution.
+      - name: Execute official Codex harness
+        id: codex
+        uses: openai/codex-action@4aac6da4b686168e147798ca841cf64ff0f027b8
+        with:
+          openai-api-key: ${{ secrets[vars.AIBOTMANH_CODING_PROVIDER == 'openai' && 'OPENAI_API_KEY' || 'VILAO_API_KEY'] }}
+          responses-api-endpoint: ${{ vars.AIBOTMANH_CODING_PROVIDER == 'openai' && 'https://api.openai.com/v1/responses' || 'https://api.vilao.ai/v1/responses' }}
+          codex-version: '0.172.0'
+          model: ${{ vars.AIBOTMANH_CODING_MODEL }}
+          prompt-file: ${{ runner.temp }}/coding-prompt.json
+          working-directory: ${{ runner.temp }}/coding-source
+          codex-home: ${{ runner.temp }}/coding-home
+          permission-profile: ':workspace'
+          safety-strategy: drop-sudo
+          codex-args: '["--ephemeral"]'
+          output-schema: >-
+            {"type":"object","properties":{"summary":{"type":"string","maxLength":1000},"changes":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"path":{"type":"string"},"before_sha256":{"type":["string","null"]},"content":{"type":["string","null"]},"edits":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"old":{"type":"string"},"new":{"type":"string"}},"required":["old","new"],"additionalProperties":false}}},"required":["path","before_sha256","content","edits"],"additionalProperties":false}}},"required":["summary","changes"],"additionalProperties":false}
+  validate:
+    needs: generate
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      fingerprint: ${{ steps.check.outputs.fingerprint }}
+      has_changes: ${{ steps.check.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: control
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - name: Install only reviewed baseline test dependencies
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/coding-validation/.venv"
+          & "$env:RUNNER_TEMP/coding-validation/.venv/Scripts/python.exe" -m pip --isolated install --index-url https://pypi.org/simple -r control/requirements-dev.txt
+          exit $LASTEXITCODE
+      - name: Validate original JSON and run baseline/candidate checks without secrets
+        id: check
+        shell: pwsh
+        env:
+          CODING_RESULT: ${{ needs.generate.outputs.result }}
+        run: |
+          python control/scripts/coding_pipeline.py validate
+          exit $LASTEXITCODE
+  publish:
+    needs: [generate, validate]
+    if: ${{ needs.validate.outputs.has_changes == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: control
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Revalidate immutable result and create unique branch plus Draft PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODING_RESULT: ${{ needs.generate.outputs.result }}
+          CODING_FINGERPRINT: ${{ needs.validate.outputs.fingerprint }}
+        run: python control/scripts/coding_pipeline.py publish

@@ -116,6 +116,10 @@ def main():
                 check('chat history endpoint returns scoped empty list', status == 200 and json.loads(body) == [])
                 status, body = request(f'/api/chat?project_id={project}', {'message': 'HTTP CHAT SMOKE TEST'})
                 check('chat missing model credentials returns HTTP 503', status == 503)
+                status, body = request(f'/api/coding/settings?project_id={project}')
+                check('coding is explicitly disabled by default', status == 200 and not json.loads(body)['enabled'])
+                status, body = request(f'/api/coding/tasks?project_id={project}')
+                check('coding list has no fabricated runs', status == 200 and json.loads(body) == [])
             finally:
                 server.terminate()
                 try:

@@ -1,5 +1,7 @@
 # Rà soát độc lập trong phát triển
 
+Coding C01: reviewer `coding_security_reviewer` chỉ đọc, tái hiện ba P2 bằng fixture không credential: snapshot bỏ lọt `.env` trong thư mục con; test sửa source trước HTTP/browser nhưng fingerprint vẫn cũ; PAT bị dùng nhầm làm provider key. Đã sửa basename casefold/allow example, manifest source sau mỗi lệnh validation và guard credential hai chiều. Reviewer kiểm lại 17 coding/provider tests qua, không còn P1/P2 phát hiện trong phạm vi; kiểm thủ công skill không chứng minh model luôn tuân thủ. Giới hạn/live gates tại [CODING_AGENT](CODING_AGENT.md). Windows validation VM không được quảng bá thành sandbox mạng tuyệt đối.
+
 Người dùng yêu cầu một agent riêng kiểm tra bảo mật, xử lý lỗi và luồng hoạt động, đồng thời có bộ kiểm tra trong sản phẩm. Agent Codex `system_auditor` rà soát source và tái hiện lỗi trên DB/credential fixture, không sửa file chung, không gọi model thật hoặc cài công cụ. Bộ kiểm tra trong sản phẩm được triển khai riêng; không coi hai cơ chế là cùng một chức năng.
 
 ## Phát hiện đã sửa

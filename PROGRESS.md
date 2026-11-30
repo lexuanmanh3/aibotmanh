@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## C01 — Coding agent GitHub và lựa chọn Vilao
+
+- Đã triển khai schema v9, API owner-only/project scope, tab Lập trình, launcher có trường GitHub token riêng; coding default-off, quota 24h/idempotency/pause và đối soát GitHub. Generator Codex, validator và publisher chạy VM tách riêng, chỉ tạo branch mới + Draft PR.
+- Reviewer độc lập phát hiện và kiểm lại ba P2: env file lồng nhau/hoa thường, test sửa source trong lúc validation, và GitHub PAT nhập nhầm làm khóa model. Đã sửa cả ba với regression. 17 targeted tests reviewer chạy qua; kiểm skill thủ công/contract không thay validator hoặc model adherence test.
+- **113 regression / 27 HTTP / 28 Edge qua**; model/coding interception fixtures được ghi rõ. Skill-creator validator chưa chạy do thiếu PyYAML; không cài thêm package. Hướng dẫn/tiêu chí tại [CODING_AGENT](docs/CODING_AGENT.md), pin/license/advisory tại [CODING_UPSTREAM_REVIEW](docs/CODING_UPSTREAM_REVIEW.md).
+- **Live coding BLOCKED**: chưa có Model ID và API secret được cấu hình/kiểm chứng, local CODING_GITHUB_TOKEN chưa cấu hình; chưa dispatch workflow coding, chưa suy luận/tool loop, chưa PR thật. Không báo skill đúng 100%, usage 0 hoặc C01/L02/U01 hoàn thành. Coding quota chưa là hard cap tiền/token; Windows validator chưa có network/process containment tuyệt đối.
+
 ## Coding preparation — chặn raw provider usage metadata
 
 - Reviewer tái hiện provider_debug chứa credential bị trả qua AI Chat cho editor. Chỉ nhận prompt/completion/total token integers hợp lệ, loại boolean/overflow/nonfinite và mọi trường lạ trước phản hồi; không phản chiếu metadata provider.

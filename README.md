@@ -4,6 +4,8 @@ Workspace AI cá nhân, lấy **VIMICRO** làm dự án đầu tiên, ưu tiên 
 
 Manager hiện resolve project và tạo task; registry giới hạn capabilities, mỗi job draft chạy một text adapter. Chưa có LLM Multi-Agent DAG planner, web research, pgvector, SEO metrics, Skills, scheduler hoặc Continuous Learning. Không có dữ liệu hiệu quả SEO/nghiên cứu VIMICRO thật được tạo để giả hoàn thành.
 
+Đã bổ sung **Coding agent**: tab Lập trình dành cho owner, giao việc qua GitHub runner riêng, kiểm thử và tạo nhánh/Draft PR để review, không tự merge/deploy. Có lựa chọn Vilao (mặc định) hoặc OpenAI, skill riêng được review và quota/idempotency; chưa nghiệm thu lần chạy coding thật khi chưa cấu hình key/model. Xem [hướng dẫn cấu hình và giới hạn](docs/CODING_AGENT.md). Skills promotion/sandbox tổng quát vẫn chưa hoàn thành.
+
 ## Chạy trên máy hiện tại
 
 Muốn mở nhanh bản test local bằng cửa sổ launcher, database riêng (`data/local-test/workspace.db`) và hướng dẫn thao tác từng bước, dùng `start-test.cmd` (hoặc `.\.venv\Scripts\python.exe scripts/start_local.py`) và xem [Hướng dẫn bản test local](docs/LOCAL_TEST.md).
