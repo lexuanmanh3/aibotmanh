@@ -51,10 +51,18 @@ def inspect_project(path: Path, project_id: int):
             add('blocked_jobs',count("SELECT count(*) FROM jobs WHERE project_id=? AND status='blocked'"))
             add('expired_research_leases',count("SELECT count(*) FROM research_runs WHERE project_id=? AND status='running' AND lease_until<=?",(project_id,time.time())))
             add('public_request_budget_exhausted',int(count('SELECT count(*) FROM research_requests WHERE project_id=? AND dispatched_at>?',(project_id,time.time()-3600))>=40))
-            add('unknown_model_usage',count("SELECT count(*) FROM usage_reservations WHERE project_id=? AND state='unknown'"))
+            add('unknown_model_usage',
+                count("SELECT count(*) FROM usage_reservations WHERE project_id=? AND state='unknown'")
+                + count("SELECT count(*) FROM chat_usage WHERE project_id=? AND state='unknown'"))
+            add('stale_chat_reservations',
+                count("SELECT count(*) FROM chat_usage WHERE project_id=? AND state='reserved' AND (dispatched_at IS NULL OR dispatched_at<=?)", (project_id, time.time() - 300)))
             limits=db.execute('SELECT request_limit,output_token_limit FROM project_budgets WHERE project_id=?',(project_id,)).fetchone()
             limits=tuple(limits) if limits else (100,200000)
-            usage=db.execute("SELECT count(*),COALESCE(sum(COALESCE(actual_output_tokens,max_output_tokens)),0) FROM usage_reservations WHERE project_id=? AND state<>'released'",(project_id,)).fetchone()
+            usage=db.execute("""SELECT count(*),COALESCE(sum(COALESCE(actual_output_tokens,max_output_tokens)),0) FROM (
+                SELECT max_output_tokens,actual_output_tokens FROM usage_reservations WHERE project_id=? AND state<>'released'
+                UNION ALL
+                SELECT max_output_tokens,actual_output_tokens FROM chat_usage WHERE project_id=? AND state<>'released'
+            )""",(project_id,project_id)).fetchone()
             add('budget_at_or_over_limit',int(any(value>=limit for value,limit in zip(usage,limits))))
             add('knowledge_current_version_missing',count("""SELECT count(*) FROM knowledge_items k LEFT JOIN knowledge_versions v
                 ON v.id=k.current_version AND v.item_id=k.id AND v.project_id=k.project_id WHERE k.project_id=? AND v.id IS NULL"""),'error')
@@ -74,6 +82,7 @@ def inspect_project(path: Path, project_id: int):
                 'knowledge_items': ('SELECT title,attestation FROM knowledge_items WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'research_settings': ('SELECT hosts_json,attestation FROM research_settings WHERE project_id=?',(project_id,)),
                 'research_runs': ('SELECT report_json FROM research_runs WHERE project_id=? ORDER BY started_at DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'chat_messages': ('SELECT content FROM chat_messages WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'task_reviews': ('''SELECT r.feedback FROM task_reviews r JOIN tasks t ON t.id=r.task_id
                     WHERE t.project_id=? ORDER BY r.id DESC LIMIT ?''',(project_id,ROW_LIMIT+1)),
                 'artifact_versions': ('SELECT content,content_hash FROM artifact_versions WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),

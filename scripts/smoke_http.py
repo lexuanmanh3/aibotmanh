@@ -112,6 +112,10 @@ def main():
                 with opener.open(req,timeout=2):pass
                 status, body = request(f'/api/research/runs?project_id={project}',{'urls':['https://outside.example.net/']})
                 check('outside domain cannot dispatch public HTTP', status == 422)
+                status, body = request(f'/api/chat?project_id={project}')
+                check('chat history endpoint returns scoped empty list', status == 200 and json.loads(body) == [])
+                status, body = request(f'/api/chat?project_id={project}', {'message': 'HTTP CHAT SMOKE TEST'})
+                check('chat missing model credentials returns HTTP 503', status == 503)
             finally:
                 server.terminate()
                 try:

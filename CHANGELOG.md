@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — AI Chat bền vững theo dự án và worker nền tự động
+
+- Nâng schema additive lên v8 (`chat_messages`, `chat_usage`); thêm `aibotmanh/chat.py`, endpoint `/api/chat` (`GET`/`POST`/`DELETE`), kế toán ngân sách/usage gộp cho cả task và chat, và kiểm tra `chat_messages`/`stale_chat_reservations` trong System Auditor.
+- Bật worker nền liên tục (`scripts/worker.py`) mặc định trong launcher local (`auto_worker=True`), tách luồng khởi chạy độc lập khỏi bootstrap nguồn web và chống dừng sớm khi SQLite tạm bận; mở khóa tab **AI Chat** và thêm nút **Tạo & chạy ngay** trên dashboard.
+- Xử lý toàn bộ findings P2/P3 từ reviewer độc lập: đồng nhất auth/401 cho `#add-run-task`, chốt reservation khi phát sinh exception bất ngờ, chặn orphaned assistant message khi `DELETE /api/chat` diễn ra lúc đang sinh trả lời, và mở rộng kiểm thử phân quyền/isolation.
+- Kiểm thử thực tế: **100 regression**, **25 HTTP smoke**, **26 Edge browser checks** (model fixture rõ ràng), `pip check`, `compileall`, `node --check` và `check_repository.py` qua.
+
 ## 2026-11-30 — Launcher bản test local, DB test riêng và hướng dẫn thao tác
 
 - Thêm launcher cục bộ (`aibotmanh/local_test.py`, `scripts/start_local.py`, `start-test.cmd`) chạy backend thật trên `127.0.0.1` với database test riêng `data/local-test/workspace.db`, hỗ trợ bật sẵn nguồn công khai `vimicro.vn` (không ghi đè chính sách đã tùy chỉnh) và System Auditor định kỳ; không lưu token/key ra file hoặc argv và tự xóa clipboard khi đóng nếu còn giữ token phiên.

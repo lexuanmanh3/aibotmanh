@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## AI Chat theo dự án và worker nền liên tục trong launcher
+
+- Migration additive **schema v8** thêm bảng `chat_messages` và `chat_usage` trong [storage.py](aibotmanh/storage.py). [chat.py](aibotmanh/chat.py) và `/api/chat` (`GET`/`POST`/`DELETE`) cho phép hỏi–đáp trực tiếp theo project, đọc Knowledge đã xác nhận + Memory + lịch sử hội thoại gần nhất trong `user` role (không đưa dữ liệu không tin cậy vào `system`), kiểm soát quyền `owner`/`editor`/`reader`, pause, tool `draft.generate`, secret guard đầu vào/lịch sử/đầu ra và tính chung ngân sách project (`budget_summary` & `/api/usage`). Xóa lịch sử chat không làm mất kế toán ngân sách; System Auditor kiểm thêm `chat_messages` và `stale_chat_reservations`.
+- Launcher [local_test.py](aibotmanh/local_test.py) và [start_local.py](scripts/start_local.py) bật mặc định **worker nền liên tục** (`scripts/worker.py`, có chống ngắt khi SQLite tạm bận) và dừng sạch khi đóng launcher. Dashboard mở khóa tab **AI Chat** và thêm nút **Tạo & chạy ngay** đưa task thẳng vào hàng đợi để worker tự xử lý.
+- Reviewer độc lập kiểm tra toàn bộ lát cắt: đã xử lý đủ 2 lỗi P2 (đưa `#add-run-task` qua `api()` với kiểm tra phiên/thông báo lỗi rõ khi partial failure, chốt `chat_usage` ở mọi exception và bổ sung `stale_chat_reservations` cho System Auditor) cùng các điểm P3 (chặn race xóa chat khi đang sinh trả lời, tách `try` khởi chạy worker khỏi thiết lập `vimicro.vn`, giữ vị trí cuộn/input và bổ sung test).
+- Kiểm thử thực tế: **100 regression** (thêm 5 test AI Chat + 1 test worker nền tự xử lý end-to-end), **25 HTTP smoke**, **26 Edge browser checks** (model fixture rõ ràng), `pip check`, `compileall`, `node --check`, `check_repository.py` và `git diff --check` qua. U01 đầy đủ, live AI/analytics/publishing và Docker container vẫn chưa đánh dấu hoàn thành.
+
 ## Bản test local hoàn chỉnh — launcher, DB test riêng và hướng dẫn thao tác
 
 - Hoàn thiện trình khởi chạy bản test local: [local_test.py](aibotmanh/local_test.py), [start_local.py](scripts/start_local.py), [start-test.cmd](start-test.cmd) và hướng dẫn thao tác tiếng Việt tại [LOCAL_TEST](docs/LOCAL_TEST.md). Chạy riêng trên `127.0.0.1` với DB test tại `data/local-test/workspace.db`, không ghi token/API key ra file hoặc argv, xóa clipboard khi thoát nếu còn giữ token phiên, và không có model AI giả.

@@ -29,10 +29,11 @@ Yêu cầu đã cài sẵn `.venv` theo [README](../README.md) (launcher không 
      - `openai` hoặc `openai-compatible`: nhập `Model ID`, `Endpoint compatible` (chỉ dùng cho `openai-compatible`, HTTPS từ xa hoặc HTTP loopback) và `API key` chỉ giữ trong phiên hiện tại. Sau khi backend sẵn sàng, ô nhập key trên giao diện tự xóa.
    - **Bật nguồn công khai `vimicro.vn`**: chỉ tự bật chính sách đọc công khai cho `vimicro.vn` khi workspace test chưa có chính sách domain nào; nếu bạn đã tùy chỉnh chính sách trước đó, launcher giữ nguyên.
    - **Chạy System Auditor mỗi 5 phút**: bật observer chỉ đọc (`scripts/system_auditor.py --interval 300`) cho project VIMICRO.
+   - **Chạy worker nền liên tục**: tự bật `scripts/worker.py` chạy nền cùng cấu hình DB/AI để tự động xử lý các nhiệm vụ được đưa vào hàng đợi mà không cần bấm thủ công trong AI Office.
 3. Bấm **Khởi động bản test** và chờ thông báo `Đã chạy http://127.0.0.1:<cổng>`.
 4. Bấm **1. Sao chép token đăng nhập**, sau đó bấm **2. Mở AIBotManh**, dán token vào trang đăng nhập và bấm **Kết nối**.
 
-> Giữ cửa sổ launcher mở trong suốt phiên test. Đóng cửa sổ launcher để dừng sạch cả backend và System Auditor; dữ liệu trong `data/local-test/workspace.db` vẫn được giữ lại cho lần chạy sau. Không gửi token hoặc API key qua khung chat.
+> Giữ cửa sổ launcher mở trong suốt phiên test. Đóng cửa sổ launcher để dừng sạch cả backend, worker nền và System Auditor; dữ liệu trong `data/local-test/workspace.db` vẫn được giữ lại cho lần chạy sau. Không gửi token hoặc API key qua khung chat.
 
 ## Trình tự thao tác kiểm thử gợi ý
 
@@ -54,11 +55,13 @@ Sau khi đăng nhập, mở tab **Bắt đầu test** trên thanh điều hướ
 
 ### Nhóm 2 — Khi đã cấu hình model AI thật
 
-1. Ở tab **Tổng quan**, tạo nhiệm vụ có yêu cầu và ngữ cảnh rõ ràng trong project đã chọn.
-2. Mở chi tiết nhiệm vụ trong tab **Nhiệm vụ** → bấm **Đưa vào hàng đợi**.
-3. Mở tab **AI Office** → bấm **Xử lý một job** (hoặc chạy worker riêng bằng `scripts/worker.py` với cùng `DB_PATH` và biến môi trường model).
-4. Quay lại chi tiết nhiệm vụ để đọc bản nháp, chọn **Yêu cầu sửa** (tạo version mới không ghi đè bản cũ) hoặc **Duyệt đúng phiên bản**.
-5. Nếu một lần chạy bị treo quá 300 giây và không còn job worker đang chạy, nút **Phục hồi run bị treo** sẽ xuất hiện để đưa trạng thái về `failed` một cách có chủ ý sau khi bạn tự kiểm tra chi phí/provider.
+1. **AI Chat (hỏi đáp trực tiếp ngay theo dự án)**:
+   - Mở tab **AI Chat**, gõ câu hỏi và bấm **Gửi câu hỏi** (hoặc nhấn `Enter`; `Shift+Enter` để xuống dòng).
+   - AI trả lời ngay trong ngữ cảnh dự án (có đọc Knowledge đã xác nhận, Memory và lịch sử hội thoại gần nhất của dự án đó), tự lưu lịch sử trong database và tính chung vào ngân sách project.
+2. **Nhiệm vụ & worker chạy nền tự động**:
+   - Ở tab **Tổng quan**, nhập yêu cầu rồi bấm **Tạo & chạy ngay** để tạo task và đưa thẳng vào hàng đợi cho worker nền tự xử lý (hoặc bấm **Tạo nhiệm vụ** nếu muốn giữ ở `pending`).
+   - Mở chi tiết nhiệm vụ để đọc bản nháp, chọn **Yêu cầu sửa** (tạo version mới không ghi đè bản cũ) hoặc **Duyệt đúng phiên bản**.
+   - Nếu một lần chạy đồng bộ bị treo quá 300 giây và không còn job worker đang chạy, nút **Phục hồi run bị treo** sẽ xuất hiện để đưa trạng thái về `failed` một cách có chủ ý sau khi bạn tự kiểm tra chi phí/provider.
 
 ## Sao lưu hoặc làm mới dữ liệu test
 
@@ -67,5 +70,5 @@ Sau khi đăng nhập, mở tab **Bắt đầu test** trên thanh điều hướ
 
 ## Những phần chưa sẵn sàng trong bản test này
 
-- AI Chat có lịch sử hội thoại bền vững, Mục tiêu (Goals), Skills, Workflows, Learning, Thử nghiệm (Experiments) và Báo cáo tổng hợp.
+- Mục tiêu (Goals), Skills, Workflows, Learning, Thử nghiệm (Experiments) và Báo cáo tổng hợp.
 - Web search/discovery tự động, GSC, GA4, SERP, tạo ảnh (`design`), xuất bản ngoài (Facebook, WordPress, Drive, Zalo, n8n) và scheduler production.

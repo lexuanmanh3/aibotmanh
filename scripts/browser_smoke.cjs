@@ -49,6 +49,9 @@ async function main(){
   check('VIMICRO state and idle agents from database',await evaluate(`document.getElementById('project').selectedOptions[0].textContent==='VIMICRO'&&[...document.querySelectorAll('.agent .chip')].every(n=>n.textContent==='idle')`));
   await click('[data-view="testing"]');
   check('testing view renders observed status without false local-test banner',await evaluate(`document.getElementById('testing-status').textContent.includes('Workspace hiện tại')&&document.getElementById('local-test-banner').hidden`));
+  await click('[data-view="chat"]');await fill('chat-input','BROWSER CHAT <img src=x onerror="window.chatXss=true">');await submit('chat-form');
+  await waitDOM(`document.querySelectorAll('#chat-messages .chat-msg').length===2`,'chat reply rendered');
+  check('chat sends message and renders fixture reply safely as text',await evaluate(`document.getElementById('chat-messages').textContent.includes('BROWSER TEST FIXTURE ONLY — version 1')&&window.chatXss===undefined&&!document.querySelector('#chat-messages img')`));
   await click('[data-view="diagnostics"]');await click('#run-system-check');await waitDOM(`!!document.querySelector('#system-check-reports [data-check-id]')`,'persisted system check');
   check('runtime system auditor renders real persisted check results',await evaluate(`document.getElementById('system-check-reports').textContent.includes('schema_version_mismatch')`));
   await click('[data-view="research"]');await fill('research-hosts','example.org');await fill('research-attestation','OWNER BROWSER TEST FIXTURE: allowed public domain, no network run');await click('#research-enabled');await submit('research-settings-form');await waitDOM(`document.getElementById('research-status').textContent.includes('enabled')`,'research source enabled');
@@ -58,7 +61,7 @@ async function main(){
   await taskDetail();await clickDetail('Đưa vào hàng đợi');await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'queued state');
   check('queue persists and shows actual queued state',true);
   await tick();await click('[data-view="tasks"]');await taskDetail();await waitDOM(`document.querySelector('#task-detail [data-state="review"]')!==null`,'review state');
-  check('browser renders artifact from explicit model fixture',await evaluate(`document.getElementById('task-detail').textContent.includes('BROWSER TEST FIXTURE ONLY — version 1')`));
+  check('browser renders artifact from explicit model fixture',await evaluate(`document.getElementById('task-detail').textContent.includes('BROWSER TEST FIXTURE ONLY — version 2')`));
   const firstTask=await evaluate(`Number(document.getElementById('task-detail').dataset.taskId)`);
   // Revision via real API, then browser verifies/executes the resulting persisted state.
   const auth={Authorization:'Bearer '+token,'Content-Type':'application/json'};
@@ -67,7 +70,7 @@ async function main(){
   const revision=await fetch(base+`/api/tasks/${firstTask}/review?project_id=${project}`,{method:'POST',headers:auth,body:JSON.stringify({action:'revise',feedback:'BROWSER TEST FIXTURE: new angle',artifact_version_id:artifacts[0].id})});check('exact-version revision accepted',revision.ok);
   await click('#refresh');await waitDOM(`document.querySelector('#tasks [data-state="revision"]')!==null`,'revision refresh');await taskDetail();await clickDetail('Đưa vào hàng đợi');await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'revision queued');await tick();await click('[data-view="tasks"]');await taskDetail();
   await waitDOM(`document.querySelectorAll('#task-detail .artifact-grid section').length===2`,'version history');
-  check('both immutable artifact versions displayed',await evaluate(`document.getElementById('task-detail').textContent.includes('version 1')&&document.getElementById('task-detail').textContent.includes('version 2')`));
+  check('both immutable artifact versions displayed',await evaluate(`document.getElementById('task-detail').textContent.includes('version 2')&&document.getElementById('task-detail').textContent.includes('version 3')`));
   await clickDetail('Duyệt đúng phiên bản');await waitDOM(`document.querySelector('#task-detail [data-state="approved"]')!==null`,'approved state');
   check('browser approval binds current version',true);
   await click('[data-view="overview"]');await fill('request','BROWSER TEST ONLY: outage');await submit('task-form');await waitDOM(`document.querySelectorAll('#tasks .task-card').length===2`,'second task');await taskDetail();await clickDetail('Đưa vào hàng đợi');await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'second queued');failModel=true;await tick();await click('[data-view="tasks"]');await taskDetail();
@@ -77,6 +80,7 @@ async function main(){
   await click('[data-view="memory"]');check('project switch removes VIMICRO memory',await evaluate(`document.getElementById('mem').textContent.includes('Dự án chưa có Memory.')`));
   check('project switch removes system audit reports',await evaluate(`!document.querySelector('#system-check-reports [data-check-id]')`));
   check('project switch clears research policy and inputs',await evaluate(`document.getElementById('research-hosts').value===''&&document.getElementById('research-urls').value===''&&document.getElementById('run-research').disabled`));
+  check('project switch removes VIMICRO chat history',await evaluate(`!document.querySelector('#chat-messages .chat-msg')`));
   await fill('memory','BROWSER TEST <img src=x onerror="window.fixtureXss=true">');await submit('memory-form');await waitDOM(`document.getElementById('mem').textContent.includes('<img')`,'safe memory rendering');check('untrusted markup rendered as text',await evaluate(`window.fixtureXss===undefined&&!document.querySelector('#mem img')`));
   await click('[data-view="knowledge"]');await fill('knowledge-title','BROWSER KNOWLEDGE TEST');await fill('knowledge-source','Supplied browser test document');await fill('knowledge-content','Browser policy TEST FIXTURE ONLY');await submit('knowledge-form');await waitDOM(`document.querySelector('#knowledge-list [data-state="candidate"]')!==null`,'knowledge candidate');
   await fill('knowledge-query','policy');await submit('knowledge-search-form');await waitDOM(`document.getElementById('knowledge-results').textContent.includes('Không có Knowledge confirmed')`,'candidate excluded');check('knowledge candidate is excluded from retrieval',true);
@@ -87,7 +91,7 @@ async function main(){
   const newProject=await evaluate(`Number(document.getElementById('project').value)`);
   const credential=await(await fetch(base+`/api/projects/${newProject}/credentials`,{method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER TEST ONLY',role:'reader'})})).json();
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
-  check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
+  check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
   const report={timestamp_utc:new Date().toISOString(),scope:'Actual installed headless browser and Uvicorn; isolated databases; model responses are deterministic TEST FIXTURE ONLY, not live AI',browser:path.basename(browserPath),passed:checks.length,checks};
   fs.writeFileSync(path.join(root,'docs','reports','browser-smoke.json'),JSON.stringify(report,null,2)+'\n');console.log('PASS: '+checks.length+' actual browser checks; model explicitly a fixture');

@@ -1,10 +1,11 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const state = {token:'', me:null, project:0, projects:[], view:'overview', generation:0, detailGeneration:0, knowledgeGeneration:0, taskOffset:0, memoryOffset:0, logOffset:0, data:null};
+  const state = {token:'', me:null, project:0, projects:[], view:'overview', generation:0, detailGeneration:0, knowledgeGeneration:0, taskOffset:0, memoryOffset:0, logOffset:0, lastChatId:0, data:null};
   const size = 25;
   const pages = {
     overview:['Tổng quan','Nhiệm vụ, worker và ngân sách từ trạng thái đã lưu.'],
+    chat:['AI Chat','Hỏi đáp trực tiếp trong ngữ cảnh dự án; đọc Knowledge đã xác nhận và Memory dự án, tính vào ngân sách project.'],
     office:['AI Office','Agent capabilities và các job đang chạy thực tế.'],
     tasks:['Nhiệm vụ','Hàng đợi, version bản nháp, kiểm duyệt và timeline.'],
     projects:['Dự án','Mọi dữ liệu được giới hạn theo quyền truy cập dự án.'],
@@ -23,8 +24,8 @@
   function empty(message='Chưa có dữ liệu.') { return element('p',message,'empty'); }
   function chip(status) { const node=element('span',status,'chip '+status); node.dataset.state=status; return node; }
   function notify(message) { $('notice').textContent=message; $('notice').hidden=!message; }
-  async function api(path, body, method) {
-    const headers={Authorization:'Bearer '+state.token};
+  async function api(path, body, method, extraHeaders) {
+    const headers={...(extraHeaders||{}), Authorization:'Bearer '+state.token};
     const options={method:method || (body===undefined?'GET':'POST'),headers};
     if(body!==undefined){headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
     const response=await fetch('/api/'+path,options);
@@ -48,6 +49,7 @@
     for(const section of document.querySelectorAll('[data-page]'))section.hidden=section.id!=='view-'+view;
     for(const button of document.querySelectorAll('[data-view]'))button.classList.toggle('active',button.dataset.view===view);
     [$('page-title').textContent,$('page-description').textContent]=pages[view];
+    if(view==='chat'){const box=$('chat-messages');box.scrollTop=box.scrollHeight;if(state.data?.chat?.length)state.lastChatId=state.data.chat[0].id;}
   }
   function stat(label,value,caption='') { const card=element('article',undefined,'panel stat');card.append(element('div',label,'muted'),element('div',value,'value'));if(caption)card.append(element('div',caption,'caption'));return card; }
   function table(headers,rows) {
@@ -56,25 +58,27 @@
     const body=element('tbody');for(const row of rows){const r=element('tr');for(const value of row)r.append(element('td',value===null||value===undefined?'Chưa biết':value));body.append(r);}node.append(body);return node;
   }
   function applyPermissions() {
-    for(const id of ['add-task','add-memory','ingest-knowledge'])$(id).disabled=!canWrite()||$(id).dataset.busy==='true';
-    for(const id of ['add-project','save-budget','pause-project','toggle-generation','worker-tick','run-system-check','save-research','run-research'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
+    for(const id of ['add-task','add-run-task','add-memory','ingest-knowledge','send-chat'])$(id).disabled=!canWrite()||$(id).dataset.busy==='true';
+    for(const id of ['add-project','save-budget','pause-project','toggle-generation','worker-tick','run-system-check','save-research','run-research','clear-chat'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
     if(!state.data?.researchPolicy.enabled)$('run-research').disabled=true;
-    if(state.data?.overview.paused)$('worker-tick').disabled=true;
+    if(!state.data||state.data.overview.paused){$('worker-tick').disabled=true;$('add-run-task').disabled=true;$('send-chat').disabled=true;}
+    if(!state.data?.settings.provider.configured||!state.data?.permissions['draft.generate'])$('send-chat').disabled=true;
   }
   function resetProjectView() {
-    state.data=null;state.generation++;state.detailGeneration++;state.knowledgeGeneration++;
+    state.data=null;state.generation++;state.detailGeneration++;state.knowledgeGeneration++;state.lastChatId=0;
     $('workspace').setAttribute('aria-busy','true');$('workspace').dataset.projectId='';
     $('task-detail').hidden=true;$('task-detail').replaceChildren();
     $('knowledge-detail').hidden=true;$('knowledge-detail').replaceChildren();$('knowledge-results').replaceChildren();
     $('research-hosts').value='';$('research-attestation').value='';$('research-urls').value='';$('research-enabled').checked=false;delete $('research-settings-form').dataset.project;
-    for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list','system-check-reports','research-reports','testing-status'])$(id).replaceChildren(empty('Đang tải dự án…'));
+    $('chat-status').textContent='';$('chat-input').value='';
+    for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list','system-check-reports','research-reports','testing-status','chat-messages'])$(id).replaceChildren(empty('Đang tải dự án…'));
     $('local-test-banner').hidden=true;
     $('updated').textContent='Đang tải dữ liệu dự án…';
   }
   function disconnect() {
     state.token='';state.me=null;state.project=0;state.projects=[];resetProjectView();
     notify('');$('error').hidden=true;$('error').textContent='';
-    for(const id of ['task-filter','request','memory','knowledge-title','knowledge-source','knowledge-url','knowledge-content','knowledge-query'])$(id).value='';
+    for(const id of ['task-filter','request','memory','knowledge-title','knowledge-source','knowledge-url','knowledge-content','knowledge-query','chat-input'])$(id).value='';
     $('project').replaceChildren();$('workspace').hidden=true;$('login').hidden=false;$('token').value='';
   }
   async function loadProjects(preferred) {
@@ -121,7 +125,13 @@
     $('knowledge-list').replaceChildren(...(data.knowledge.length?data.knowledge.map(item=>{const card=element('article',undefined,'task-card');card.dataset.knowledgeId=item.id;card.append(element('h3',item.title),chip(item.status),element('p',item.kind+' · '+(item.expires_at?'Hết hạn '+new Date(item.expires_at*1000).toLocaleString('vi-VN'):'Chưa đặt hạn')) ,action('Nguồn / versions / kiểm duyệt',()=>openKnowledge(item.id)));return card;}):[empty(data.permissions['knowledge.read']?'Chưa có tài liệu Knowledge.':'Knowledge read đang bị tắt bởi policy.')]));
     $('approvals').replaceChildren(...(data.approvals.length?data.approvals.map(approval=>{const card=element('article',undefined,'task-card');card.append(chip(approval.status),element('p','#'+approval.task_id+' · '+approval.action+' → '+approval.destination),element('p','Artifact: '+approval.artifact_version_id,'hash'),element('p','SHA256: '+approval.content_hash,'hash'),element('small','Hết hạn: '+new Date(approval.expires_at*1000).toLocaleString('vi-VN')));if(approval.status==='approved')card.append(action('Thu hồi',async()=>{await api('approvals/'+approval.id+'?project_id='+overview.project_id,undefined,'DELETE');await refresh();},state.me.owner));return card;}):[empty('Chưa có approval được cấp.')]));
     $('budget-stats').replaceChildren(stat('Request đã dùng / giữ chỗ',budget.requests),stat('Output tokens / upper bound',budget.output_tokens),stat('Usage chưa biết',budget.unknown_runs),stat('Chi phí tiền tệ','Chưa tính','Chưa có bảng giá xác minh'));
-    $('usage').replaceChildren(table(['Task','Trạng thái','Input token','Output token','Giữ chỗ tối đa','Model'],data.usage.map(row=>['#'+row.task_id,row.state,row.actual_input_tokens,row.actual_output_tokens,row.max_output_tokens,row.model])));
+    $('usage').replaceChildren(table(['Nguồn','Trạng thái','Input token','Output token','Giữ chỗ tối đa','Model'],data.usage.map(row=>[row.task_id?'#'+row.task_id:'Chat',row.state,row.actual_input_tokens,row.actual_output_tokens,row.max_output_tokens,row.model])));
+    const chatBox=$('chat-messages');
+    $('chat-status').textContent=!canWrite()?'Quyền chỉ đọc (reader): xem được lịch sử hội thoại nhưng không thể gửi câu hỏi.':overview.paused?'Dự án đang tạm dừng; không thể gửi câu hỏi AI.':!data.settings.provider.configured?'Chưa cấu hình model/API key AI trong launcher. Khởi động lại launcher với chế độ openai hoặc openai-compatible để chat.':!data.permissions['draft.generate']?'Quyền tạo nội dung AI (draft.generate) đang bị tắt trong Cài đặt.':'Model: '+data.settings.provider.provider+' / '+data.settings.provider.model+' · Lưu lịch sử theo dự án; không tự thực thi công cụ hoặc xuất bản.';
+    const orderedChat=[...data.chat].reverse();
+    chatBox.replaceChildren(...(orderedChat.length?orderedChat.map(item=>{const msg=element('article',undefined,'chat-msg '+item.role);msg.dataset.chatId=item.id;const label=item.role==='user'?'Bạn':'AIBotManh'+(item.model?' · '+item.model:'');msg.append(element('small',label+' · '+new Date(item.created_at*1000).toLocaleTimeString('vi-VN')),element('div',item.content,'chat-body'));return msg;}):[empty('Chưa có hội thoại nào trong dự án này. Hãy nhập câu hỏi bên dưới.')]));
+    const latestChatId=orderedChat.length?orderedChat[orderedChat.length-1].id:0;
+    if(state.view==='chat'&&latestChatId!==state.lastChatId){state.lastChatId=latestChatId;chatBox.scrollTop=chatBox.scrollHeight;}
     $('logs').replaceChildren(...(data.events.length?data.events.map(event=>{const item=element('p',event.event);item.append(element('small','#'+event.task_id+' · '+event.created_at+' UTC'));return item;}):[empty('Chưa có sự kiện.')]));
     $('logs-prev').disabled=state.logOffset===0;$('logs-next').disabled=data.events.length<50;
     $('research-status').textContent='Public crawl: '+data.researchPolicy.status+' · 40 HTTP attempts/giờ/project · 1 run mỗi 30 giây.';
@@ -155,12 +165,12 @@
   async function refresh() {
     const project=state.project,generation=++state.generation;if(!project||!state.token)return;
     const query='?project_id='+project;
-    const [overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns]=await Promise.all([
+    const [overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns,chat]=await Promise.all([
       api('overview'+query),api('tasks'+query+'&limit='+size+'&offset='+state.taskOffset),api('memory'+query+'&limit='+size+'&offset='+state.memoryOffset),
-      api('agent-registry'+query),api('approvals'+query),api('usage'+query),api('events'+query+'&limit=50&offset='+state.logOffset),api('settings'+query),api('permissions'+query),api('knowledge'+query).catch(error=>{if(error.message==='Tool permission denied')return [];throw error;}),api('system-checks'+query+'&limit=5'),api('research/settings'+query),api('research/runs'+query+'&limit=5')
+      api('agent-registry'+query),api('approvals'+query),api('usage'+query),api('events'+query+'&limit=50&offset='+state.logOffset),api('settings'+query),api('permissions'+query),api('knowledge'+query).catch(error=>{if(error.message==='Tool permission denied')return [];throw error;}),api('system-checks'+query+'&limit=5'),api('research/settings'+query),api('research/runs'+query+'&limit=5'),api('chat'+query+'&limit=50')
     ]);
     if(generation!==state.generation||project!==state.project||!state.token)return;
-    state.data={overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns};render();
+    state.data={overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns,chat};render();
     if(state.view==='tasks'&&!$('task-detail').hidden)await openTask({id:Number($('task-detail').dataset.taskId),project_id:project},true);
   }
   async function enqueue(task) {
@@ -201,6 +211,10 @@
   }
   submit('login-form',async()=>{try{state.token=$('token').value;state.me=await api('me');await loadProjects();await refresh();$('token').value='';$('login-error').hidden=true;$('login').hidden=true;$('workspace').hidden=false;$('role').textContent=state.me.owner?'Owner':state.me.role+' · project scoped';route('overview');}catch(error){state.token='';$('login-error').textContent=error.message;$('login-error').hidden=false;}});
   submit('task-form',async()=>{const project=state.project;const result=await api('manager/tasks',{project_id:project,request:$('request').value});if(result.status!=='resolved'){notify(result.message);return;}if(state.project===project)$('request').value='';state.taskOffset=0;await refresh();notify('Đã tạo nhiệm vụ #'+result.task_id+'. Chưa chạy AI.');route('tasks');});
+  $('add-run-task').addEventListener('click',()=>safe(async()=>{const project=state.project,text=$('request').value.trim();if(!text)throw Error('Vui lòng nhập yêu cầu nhiệm vụ.');const result=await api('manager/tasks',{project_id:project,request:text});if(result.status!=='resolved'){notify(result.message);return;}if(state.project===project&&state.token)$('request').value='';if(!state.token)return;try{await api('tasks/'+result.task_id+'/enqueue?project_id='+project,{acknowledge_ambiguous_cost:false},'POST',{'Idempotency-Key':crypto.randomUUID()});}catch(error){if(state.project===project&&state.token){state.taskOffset=0;await refresh();}throw Error('Đã tạo nhiệm vụ #'+result.task_id+' (pending) nhưng không đưa vào hàng đợi được: '+error.message);}if(state.project===project&&state.token){state.taskOffset=0;await refresh();notify('Đã tạo nhiệm vụ #'+result.task_id+' và đưa vào hàng đợi để worker tự xử lý.');await openTask({id:result.task_id,project_id:project});}},$('add-run-task')));
+  submit('chat-form',async()=>{const project=state.project,message=$('chat-input').value.trim();if(!message)return;notify('Đang chờ AI trả lời…');try{await api('chat?project_id='+project,{message});if(state.project===project&&state.token){if($('chat-input').value.trim()===message)$('chat-input').value='';notify('');await refresh();}}catch(error){if(state.project===project)notify('');throw error;}});
+  $('chat-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!$('send-chat').disabled&&$('chat-input').value.trim())$('chat-form').requestSubmit($('send-chat'));}});
+  $('clear-chat').addEventListener('click',()=>safe(async()=>{const project=state.project;if(!confirm('Xóa lịch sử hội thoại của dự án này? Thống kê ngân sách đã dùng vẫn được giữ nguyên.'))return;await api('chat?project_id='+project,undefined,'DELETE');if(state.project===project&&state.token){notify('Đã xóa lịch sử chat của dự án.');await refresh();}},$('clear-chat')));
   submit('project-form',async()=>{const result=await api('projects',{name:$('name').value,description:$('description').value});$('name').value='';$('description').value='';await loadProjects(result.id);$('task-detail').hidden=true;await refresh();notify('Đã tạo project; chưa có dữ liệu hoặc tích hợp bên ngoài.');});
   submit('memory-form',async()=>{const project=state.project;await api('memory',{project_id:project,content:$('memory').value});if(state.project===project)$('memory').value='';state.memoryOffset=0;await refresh();});
   submit('knowledge-form',async()=>{const project=state.project;await api('knowledge?project_id='+project,{title:$('knowledge-title').value,kind:$('knowledge-kind').value,source_label:$('knowledge-source').value,source_url:$('knowledge-url').value,content:$('knowledge-content').value});if(state.project===project)for(const id of ['knowledge-title','knowledge-source','knowledge-url','knowledge-content'])$(id).value='';await refresh();notify('Đã tạo candidate. Chưa được dùng như fact trước owner confirmation.');});

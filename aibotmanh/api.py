@@ -17,7 +17,8 @@ from fastapi.exceptions import RequestValidationError
 from aibotmanh.auth import Principal, authenticate, authorize, check_owner_token, owner_only, token_hash
 from aibotmanh.config import RuntimeSettings
 from aibotmanh.middleware import BodyLimitMiddleware
-from aibotmanh.schemas import Budget, Credential, Dependencies, Enqueue, KnowledgeCreate, KnowledgeReview, KnowledgeRollback, KnowledgeVersion, ManagerRequest, Memory, Pause, Project, ResearchRun, ResearchSettings, Review, Task, ToolPermission
+from aibotmanh.schemas import Budget, ChatMessage, Credential, Dependencies, Enqueue, KnowledgeCreate, KnowledgeReview, KnowledgeRollback, KnowledgeVersion, ManagerRequest, Memory, Pause, Project, ResearchRun, ResearchSettings, Review, Task, ToolPermission
+from aibotmanh.chat import ChatService
 from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY
@@ -56,6 +57,7 @@ def create_app(db_path: Path | None = None):
     service = TaskService(path)
     queue = DurableQueue(path, settings.worker_lease_seconds)
     knowledge_service = KnowledgeService(path)
+    chat_service = ChatService(path)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, error):
@@ -138,6 +140,23 @@ def create_app(db_path: Path | None = None):
     def run_public_research(project_id: ProjectId, value: ResearchRun, principal: Identity):
         authorize(principal,project_id,write=True);owner_only(principal)
         return ResearchService(path).run(project_id,value.urls)
+
+    @app.get('/api/chat')
+    def chat_history(project_id: ProjectId, principal: Identity, limit: Limit = 50, offset: Offset = 0):
+        authorize(principal, project_id)
+        return chat_service.history(project_id, limit, offset)
+
+    @app.post('/api/chat')
+    def send_chat(project_id: ProjectId, value: ChatMessage, principal: Identity):
+        authorize(principal, project_id, write=True)
+        actor = 'owner' if principal.owner else principal.role
+        return chat_service.send(project_id, value.message, actor)
+
+    @app.delete('/api/chat')
+    def clear_chat(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return chat_service.clear(project_id)
 
     @app.get('/api/system-checks')
     def checks(project_id: ProjectId, principal: Identity, limit: Limit = 20):
@@ -430,7 +449,15 @@ def create_app(db_path: Path | None = None):
         with connect(path) as connection:
             project_exists(connection, project_id)
             result=[]
-            for row in connection.execute('SELECT task_id,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at FROM usage_reservations WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?', (project_id, limit, offset)):
+            rows = connection.execute("""SELECT task_id,source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at
+                FROM (
+                    SELECT task_id,'task' AS source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,rowid AS sort_id
+                    FROM usage_reservations WHERE project_id=?
+                    UNION ALL
+                    SELECT NULL AS task_id,'chat' AS source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,rowid AS sort_id
+                    FROM chat_usage WHERE project_id=?
+                ) ORDER BY created_at DESC, sort_id DESC LIMIT ? OFFSET ?""", (project_id, project_id, limit, offset))
+            for row in rows:
                 item=dict(row)
                 try:
                     reject_secrets(item['model']+'\n'+item['provider'])

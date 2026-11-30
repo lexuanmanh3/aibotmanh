@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+import sqlite3
 import sys
 import time
 
@@ -21,7 +22,13 @@ if __name__ == "__main__":
     worker = Worker(app.state.db_path)
     try:
         while True:
-            result = worker.run_once(args.project_id)
+            try:
+                result = worker.run_once(args.project_id)
+            except sqlite3.OperationalError:
+                if args.once:
+                    raise
+                time.sleep(1)
+                continue
             if args.once or result["status"] != "idle":
                 print(result, flush=True)
             if args.once:

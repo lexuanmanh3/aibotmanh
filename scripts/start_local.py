@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--autostart',action='store_true')
     parser.add_argument('--port',type=int,default=8000)
     args=parser.parse_args()
-    root=tk.Tk();root.title('AIBotManh · Chạy thử trên máy này');root.geometry('690x650');root.minsize(620,600)
+    root=tk.Tk();root.title('AIBotManh · Chạy thử trên máy này');root.geometry('690x690');root.minsize(620,640)
     app=LauncherWindow(root,tk,ttk,args.port)
     if args.autostart:root.after(300,app.start)
     root.mainloop()
@@ -35,7 +35,7 @@ class LauncherWindow:
         self.state_path=Path(state_path) if state_path else ROOT/'data/local-test/launcher-state.json'
         self.port=tk.StringVar(value=str(port));self.mode=tk.StringVar(value='disabled')
         self.model=tk.StringVar();self.endpoint=tk.StringVar();self.key=tk.StringVar()
-        self.sources=tk.BooleanVar(value=True);self.audit=tk.BooleanVar(value=True)
+        self.sources=tk.BooleanVar(value=True);self.audit=tk.BooleanVar(value=True);self.worker=tk.BooleanVar(value=True)
         self.status=tk.StringVar(value='Sẵn sàng. Dữ liệu test được lưu riêng tại data/local-test/workspace.db.')
         canvas=tk.Canvas(root,highlightthickness=0);scroll=ttk.Scrollbar(root,orient='vertical',command=canvas.yview)
         scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True);canvas.configure(yscrollcommand=scroll.set)
@@ -58,18 +58,20 @@ class LauncherWindow:
         self.source_box.grid(row=8,column=0,columnspan=2,sticky='w',pady=5);self.inputs.append(self.source_box)
         self.audit_box=ttk.Checkbutton(frame,text='Chạy System Auditor mỗi 5 phút cho VIMICRO',variable=self.audit)
         self.audit_box.grid(row=9,column=0,columnspan=2,sticky='w',pady=5);self.inputs.append(self.audit_box)
-        self.start_button=ttk.Button(frame,text='Khởi động bản test',command=self.start);self.start_button.grid(row=10,column=0,columnspan=2,sticky='ew',pady=12)
-        self.copy_button=ttk.Button(frame,text='1. Sao chép token đăng nhập',command=self.copy_token,state='disabled');self.copy_button.grid(row=11,column=0,columnspan=2,sticky='ew',pady=4)
-        self.open_button=ttk.Button(frame,text='2. Mở AIBotManh',command=self.open_browser,state='disabled');self.open_button.grid(row=12,column=0,columnspan=2,sticky='ew',pady=4)
-        ttk.Label(frame,textvariable=self.status,wraplength=610).grid(row=13,column=0,columnspan=2,sticky='w',pady=12)
-        ttk.Label(frame,text='Dán token vào trang đăng nhập. Giữ cửa sổ này để server và observer chạy; đóng để dừng. Không gửi token/API key qua chat.',wraplength=610).grid(row=14,column=0,columnspan=2,sticky='w')
+        self.worker_box=ttk.Checkbutton(frame,text='Chạy worker nền liên tục (tự xử lý nhiệm vụ trong hàng đợi)',variable=self.worker)
+        self.worker_box.grid(row=10,column=0,columnspan=2,sticky='w',pady=5);self.inputs.append(self.worker_box)
+        self.start_button=ttk.Button(frame,text='Khởi động bản test',command=self.start);self.start_button.grid(row=11,column=0,columnspan=2,sticky='ew',pady=12)
+        self.copy_button=ttk.Button(frame,text='1. Sao chép token đăng nhập',command=self.copy_token,state='disabled');self.copy_button.grid(row=12,column=0,columnspan=2,sticky='ew',pady=4)
+        self.open_button=ttk.Button(frame,text='2. Mở AIBotManh',command=self.open_browser,state='disabled');self.open_button.grid(row=13,column=0,columnspan=2,sticky='ew',pady=4)
+        ttk.Label(frame,textvariable=self.status,wraplength=610).grid(row=14,column=0,columnspan=2,sticky='w',pady=12)
+        ttk.Label(frame,text='Dán token vào trang đăng nhập. Giữ cửa sổ này để server, worker và observer chạy; đóng để dừng. Không gửi token/API key qua chat.',wraplength=610).grid(row=15,column=0,columnspan=2,sticky='w')
         root.protocol('WM_DELETE_WINDOW',self.close)
         root.after(150,self.poll)
 
     def start(self):
         if self.closing or self.thread and self.thread.is_alive() or self.server and self.server.alive():return
         try:
-            options=LaunchOptions(port=int(self.port.get()),db_path=self.db_path,model_mode=self.mode.get(),model=self.model.get(),base_url=self.endpoint.get(),api_key=self.key.get(),enable_vimicro=self.sources.get(),auto_audit=self.audit.get())
+            options=LaunchOptions(port=int(self.port.get()),db_path=self.db_path,model_mode=self.mode.get(),model=self.model.get(),base_url=self.endpoint.get(),api_key=self.key.get(),enable_vimicro=self.sources.get(),auto_audit=self.audit.get(),auto_worker=self.worker.get())
             self.server=LocalTestServer(options)
         except (ValueError,LaunchError) as error:
             self.status.set(str(error) if isinstance(error,LaunchError) else 'Cổng không hợp lệ.');return

@@ -1,7 +1,7 @@
 {
-  "timestamp_utc": "2026-11-30T04:33:08.796510+00:00",
+  "timestamp_utc": "2026-11-30T06:35:37.350558+00:00",
   "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
-  "passed": 23,
+  "passed": 25,
   "checks": [
     "public liveness HTTP 200",
     "real dashboard served",
@@ -25,6 +25,8 @@
     "runtime auditor report persists through HTTP",
     "public crawl policy persists through owner API",
     "paused project prevents public crawl",
-    "outside domain cannot dispatch public HTTP"
+    "outside domain cannot dispatch public HTTP",
+    "chat history endpoint returns scoped empty list",
+    "chat missing model credentials returns HTTP 503"
   ]
 }

@@ -101,3 +101,7 @@ class ResearchSettings(Input):
 
 class ResearchRun(Input):
     urls: list[Annotated[str,Field(min_length=1,max_length=2000)]] = Field(min_length=1,max_length=5)
+
+
+class ChatMessage(Input):
+    message: str = Field(min_length=1, max_length=10000)

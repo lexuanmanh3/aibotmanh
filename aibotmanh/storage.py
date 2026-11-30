@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 
 @contextmanager
@@ -92,6 +92,13 @@ def initialize(path: Path):
                policy_version TEXT NOT NULL,status TEXT NOT NULL,started_at REAL NOT NULL,lease_until REAL NOT NULL,report_json TEXT NOT NULL)""",
             """CREATE TABLE IF NOT EXISTS research_requests(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
                run_id TEXT NOT NULL REFERENCES research_runs(id),dispatched_at REAL NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS chat_messages(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               role TEXT NOT NULL CHECK(role IN ('user','assistant')),content TEXT NOT NULL,
+               model TEXT NOT NULL DEFAULT '',actor_role TEXT NOT NULL DEFAULT '',created_at REAL NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS chat_usage(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               message_id INTEGER REFERENCES chat_messages(id) ON DELETE SET NULL,max_output_tokens INTEGER NOT NULL,
+               state TEXT NOT NULL,dispatched_at REAL,actual_input_tokens INTEGER,actual_output_tokens INTEGER,
+               model TEXT NOT NULL,provider TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
         ]
         for statement in statements:
             connection.execute(statement)
@@ -129,4 +136,6 @@ def initialize(path: Path):
         connection.execute('CREATE INDEX IF NOT EXISTS system_reports_scope ON system_check_reports(project_id,created_at)')
         connection.execute('CREATE INDEX IF NOT EXISTS research_runs_scope ON research_runs(project_id,started_at)')
         connection.execute('CREATE INDEX IF NOT EXISTS research_requests_budget ON research_requests(project_id,dispatched_at)')
+        connection.execute('CREATE INDEX IF NOT EXISTS chat_messages_project ON chat_messages(project_id,id)')
+        connection.execute('CREATE INDEX IF NOT EXISTS chat_usage_project ON chat_usage(project_id,state)')
         connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")

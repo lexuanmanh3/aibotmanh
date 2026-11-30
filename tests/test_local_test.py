@@ -1,3 +1,4 @@
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
@@ -25,7 +26,7 @@ class LocalTestTests(unittest.TestCase):
         self.base={k:v for k,v in os.environ.items() if not k.startswith(('APP_TOKEN','LLM_','OPENAI_'))}
 
     def options(self,**extra):
-        return LaunchOptions(port=free_port(),db_path=self.path,auto_audit=False,enable_vimicro=False,**extra)
+        return LaunchOptions(port=free_port(),db_path=self.path,auto_audit=False,auto_worker=False,enable_vimicro=False,**extra)
 
     def test_environment_isolated_no_model_fixture_or_silent_owner_override(self):
         original={**self.base,'APP_TOKEN':'OWNER-TEST-FIXTURE-'+'a'*32,'DB_PATH':'must-not-touch.db','OPENAI_API_KEY':'synthetic-private-value','LLM_MODEL':'private-model'}
@@ -119,7 +120,7 @@ class LocalTestTests(unittest.TestCase):
         self.assertEqual(outcomes,['stopped']);self.assertFalse(server.ready)
 
     def test_source_bootstrap_preserves_existing_policy_and_runs_periodic_observer(self):
-        option=LaunchOptions(port=free_port(),db_path=self.path,auto_audit=True,enable_vimicro=True)
+        option=LaunchOptions(port=free_port(),db_path=self.path,auto_audit=True,auto_worker=False,enable_vimicro=True)
         server=LocalTestServer(option,self.base);self.addCleanup(server.stop);server.start()
         self.assertEqual(server.request('/api/research/settings?project_id=1')['hosts'],['vimicro.vn'])
         deadline=time.monotonic()+6
@@ -129,10 +130,35 @@ class LocalTestTests(unittest.TestCase):
         self.assertTrue(server.request('/api/system-checks?project_id=1'))
         server.request('/api/research/settings?project_id=1',{'hosts':['example.org'],'enabled':False,'attestation':'TEST customized policy'},'PUT')
         server.stop()
-        second=LocalTestServer(LaunchOptions(port=free_port(),db_path=self.path,enable_vimicro=True,auto_audit=False),self.base)
+        second=LocalTestServer(LaunchOptions(port=free_port(),db_path=self.path,enable_vimicro=True,auto_audit=False,auto_worker=False),self.base)
         self.addCleanup(second.stop);second.start()
         self.assertEqual(second.request('/api/research/settings?project_id=1')['hosts'],['example.org'])
         self.assertFalse(second.request('/api/research/settings?project_id=1')['enabled'])
+
+    def test_background_worker_processes_enqueued_task_automatically(self):
+        class FixtureModel(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get('Content-Length','0')))
+                body=json.dumps({'choices':[{'message':{'content':'AUTO WORKER TEST FIXTURE ONLY'}}],'usage':{'prompt_tokens':8,'completion_tokens':9}}).encode()
+                self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+            def log_message(self,*args):pass
+        model=HTTPServer(('127.0.0.1',0),FixtureModel)
+        thread=threading.Thread(target=model.serve_forever,daemon=True);thread.start()
+        self.addCleanup(lambda:(model.shutdown(),model.server_close()))
+        option=LaunchOptions(port=free_port(),db_path=self.path,model_mode='openai-compatible',model='auto-worker-fixture',
+            base_url=f'http://127.0.0.1:{model.server_address[1]}/v1',enable_vimicro=False,auto_audit=False,auto_worker=True)
+        server=LocalTestServer(option,self.base);self.addCleanup(server.stop);server.start()
+        task_id=server.request('/api/tasks',{'project_id':1,'request':'AUTO WORKER FIXTURE'})['id']
+        server.request(f'/api/tasks/{task_id}/enqueue?project_id=1',{'acknowledge_ambiguous_cost':False},extra_headers={'Idempotency-Key':'auto-worker-test-1'})
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            detail=server.request(f'/api/tasks/{task_id}?project_id=1')
+            if detail['status']=='review':break
+            time.sleep(0.15)
+        self.assertEqual(detail['status'],'review')
+        self.assertIn('AUTO WORKER TEST FIXTURE ONLY',detail['result'])
+        server.stop()
+        self.assertTrue(all(child.poll() is not None for child in server._children))
 
     def test_runtime_identity_requires_owner_and_contains_no_credentials(self):
         env={**self.base,'APP_TOKEN':'LOCAL OWNER TEST '+'z'*32,'AIBOTMANH_RUN_MODE':'local-test','AIBOTMANH_INSTANCE_ID':'1'*32}

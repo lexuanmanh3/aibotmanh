@@ -23,7 +23,11 @@ def budget_summary(connection, project_id):
                   COALESCE(sum(COALESCE(actual_output_tokens,max_output_tokens)),0) output_tokens,
                   COALESCE(sum(CASE WHEN state='reserved' THEN max_output_tokens ELSE 0 END),0) reserved_tokens,
                   COALESCE(sum(CASE WHEN state='unknown' THEN 1 ELSE 0 END),0) unknown_runs
-                  FROM usage_reservations WHERE project_id=? AND state<>'released'""", (project_id,)).fetchone()
+                  FROM (
+                    SELECT max_output_tokens,actual_output_tokens,state FROM usage_reservations WHERE project_id=? AND state<>'released'
+                    UNION ALL
+                    SELECT max_output_tokens,actual_output_tokens,state FROM chat_usage WHERE project_id=? AND state<>'released'
+                  )""", (project_id, project_id)).fetchone()
     return {**limits, **dict(usage), "currency_cost": None, "currency_cost_status": "unknown_not_priced",
             "units": "requests and output tokens; unknown usage retains the reserved upper bound"}
 
@@ -38,8 +42,22 @@ def reserve(connection, run_token, project_id, task_id, settings):
                           VALUES(?,?,?,?,'reserved',?,?)""", (run_token, project_id, task_id, settings.max_tokens, settings.model, settings.provider))
 
 
+def reserve_chat(connection, run_token, project_id, settings):
+    # Caller must hold a write transaction (BEGIN IMMEDIATE).
+    require_tool(connection, project_id, "draft.generate")
+    summary = budget_summary(connection, project_id)
+    if summary['requests'] + 1 > summary['request_limit'] or summary['output_tokens'] + settings.max_tokens > summary['output_token_limit']:
+        raise HTTPException(402, "Project budget exhausted; no model request sent")
+    connection.execute("""INSERT INTO chat_usage(id,project_id,max_output_tokens,state,model,provider)
+                          VALUES(?,?,?,'reserved',?,?)""", (run_token, project_id, settings.max_tokens, settings.model, settings.provider))
+
+
 def dispatch_reservation(connection, run_token):
     connection.execute("UPDATE usage_reservations SET dispatched_at=? WHERE id=? AND state='reserved'", (time.time(), run_token))
+
+
+def dispatch_chat_reservation(connection, run_token):
+    connection.execute("UPDATE chat_usage SET dispatched_at=? WHERE id=? AND state='reserved'", (time.time(), run_token))
 
 
 def settle(connection, run_token, usage=None):
@@ -51,6 +69,19 @@ def settle(connection, run_token, usage=None):
     connection.execute("""UPDATE usage_reservations SET state=?,actual_input_tokens=?,actual_output_tokens=?
                       WHERE id=? AND state IN ('reserved','unknown')""",
                        ('settled' if valid_output else 'unknown', prompt if valid_prompt else None, output if valid_output else None, run_token))
+
+
+def settle_chat(connection, run_token, usage=None, message_id=None):
+    usage = usage if isinstance(usage, dict) else {}
+    output = usage.get('completion_tokens')
+    prompt = usage.get('prompt_tokens')
+    valid_output = isinstance(output, int) and not isinstance(output, bool) and output >= 0
+    valid_prompt = isinstance(prompt, int) and not isinstance(prompt, bool) and prompt >= 0
+    connection.execute("""UPDATE chat_usage SET state=?,actual_input_tokens=?,actual_output_tokens=?,
+                          message_id=COALESCE(?,message_id)
+                          WHERE id=? AND state IN ('reserved','unknown')""",
+                       ('settled' if valid_output else 'unknown', prompt if valid_prompt else None,
+                        output if valid_output else None, message_id, run_token))
 
 
 def retire(connection, run_token):

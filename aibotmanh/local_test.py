@@ -32,6 +32,7 @@ class LaunchOptions:
     api_key:str=field(default='',repr=False)
     enable_vimicro:bool=True
     auto_audit:bool=True
+    auto_worker:bool=True
 
 
 def prepare_environment(options,base=None):
@@ -88,11 +89,12 @@ class LocalTestServer:
             self._children.append(child)
             return child
 
-    def request(self,path,body=None,method=None):
+    def request(self,path,body=None,method=None,extra_headers=None):
         # Fixed own-loopback base, no proxy inheritance, redirects or URL credentials.
         if not path.startswith('/') or path.startswith('//'):
             raise LaunchError('Đường dẫn nội bộ không hợp lệ.')
-        headers={'Authorization':'Bearer '+self._token}
+        headers=dict(extra_headers or {})
+        headers['Authorization']='Bearer '+self._token
         data=None
         if body is not None:
             data=json.dumps(body).encode();headers['Content-Type']='application/json'
@@ -154,6 +156,12 @@ class LocalTestServer:
             except Exception:
                 if self._stopped.is_set():raise LaunchError('Đã dừng khởi động.') from None
                 self.warnings.append('Backend đã chạy; thiết lập nguồn/observer chưa hoàn tất. Kiểm tra trong dashboard.')
+            if self.options.auto_worker:
+                try:
+                    self._spawn([str(python),str(ROOT/'scripts/worker.py')])
+                except Exception:
+                    if self._stopped.is_set():raise LaunchError('Đã dừng khởi động.') from None
+                    self.warnings.append('Backend đã chạy; chưa bật được worker nền. Có thể chạy thủ công trong AI Office.')
             with self._lock:
                 if self._stopped.is_set() or server.poll() is not None:
                     raise LaunchError('Đã dừng khởi động hoặc backend đã thoát.')
