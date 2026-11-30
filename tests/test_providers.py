@@ -59,10 +59,19 @@ class ProviderTests(unittest.TestCase):
                     self.send_header("Location", "/sink/chat/completions")
                     self.end_headers()
                     return
+                if self.path.startswith("/quota"):
+                    self.send_response(429)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"error":"PRIVATE-RAW-PROVIDER-BODY"}')
+                    return
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                content = None if self.path.startswith("/bad") else "TEST FIXTURE ONLY"
+                if self.path.startswith("/parts"):
+                    content = [{"type": "text", "text": "PART TEST FIXTURE ONLY"}]
+                else:
+                    content = None if self.path.startswith("/bad") else "TEST FIXTURE ONLY"
                 self.wfile.write(json.dumps({"choices": [{"message": {"content": content}}]}).encode())
             def log_message(self, *args):
                 pass
@@ -76,9 +85,12 @@ class ProviderTests(unittest.TestCase):
                 self.assertEqual(ChatCompletionsProvider(settings).generate([{"role": "user", "content": "fixture"}]), "TEST FIXTURE ONLY")
                 self.assertIn(parameter, observed[-1][2])
                 self.assertEqual(observed[-1][1], "Bearer test-only")
-            for suffix in ["/redirect", "/bad"]:
-                with self.assertRaises(ProviderError):
+            self.assertEqual(ChatCompletionsProvider(ModelSettings("openai-compatible", base_url + "/parts", "fixture", "test-only")).generate([]), "PART TEST FIXTURE ONLY")
+            for suffix, expected_code in [("/redirect", "redirect_rejected"), ("/bad", "empty_response"), ("/quota", "http_429")]:
+                with self.assertRaises(ProviderError) as caught:
                     ChatCompletionsProvider(ModelSettings("openai-compatible", base_url + suffix, "fixture", "test-only")).generate([])
+                self.assertEqual(caught.exception.code, expected_code)
+                self.assertNotIn("PRIVATE-RAW-PROVIDER-BODY", str(caught.exception))
             self.assertFalse(any(path.startswith("/sink") for path, _, _ in observed))
         finally:
             server.shutdown()

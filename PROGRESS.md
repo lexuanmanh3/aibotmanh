@@ -1,5 +1,6 @@
 # Tiến độ AIBotManh
 
+- Bổ sung mã phân loại lỗi provider an toàn ([providers.py](aibotmanh/providers.py), [chat.py](aibotmanh/chat.py), [tasks.py](aibotmanh/tasks.py)) — chỉ hiển thị lý do tĩnh (HTTP 400/401/403/404/429/5xx, redirect, timeout, network, empty_response) mà không bao giờ phản chiếu body gốc hay secret; hỗ trợ thêm phản hồi dạng list text parts và `User-Agent`/`Accept` header. 100 regression / 25 HTTP / `pip check` / `check_repository.py` qua.
 - Sửa nhập liệu launcher ([local_test.py](aibotmanh/local_test.py), [start_local.py](scripts/start_local.py)): tự cắt khoảng trắng/ký tự xuống dòng thừa ở đầu–cuối khi dán `Model ID`, `Endpoint compatible`, `API key`, `Cổng` và hiển thị gợi ý lỗi cấu hình tiếng Việt an toàn không lộ secret; 100 regression / 25 HTTP / `pip check` / `check_repository.py` qua.
 
 ## AI Chat theo dự án và worker nền liên tục trong launcher

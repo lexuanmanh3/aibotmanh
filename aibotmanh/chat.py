@@ -9,7 +9,7 @@ import time
 from fastapi import HTTPException
 
 from aibotmanh.policy import dispatch_chat_reservation, reserve_chat, settle_chat
-from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, create_provider
+from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS, create_provider
 from aibotmanh.queue import is_paused
 from aibotmanh.registry import build_context
 from aibotmanh.sensitive import reject_secrets
@@ -111,11 +111,12 @@ class ChatService:
             try:
                 reject_secrets(reply)
             except HTTPException:
-                raise ProviderError("Unsafe model output rejected") from None
-        except ProviderError:
+                raise ProviderError("Unsafe model output rejected", "unsafe_output") from None
+        except ProviderError as error:
             with connect(self.path) as db:
                 settle_chat(db, run_token, getattr(provider, "last_usage", None))
-            raise HTTPException(502, "Model request failed; check configuration and quota") from None
+            reason = f" ({SAFE_PROVIDER_ERRORS[error.code]})" if error.code in SAFE_PROVIDER_ERRORS else ""
+            raise HTTPException(502, f"Model request failed{reason}; check configuration and quota") from None
         except BaseException:
             try:
                 with connect(self.path) as db:

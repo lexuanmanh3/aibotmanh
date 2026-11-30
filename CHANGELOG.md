@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Phân loại lỗi provider an toàn và hỗ trợ text parts
+
+- Thêm `SAFE_PROVIDER_ERRORS` và `ProviderError.code` cho `ChatCompletionsProvider`, `ChatService` và `TaskService` để báo mã lỗi an toàn (`http_400`/`401`/`403`/`404`/`429`/`5xx`, `redirect_rejected`, `timeout`, `network_error`, `empty_response`, `invalid_response`, `unsafe_output`) mà không bao giờ phản chiếu raw body hay secret; bổ sung `Accept`/`User-Agent` và hỗ trợ `content` dạng danh sách text parts.
+- Mở rộng `tests/test_providers.py` kiểm `http_429`, `redirect_rejected`, `empty_response`, `parts` và không lộ raw body; 100 regression và 25 HTTP smoke checks qua.
+
 ## 2026-11-30 — Cắt khoảng trắng thừa và báo lỗi cấu hình rõ hơn trên launcher
 
 - Tự động `.strip()` khoảng trắng/xuống dòng thừa ở đầu–cuối `port`, `model`, `base_url`, `api_key` trong `scripts/start_local.py` và `aibotmanh/local_test.py`; ánh xạ `ConfigurationError` sang thông báo tiếng Việt cụ thể, không lộ secret.

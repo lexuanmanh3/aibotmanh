@@ -8,7 +8,7 @@ import time
 
 from fastapi import HTTPException
 
-from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, create_provider
+from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS, create_provider
 from aibotmanh.storage import connect
 from aibotmanh.registry import build_context, require_text_agent
 from aibotmanh.sensitive import reject_secrets
@@ -97,14 +97,15 @@ class TaskService:
             try:
                 reject_secrets(result)
             except HTTPException:
-                raise ProviderError('Unsafe model output rejected') from None
-        except ProviderError:
+                raise ProviderError('Unsafe model output rejected', 'unsafe_output') from None
+        except ProviderError as error:
             if job is None:
                 with connect(self.path) as connection:
                     settle(connection, run_token)
                     if connection.execute("UPDATE tasks SET status='failed',run_token=NULL WHERE id=? AND status='running' AND run_token=?", (task_id, run_token)).rowcount:
                         connection.execute("INSERT INTO logs(task_id,event) VALUES(?,?)", (task_id, "model_error"))
-            raise HTTPException(502, "Model request failed; check configuration and quota") from None
+            reason = f" ({SAFE_PROVIDER_ERRORS[error.code]})" if error.code in SAFE_PROVIDER_ERRORS else ""
+            raise HTTPException(502, f"Model request failed{reason}; check configuration and quota") from None
         with connect(self.path) as connection:
             settle(connection, run_token, getattr(provider, 'last_usage', None))
         with connect(self.path) as connection:
