@@ -20,7 +20,7 @@
         "docs/reports/http-smoke.json",
         "docs/reports/tests.json"
       ],
-      "push": "blocked_missing_git_transport_credentials"
+      "push": "synchronized_verified_ancestor_of_001c63a"
     },
     {
       "task": "F02",
@@ -45,7 +45,7 @@
         "tests/test_backup.py",
         "tests/test_workspace.py"
       ],
-      "push": "blocked_missing_git_transport_credentials"
+      "push": "synchronized_verified_ancestor_of_001c63a"
     },
     {
       "task": "F03",
@@ -71,7 +71,7 @@
         "tests/test_queue.py",
         "tests/test_workspace.py"
       ],
-      "push": "blocked_missing_git_transport_credentials"
+      "push": "synchronized_verified_ancestor_of_001c63a"
     },
     {
       "task": "F04",
@@ -98,12 +98,12 @@
         "tests/test_policy.py",
         "tests/test_workspace.py"
       ],
-      "push": "blocked_missing_git_transport_credentials"
+      "push": "synchronized_verified_ancestor_of_001c63a"
     },
     {
       "task": "F05",
       "commit": "e431c0d3ded72862f3342b2d5ef41aec20b025d3",
-      "status": "partial_container_and_remote_CI_blocked",
+      "status": "partial_container_base_image_unverified",
       "files": [
         ".dockerignore",
         ".env.example",
@@ -126,7 +126,7 @@
         "requirements-linux.lock.txt",
         "tests/test_config.py"
       ],
-      "push": "blocked_missing_git_transport_credentials"
+      "push": "synchronized_verified_ancestor_of_001c63a"
     },
     {
       "task": "F06",
@@ -147,7 +147,7 @@
         "docs/reports/tests.json",
         "tests/test_manager.py"
       ],
-      "push": "blocked_missing_git_transport_credentials"
+      "push": "synchronized_verified_ancestor_of_001c63a"
     },
     {
       "task": "F07",
@@ -172,7 +172,7 @@
         "web/app.js",
         "web/styles.css"
       ],
-      "push": "blocked_missing_git_transport_credentials"
+      "push": "synchronized_verified_ancestor_of_001c63a"
     },
     {
       "task": "R01",
@@ -187,7 +187,7 @@
         "docs/README.md",
         "docs/reports/upstream-review.json"
       ],
-      "push": "blocked_missing_git_transport_credentials"
+      "push": "synchronized_verified_ancestor_of_001c63a"
     }
   ],
   "current_task": {
@@ -220,7 +220,8 @@
       "tests/test_knowledge.py",
       "tests/test_workspace.py",
       "web/app.js"
-    ]
+    ],
+    "push": "synchronized_verified_ancestor_of_001c63a"
   },
   "checks": {
     "regression": 60,
@@ -229,5 +230,12 @@
     "live_model": "not_run_model_server_is_fixture",
     "VIMICRO_live_research": "blocked_domain_sources_credentials_not_confirmed"
   },
-  "remote_sync": "blocked; no force push or history rewrite"
+  "remote_sync": "synchronized through 001c63ab0ee9e653bf9d34d113766fa370df1ec6 on main; exact SHA verified by git ls-remote; no force push or history rewrite",
+  "github_ci": {
+    "run_id": 46338113365,
+    "commit": "001c63ab0ee9e653bf9d34d113766fa370df1ec6",
+    "conclusion": "success",
+    "url": "https://github.com/lexuanmanh3/aibotmanh/actions/runs/46338113365",
+    "scope": "Windows/Python 3.14; hashed wheel installation; pip check; regression/actual HTTP/installed Edge; repository and whitespace checks; no live AI or container qualification"
+  }
 }

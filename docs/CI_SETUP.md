@@ -2,7 +2,7 @@
 
 ## Trạng thái nghiệm thu
 
-Config validation, body-size enforcement, DB readiness, backup/restore và CI workflow đã có code. **F05 chưa được đánh dấu hoàn thành toàn bộ**: Docker daemon `dockerDesktopLinuxEngine` không có pipe trên máy lúc kiểm tra, chưa build/run image; chưa có base-image digest qua security review. CI chưa chạy trên GitHub vì push thiếu Git transport credential. Các giới hạn này không được tính là pass.
+Config validation, body-size enforcement, DB readiness, backup/restore và CI workflow đã có code. **F05 chưa được đánh dấu hoàn thành toàn bộ**: Docker daemon `dockerDesktopLinuxEngine` không có pipe trên máy lúc kiểm tra, chưa build/run image; chưa có base-image digest qua security review. Git Auto Sync đã hoạt động khi chọn GCM account `lexuanmanh3`; [GitHub Actions run 46338113365](https://github.com/lexuanmanh3/aibotmanh/actions/runs/46338113365) trên `001c63a` đã qua mọi step Windows/Python 3.14. CI này không thay thế kiểm thử container còn thiếu.
 
 Runtime kiểm owner token trước startup; thiếu token vẫn có thể import module để cấu hình/test, nhưng startup fail closed. `AIBOTMANH_MAX_BODY_BYTES` mặc định 1048576, hợp lệ 1024–8388608; giới hạn cả Content-Length và streamed body. `AIBOTMANH_WORKER_LEASE_SECONDS` mặc định 180, 30–3600. `/health` là liveness, `/ready` kiểm DB, không gọi provider hoặc trả secret.
 

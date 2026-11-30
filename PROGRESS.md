@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## Git Auto Sync đã được khôi phục
+
+- Đã push toàn bộ 13 commit còn tồn từ `fb425cd` đến `001c63ab0ee9e653bf9d34d113766fa370df1ec6` lên `main` của repository chính thức; `git ls-remote` xác nhận remote trùng HEAD và working tree sạch sau push.
+- Nguyên nhân lần chạy không tương tác trước: GCM có nhiều account và chưa chọn được account phù hợp. Chỉ định `credential.username=lexuanmanh3` đã sử dụng credential có sẵn thành công; không đọc/in token, không thay đổi remote, không force hoặc rewrite lịch sử. Hướng dẫn được lưu trong AGENTS cho phiên sau.
+- Workflow GitHub Actions run `46338113365` trên commit `001c63a` đã qua job Windows/Python 3.14: hashed dependency install, pip check, regression/HTTP/Edge và repository/diff checks. F05 vẫn partial vì chưa actual container/base-image qualification. Các ghi chú push BLOCKED bên dưới là lịch sử trước khi khôi phục.
+- Kiểm tra tài liệu/link/secret patterns và diff cho cập nhật này; runtime giữ nguyên bằng chứng 60 regression/18 HTTP/18 Edge. Không tạo commit rỗng hoặc chỉ để ghi hash của chính commit.
+
 ## Rà soát tài liệu sau R02
 
 - Gắn nhãn rõ phần khởi tạo là lịch sử và sửa TEST_REPORT để số kiểm thử cũ không bị hiểu là kết quả hiện tại; JSON chứa lần chạy R02 mới nhất.

@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Khôi phục Git Auto Sync bằng tài khoản GCM có sẵn
+
+- Push thành công toàn bộ lịch sử local đến `001c63a`; đối chiếu SHA remote bằng ls-remote, không force hoặc ghi đè thay đổi người dùng.
+- Lưu cách chọn account `lexuanmanh3` khi Git Credential Manager có nhiều tài khoản vào AGENTS; cập nhật tiến độ/trạng thái delivery. Không đọc hoặc ghi token vào repository.
+- Kiểm tra tài liệu/link/secret patterns và diff; GitHub Actions run `46338113365` trên `001c63a` qua đầy đủ steps. F05 vẫn chưa nghiệm thu phần container/base image.
+
 ## 2026-11-30 — Phân biệt bằng chứng hiện tại và lịch sử
 
 - Gắn nhãn phần khởi tạo trong PROGRESS/TEST_REPORT là lịch sử; sửa mô tả JSON lỗi thời để không nhầm số kiểm thử ban đầu với 60 regression, 18 HTTP và 18 Edge hiện tại.
