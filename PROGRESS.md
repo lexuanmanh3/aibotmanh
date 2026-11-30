@@ -1,5 +1,10 @@
 # Tiến độ AIBotManh
 
+## Agent kiểm tra runtime — nền O01 theo yêu cầu bổ sung
+
+- Schema v6, `system_checks.py`, API owner-run/scoped-read/cooldown và trang Kiểm tra hệ thống. Đọc snapshot thật; report không raw content, không tự sửa hoặc model/mạng/shell. CLI chạy một lần hoặc định kỳ, không cài service.
+- 71 regression/20 HTTP/20 Edge qua; reviewer kiểm lại 7 test auditor, không còn P1/P2 trong slice. Coverage thiếu là unknown/incomplete; O01 vẫn partial. [SYSTEM_AUDITOR](docs/SYSTEM_AUDITOR.md) ghi cách dùng và giới hạn.
+
 ## Rà soát độc lập và bản sửa bảo mật
 
 - Tạo agent Codex `system_auditor` theo yêu cầu người dùng; audit read-only và tái hiện bằng credential/DB fixture. [SECURITY_REVIEW](docs/SECURITY_REVIEW.md) ghi bằng chứng và giới hạn.

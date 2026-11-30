@@ -1,0 +1,145 @@
+"""Deterministic runtime observer. No model, shell, network or business-data repair."""
+
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+import secrets
+import sqlite3
+import time
+
+from fastapi import HTTPException
+
+from aibotmanh.providers import ConfigurationError, ModelSettings
+from aibotmanh.sensitive import reject_secrets
+from aibotmanh.storage import SCHEMA_VERSION, connect
+from aibotmanh.tasks import project_exists
+
+COOLDOWN_SECONDS = 30
+ROW_LIMIT = 100
+BYTE_LIMIT = 8_000_000
+
+
+def inspect_project(path: Path, project_id: int):
+    checks = []
+    started = time.monotonic()
+    report = {'agent': 'system_auditor', 'version': '1', 'mode': 'deterministic_read_only',
+              'project_id': project_id, 'checks': checks,
+              'coverage': {'record_limit_per_content_table': ROW_LIMIT, 'byte_limit': BYTE_LIMIT,
+                           'sql_time_limit_seconds': 2, 'truncated_tables': []},
+              'limitations': ['Không thay thế pentest hoặc code review.',
+                  'Không gọi model, mạng, shell hoặc tự sửa dữ liệu.',
+                  'Pattern scan không phát hiện mọi secret; không chứng minh chất lượng AI/SEO.']}
+    def add(code, count, severity='warning'):
+        checks.append({'code': code, 'status': severity if count else 'passed', 'count': count})
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=2)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute('PRAGMA query_only=ON')
+            db.set_progress_handler(lambda: int(time.monotonic()-started > 2), 1000)
+            db.execute('BEGIN')  # One consistent read snapshot; checks cannot write.
+            project_exists(db, project_id)
+            add('schema_version_mismatch',int(db.execute('PRAGMA user_version').fetchone()[0]!=SCHEMA_VERSION),'error')
+            def count(sql, params=None):
+                return db.execute(sql,params if params is not None else (project_id,)).fetchone()[0]
+            add('expired_worker_leases',count("SELECT count(*) FROM jobs WHERE project_id=? AND status='running' AND (lease_until IS NULL OR lease_until<=?)",(project_id,time.time())))
+            add('worker_task_fence_mismatch',count("""SELECT count(*) FROM jobs j LEFT JOIN tasks t
+                ON t.id=j.task_id AND t.project_id=j.project_id WHERE j.project_id=? AND j.status='running'
+                AND (t.id IS NULL OR t.status<>'running' OR t.run_token IS NULL OR j.attempt_token IS NULL OR t.run_token<>j.attempt_token)"""),'error')
+            add('stalled_synchronous_runs',count("""SELECT count(*) FROM tasks t WHERE project_id=? AND status='running'
+                AND (started_at IS NULL OR started_at<=?) AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.task_id=t.id AND j.project_id=t.project_id AND j.status='running')""",(project_id,time.time()-300)))
+            add('blocked_jobs',count("SELECT count(*) FROM jobs WHERE project_id=? AND status='blocked'"))
+            add('unknown_model_usage',count("SELECT count(*) FROM usage_reservations WHERE project_id=? AND state='unknown'"))
+            limits=db.execute('SELECT request_limit,output_token_limit FROM project_budgets WHERE project_id=?',(project_id,)).fetchone()
+            limits=tuple(limits) if limits else (100,200000)
+            usage=db.execute("SELECT count(*),COALESCE(sum(COALESCE(actual_output_tokens,max_output_tokens)),0) FROM usage_reservations WHERE project_id=? AND state<>'released'",(project_id,)).fetchone()
+            add('budget_at_or_over_limit',int(any(value>=limit for value,limit in zip(usage,limits))))
+            add('knowledge_current_version_missing',count("""SELECT count(*) FROM knowledge_items k LEFT JOIN knowledge_versions v
+                ON v.id=k.current_version AND v.item_id=k.id AND v.project_id=k.project_id WHERE k.project_id=? AND v.id IS NULL"""),'error')
+            add('expired_confirmed_knowledge',count("SELECT count(*) FROM knowledge_items WHERE project_id=? AND status='confirmed' AND expires_at<=?",(project_id,time.time())))
+            try:
+                ModelSettings.from_env()
+                add('model_not_configured',0)
+            except ConfigurationError:
+                add('model_not_configured',1)
+            scanned_bytes=0
+            sensitive_count=integrity_count=invalid_count=0
+            sources={
+                'projects': ('SELECT name,description FROM projects WHERE id=?',(project_id,)),
+                'memory': ('SELECT content FROM memory WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'tasks': ('SELECT request,result FROM tasks WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'approvals': ('SELECT destination FROM approvals WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'knowledge_items': ('SELECT title,attestation FROM knowledge_items WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'task_reviews': ('''SELECT r.feedback FROM task_reviews r JOIN tasks t ON t.id=r.task_id
+                    WHERE t.project_id=? ORDER BY r.id DESC LIMIT ?''',(project_id,ROW_LIMIT+1)),
+                'artifact_versions': ('SELECT content,content_hash FROM artifact_versions WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'knowledge_versions': ('SELECT content,content_hash,source_label,source_url FROM knowledge_versions WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1))}
+            for table,(sql,params) in sources.items():
+                for index,row in enumerate(db.execute(sql,params)):
+                    if index>=ROW_LIMIT or scanned_bytes>=BYTE_LIMIT or time.monotonic()-started>2:
+                        report['coverage']['truncated_tables'].append(table)
+                        break
+                    if any(value is not None and not isinstance(value,str) for value in row):
+                        invalid_count+=1
+                        continue
+                    text='\n'.join(value for key,value in dict(row).items() if key!='content_hash' and value is not None)
+                    scanned_bytes+=len(text.encode())
+                    if scanned_bytes>BYTE_LIMIT:
+                        if table not in report['coverage']['truncated_tables']:
+                            report['coverage']['truncated_tables'].append(table)
+                        break
+                    try:
+                        reject_secrets(text)
+                    except HTTPException:
+                        sensitive_count+=1
+                    if 'content_hash' in row.keys() and hashlib.sha256(row['content'].encode()).hexdigest()!=row['content_hash']:
+                        integrity_count+=1
+            report['coverage']['scanned_bytes']=min(scanned_bytes,BYTE_LIMIT)
+            add('stored_sensitive_content',sensitive_count,'error')
+            add('snapshot_hash_mismatch',integrity_count,'error')
+            add('invalid_stored_content_type',invalid_count,'error')
+            if invalid_count:
+                checks.append({'code':'content_type_scan_incomplete','status':'unknown','count':None})
+            if report['coverage']['truncated_tables']:
+                checks.append({'code':'content_scan_incomplete','status':'unknown','count':None})
+    except sqlite3.Error:
+        checks.append({'code':'database_check_incomplete','status':'unknown','count':None})
+    report['status']='attention' if any(c['status'] in ('error','warning') for c in checks) else 'incomplete' if any(c['status']=='unknown' for c in checks) else 'ok'
+    report['coverage']['complete']=not any(c['status']=='unknown' for c in checks)
+    return report
+
+
+class SystemCheckService:
+    def __init__(self,path:Path):
+        self.path=path
+
+    def run(self,project_id):
+        check_id=secrets.token_hex(16)
+        now=time.time()
+        try:
+            with connect(self.path) as db:
+                db.execute('BEGIN IMMEDIATE')
+                project_exists(db,project_id)
+                latest=db.execute('SELECT created_at FROM system_check_reports WHERE project_id=? ORDER BY created_at DESC LIMIT 1',(project_id,)).fetchone()
+                if latest and now-latest[0]<COOLDOWN_SECONDS:
+                    raise HTTPException(429,'Wait 30 seconds between system checks',headers={'Retry-After':'30'})
+                db.execute("INSERT INTO system_check_reports VALUES(?,?,?,'running','{}')",(check_id,project_id,now))
+            report=inspect_project(self.path,project_id)
+            with connect(self.path) as db:
+                db.execute('UPDATE system_check_reports SET status=?,report_json=? WHERE id=? AND project_id=?',
+                    (report['status'],json.dumps(report,ensure_ascii=False),check_id,project_id))
+            return {'id':check_id,'created_at':now,**report}
+        except sqlite3.Error:
+            raise HTTPException(503,'System check storage unavailable') from None
+
+
+def reports(path,project_id,limit=20):
+    with connect(path) as db:
+        project_exists(db,project_id)
+        result=[]
+        for row in db.execute('SELECT * FROM system_check_reports WHERE project_id=? ORDER BY created_at DESC LIMIT ?',(project_id,limit)):
+            interrupted=row['status']=='running' and time.time()-row['created_at']>60
+            result.append({'id':row['id'],'created_at':row['created_at'],
+                'status':'incomplete' if interrupted else row['status'],
+                'report':{'checks':[{'code':'check_process_interrupted','status':'unknown','count':None}]} if interrupted else json.loads(row['report_json'])})
+        return result

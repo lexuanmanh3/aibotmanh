@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử AIBotManh
 
+System Auditor: **71 regression, 20 HTTP và 20 Edge checks qua**, gồm readonly parity/isolation/roles/429/restart/truncation/BLOB corruption/CLI/migration v6 và UI report thực. [SYSTEM_AUDITOR](SYSTEM_AUDITOR.md) ghi nghiệm thu/giới hạn; O01 chưa hoàn thành toàn bộ.
+
 Security review: **64 regression và 18 HTTP qua** sau các bản sửa SEC-01–04. Agent độc lập dùng fixture tái hiện secret leak, overflow và stale dependency; xem [SECURITY_REVIEW](SECURITY_REVIEW.md). Báo cáo browser trước đó là lần kiểm R02; chưa dùng nó thay bằng chứng browser cho module mới.
 
 GitHub CI: [run 46338113365](https://github.com/lexuanmanh3/aibotmanh/actions/runs/46338113365) trên commit `001c63a` đã qua job Windows/Python 3.14 với hashed dependency install/pip check, regression/HTTP/Edge và repository/whitespace checks. Git push đã xác minh remote SHA trùng local; container/base-image qualification vẫn chưa chạy.

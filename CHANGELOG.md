@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Agent kiểm tra runtime
+
+- Observer đọc snapshot DB, kiểm queue/fence/budget/source integrity/secret patterns, lưu findings theo project.
+- Owner-run/scoped-read/cooldown, dashboard và CLI định kỳ; không model/network/shell/tự sửa. Migration v6 và 71 regression/20 HTTP/20 Edge qua; reviewer độc lập kiểm lại.
+
 ## 2026-11-30 — Sửa lỗi từ agent rà soát độc lập
 
 - Chặn secret trong review/legacy prompt/model output; signed64 IDs/dependencies/offsets và 422 không phản chiếu invalid input.

@@ -27,6 +27,7 @@ from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
 from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import connect, initialize
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
+from aibotmanh.system_checks import SystemCheckService, reports as system_reports
 
 ROOT = Path(__file__).resolve().parents[1]
 Identity = Annotated[Principal, Depends(authenticate)]
@@ -107,6 +108,17 @@ def create_app(db_path: Path | None = None):
     @app.get('/api/me')
     def me(principal: Identity):
         return {'owner': principal.owner, 'role': principal.role, 'project_id': principal.project_id}
+
+    @app.get('/api/system-checks')
+    def checks(project_id: ProjectId, principal: Identity, limit: Limit = 20):
+        authorize(principal,project_id)
+        return system_reports(path,project_id,limit)
+
+    @app.post('/api/system-checks')
+    def run_checks(project_id: ProjectId, principal: Identity):
+        authorize(principal,project_id,write=True)
+        owner_only(principal)
+        return SystemCheckService(path).run(project_id)
 
     @app.get('/api/overview')
     def overview(project_id: ProjectId, principal: Identity):

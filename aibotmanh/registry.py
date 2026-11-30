@@ -29,6 +29,9 @@ REGISTRY = {
     'qa': AgentDefinition('qa', 'Kiểm duyệt', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Đề xuất kiểm tra bằng text; chưa QA độc lập cho publish.'),
     'design': AgentDefinition('design', 'Thiết kế', 'unavailable', capability_note='Chưa cấu hình/triển khai image adapter.'),
     'learning': AgentDefinition('learning', 'Học từ phản hồi', 'unavailable', capability_note='Chưa có candidate/evaluation pipeline.'),
+    'system_auditor': AgentDefinition('system_auditor', 'Kiểm tra hệ thống', 'deterministic_observer',
+        input_schema='authorized_project_id', output_schema='system_check_report_v1', max_output_tokens=0,
+        capability_note='Chạy theo yêu cầu owner tại Kiểm tra hệ thống; đọc snapshot DB, lưu báo cáo, không model/mạng/shell/tự sửa. Không phải pentest hoặc code review tự động.'),
 }
 
 

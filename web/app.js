@@ -13,6 +13,7 @@
     approvals:['Phê duyệt','Approval gắn artifact/hash/action/destination và thời hạn.'],
     costs:['Ngân sách / Usage','Usage có provenance từ provider hoặc trạng thái unknown.'],
     logs:['Nhật ký','Sự kiện thực của các nhiệm vụ trong dự án.'],
+    diagnostics:['Kiểm tra hệ thống','Bộ kiểm tra đọc dữ liệu thật, lưu kết quả và không tự sửa hệ thống.'],
     settings:['Cài đặt','Trạng thái cấu hình, quyền công cụ, pause và giới hạn project.']
   };
   const canWrite = () => state.me && (state.me.owner || state.me.role === 'editor');
@@ -54,7 +55,7 @@
   }
   function applyPermissions() {
     for(const id of ['add-task','add-memory','ingest-knowledge'])$(id).disabled=!canWrite()||$(id).dataset.busy==='true';
-    for(const id of ['add-project','save-budget','pause-project','toggle-generation','worker-tick'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
+    for(const id of ['add-project','save-budget','pause-project','toggle-generation','worker-tick','run-system-check'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
     if(state.data?.overview.paused)$('worker-tick').disabled=true;
   }
   function resetProjectView() {
@@ -62,7 +63,7 @@
     $('workspace').setAttribute('aria-busy','true');$('workspace').dataset.projectId='';
     $('task-detail').hidden=true;$('task-detail').replaceChildren();
     $('knowledge-detail').hidden=true;$('knowledge-detail').replaceChildren();$('knowledge-results').replaceChildren();
-    for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list'])$(id).replaceChildren(empty('Đang tải dự án…'));
+    for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list','system-check-reports'])$(id).replaceChildren(empty('Đang tải dự án…'));
     $('updated').textContent='Đang tải dữ liệu dự án…';
   }
   function disconnect() {
@@ -105,6 +106,14 @@
     $('usage').replaceChildren(table(['Task','Trạng thái','Input token','Output token','Giữ chỗ tối đa','Model'],data.usage.map(row=>['#'+row.task_id,row.state,row.actual_input_tokens,row.actual_output_tokens,row.max_output_tokens,row.model])));
     $('logs').replaceChildren(...(data.events.length?data.events.map(event=>{const item=element('p',event.event);item.append(element('small','#'+event.task_id+' · '+event.created_at+' UTC'));return item;}):[empty('Chưa có sự kiện.')]));
     $('logs-prev').disabled=state.logOffset===0;$('logs-next').disabled=data.events.length<50;
+    $('system-check-reports').replaceChildren(...(data.systemReports.length?data.systemReports.map(item=>{
+      const card=element('article',undefined,'task-card');card.dataset.checkId=item.id;
+      card.append(element('h3',new Date(item.created_at*1000).toLocaleString('vi-VN')),chip(item.status));
+      card.append(table(['Kiểm tra','Trạng thái','Số mục'],(item.report.checks||[]).map(check=>[check.code,check.status,check.count])));
+      if(item.report.coverage)card.append(element('p',item.report.coverage.complete?'Đã hoàn tất các kiểm tra trong phạm vi khai báo.':'Phạm vi kiểm tra chưa đầy đủ; xem giới hạn.', 'muted'));
+      for(const text of item.report.limitations||[])card.append(element('small',text));
+      return card;
+    }):[empty('Chưa có báo cáo kiểm tra cho dự án này.')]));
     $('settings-summary').replaceChildren(element('p','Model: '+(data.settings.provider.configured?data.settings.provider.provider+' / '+data.settings.provider.model:'Chưa cấu hình')),element('p','Worker lease: '+data.settings.runtime.worker_lease_seconds+' giây'),element('p','HTTP body limit: '+data.settings.runtime.max_body_bytes+' bytes'),element('p','Draft generation: '+(data.permissions['draft.generate']?'được phép':'bị tắt')),element('small','Không hiển thị secret hoặc credential hash.'));
     if(document.activeElement!==$('request-limit'))$('request-limit').value=budget.request_limit;
     if(document.activeElement!==$('token-limit'))$('token-limit').value=budget.output_token_limit;
@@ -117,12 +126,12 @@
   async function refresh() {
     const project=state.project,generation=++state.generation;if(!project||!state.token)return;
     const query='?project_id='+project;
-    const [overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge]=await Promise.all([
+    const [overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports]=await Promise.all([
       api('overview'+query),api('tasks'+query+'&limit='+size+'&offset='+state.taskOffset),api('memory'+query+'&limit='+size+'&offset='+state.memoryOffset),
-      api('agent-registry'+query),api('approvals'+query),api('usage'+query),api('events'+query+'&limit=50&offset='+state.logOffset),api('settings'+query),api('permissions'+query),api('knowledge'+query).catch(error=>{if(error.message==='Tool permission denied')return [];throw error;})
+      api('agent-registry'+query),api('approvals'+query),api('usage'+query),api('events'+query+'&limit=50&offset='+state.logOffset),api('settings'+query),api('permissions'+query),api('knowledge'+query).catch(error=>{if(error.message==='Tool permission denied')return [];throw error;}),api('system-checks'+query+'&limit=5')
     ]);
     if(generation!==state.generation||project!==state.project||!state.token)return;
-    state.data={overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge};render();
+    state.data={overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports};render();
     if(state.view==='tasks'&&!$('task-detail').hidden)await openTask({id:Number($('task-detail').dataset.taskId),project_id:project},true);
   }
   async function enqueue(task) {
@@ -170,6 +179,7 @@
   $('pause-project').addEventListener('click',()=>safe(async()=>{await api('projects/'+state.project+'/pause',{paused:!state.data.overview.paused},'PUT');await refresh();},$('pause-project')));
   $('toggle-generation').addEventListener('click',()=>safe(async()=>{await api('projects/'+state.project+'/permissions',{tool:'draft.generate',enabled:!state.data.permissions['draft.generate']},'PUT');await refresh();},$('toggle-generation')));
   $('worker-tick').addEventListener('click',()=>safe(async()=>{const result=await api('worker/run-once?project_id='+state.project,{});await refresh();notify('Worker: '+result.status+(result.reason?' · '+result.reason:''));},$('worker-tick')));
+  $('run-system-check').addEventListener('click',()=>safe(async()=>{const project=state.project;const result=await api('system-checks?project_id='+project,{});await refresh();if(project===state.project)notify('Đã kiểm tra hệ thống: '+result.status+'. Không tự sửa dữ liệu.');},$('run-system-check')));
   $('project').addEventListener('change',()=>safe(async()=>{state.project=Number($('project').value);state.taskOffset=state.memoryOffset=state.logOffset=0;resetProjectView();notify('');await refresh();}));
   $('refresh').addEventListener('click',()=>safe(refresh,$('refresh')));
   $('logout').addEventListener('click',disconnect);

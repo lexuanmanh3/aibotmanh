@@ -6,6 +6,8 @@ import secrets
 import sqlite3
 from pathlib import Path
 
+SCHEMA_VERSION = 6
+
 
 @contextmanager
 def connect(path: Path):
@@ -23,7 +25,7 @@ def connect(path: Path):
 def initialize(path: Path):
     with connect(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        if connection.execute("PRAGMA user_version").fetchone()[0] > 5:
+        if connection.execute("PRAGMA user_version").fetchone()[0] > SCHEMA_VERSION:
             raise RuntimeError("Database schema is newer than this application")
         statements = [
             "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL)",
@@ -81,6 +83,9 @@ def initialize(path: Path):
                item_id TEXT NOT NULL REFERENCES knowledge_items(id),version_id TEXT,event TEXT NOT NULL,
                actor_role TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
             "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(version_id UNINDEXED,content,tokenize='unicode61 remove_diacritics 2')",
+            """CREATE TABLE IF NOT EXISTS system_check_reports(id TEXT PRIMARY KEY,
+               project_id INTEGER NOT NULL REFERENCES projects(id),created_at REAL NOT NULL,
+               status TEXT NOT NULL,report_json TEXT NOT NULL)""",
         ]
         for statement in statements:
             connection.execute(statement)
@@ -115,4 +120,5 @@ def initialize(path: Path):
         connection.execute("CREATE INDEX IF NOT EXISTS approvals_task ON approvals(project_id,task_id,status)")
         connection.execute("CREATE INDEX IF NOT EXISTS knowledge_project_status ON knowledge_items(project_id,status)")
         connection.execute("CREATE INDEX IF NOT EXISTS knowledge_versions_scope ON knowledge_versions(project_id,item_id,version)")
-        connection.execute("PRAGMA user_version=5")
+        connection.execute('CREATE INDEX IF NOT EXISTS system_reports_scope ON system_check_reports(project_id,created_at)')
+        connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")

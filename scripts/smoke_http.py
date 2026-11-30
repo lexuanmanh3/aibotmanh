@@ -96,6 +96,11 @@ def main():
                 check('owner confirms exact knowledge version', status == 200 and json.loads(body)['status'] == 'confirmed')
                 status, body = request(f'/api/knowledge/search?project_id={project}&q=smoke')
                 check('confirmed source retrieval retains honest provenance', status == 200 and json.loads(body)[0]['source_status'] == 'provided_not_fetched')
+                status, body = request(f'/api/system-checks?project_id={project}', {})
+                system_report = json.loads(body)
+                check('runtime auditor returns actual scoped checks', status == 200 and system_report['project_id'] == project and system_report['mode'] == 'deterministic_read_only' and bool(system_report['checks']))
+                status, body = request(f'/api/system-checks?project_id={project}')
+                check('runtime auditor report persists through HTTP', status == 200 and json.loads(body)[0]['id'] == system_report['id'])
             finally:
                 server.terminate()
                 try:
