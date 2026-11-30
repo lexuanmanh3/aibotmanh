@@ -1,5 +1,11 @@
 # Tiến độ AIBotManh
 
+## Chuẩn bị bản test local — bảo vệ cấu hình model
+
+- Reviewer độc lập tái hiện model identifier chứa owner token bị trả qua API settings và có thể vào usage ledger. Đã chặn secret/control/oversized metadata và decoded endpoint trước reservation; không cho dùng owner token làm provider key.
+- Legacy usage metadata được redacted khi chứa secret, không đổi token/cost accounting. Có thể kiểm cấu hình bằng mapping riêng mà không ghi vào environment toàn process.
+- 84 regression và 23 HTTP qua; reviewer kiểm lại hai test mới. Tiếp theo launcher local, DB test riêng và hướng dẫn thao tác; người dùng đã chọn chỉ test trên máy hiện tại.
+
 ## R03 partial — public crawl VIMICRO chạy thật
 
 - Sau security commit `a067a07` và runtime auditor `1bc7d3c`, schema v7 thêm owner-confirmed public source policy, persisted runs/leases/request budget, API và trang Research / SEO.

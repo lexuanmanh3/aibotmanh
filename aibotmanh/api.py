@@ -421,7 +421,15 @@ def create_app(db_path: Path | None = None):
         authorize(principal, project_id)
         with connect(path) as connection:
             project_exists(connection, project_id)
-            return [dict(row) for row in connection.execute('SELECT task_id,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at FROM usage_reservations WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?', (project_id, limit, offset))]
+            result=[]
+            for row in connection.execute('SELECT task_id,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at FROM usage_reservations WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?', (project_id, limit, offset)):
+                item=dict(row)
+                try:
+                    reject_secrets(item['model']+'\n'+item['provider'])
+                except HTTPException:
+                    item['model']='[redacted]';item['provider']='[redacted]'
+                result.append(item)
+            return result
 
     @app.get('/api/permissions')
     def permissions(project_id: ProjectId, principal: Identity):

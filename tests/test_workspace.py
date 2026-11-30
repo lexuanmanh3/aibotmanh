@@ -59,6 +59,20 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(new_path.parent.exists())
 
+    def test_model_metadata_secret_is_not_exposed_or_reserved(self):
+        task=self.task()
+        with patch.dict(os.environ,{'LLM_MODEL':self.token}):
+            response=self.client.get(f'/api/settings?project_id={self.project}')
+            self.assertFalse(response.json()['provider']['configured'])
+            self.assertNotIn(self.token,response.text)
+            self.assertEqual(self.client.post(self.url(task,'run')).status_code,503)
+        with connect(self.path) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM usage_reservations').fetchone()[0],0)
+            db.execute("INSERT INTO usage_reservations(id,project_id,task_id,max_output_tokens,state,model,provider) VALUES('legacy-metadata',?,?,10,'unknown',?,'openai')",(self.project,task,self.token))
+        response=self.client.get(f'/api/usage?project_id={self.project}')
+        self.assertNotIn(self.token,response.text)
+        self.assertEqual(response.json()[0]['model'],'[redacted]')
+
     def test_secret_review_legacy_prompt_and_model_output_are_blocked(self):
         task = self.task()
         with patch('aibotmanh.tasks.create_provider') as factory:

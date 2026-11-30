@@ -13,8 +13,8 @@ PATTERNS = [
 ]
 
 
-def reject_secrets(text):
-    configured = [os.getenv(name, '') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY')]
+def reject_secrets(text, configured=None):
+    configured = [os.getenv(name, '') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY')] if configured is None else configured
     if any(pattern.search(text) for pattern in PATTERNS) or any(len(value)>=16 and value in text for value in configured):
         raise HTTPException(422, 'Sensitive credential pattern detected; remove secrets before saving or sending to a model')
 

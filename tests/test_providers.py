@@ -31,6 +31,15 @@ class ProviderTests(unittest.TestCase):
             self.config(LLM_BASE_URL="https://example.com/v1")
         self.assertEqual(self.config(LLM_BASE_URL="https://example.com/v1", LLM_API_KEY="test-only").api_key, "test-only")
 
+    def test_configuration_metadata_never_accepts_credentials(self):
+        secret='provider-config-test-only-'+'q'*32
+        for updates in [dict(LLM_MODEL=secret),dict(LLM_BASE_URL='https://example.org/'+secret),dict(LLM_BASE_URL='https://example.org/'+''.join('%'+format(ord(c),'02x') for c in secret)),dict(LLM_API_KEY=secret)]:
+            with self.subTest(fields=list(updates)),self.assertRaises(ConfigurationError) as caught:
+                self.config(APP_TOKEN=secret,**updates)
+            self.assertNotIn(secret,str(caught.exception))
+        with self.assertRaises(ConfigurationError):
+            ModelSettings.from_env({'APP_TOKEN':secret,'LLM_MODEL':secret,'LLM_PROVIDER':'openai-compatible','LLM_BASE_URL':'http://127.0.0.1:9999/v1'})
+
     def test_openai_legacy_config_and_generic_do_not_reuse_its_key(self):
         settings = self.config(LLM_PROVIDER="openai", LLM_MODEL="", OPENAI_MODEL="legacy-model", OPENAI_API_KEY="test-only")
         self.assertEqual(settings.model, "legacy-model")

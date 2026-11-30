@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Bảo vệ metadata cấu hình trước bản test local
+
+- Chặn key/token trong model identifier hoặc decoded endpoint, control characters và owner token bị dùng nhầm làm provider key; trả lỗi cấu hình đã loại secret.
+- Redact legacy usage metadata; hỗ trợ validation bằng environment mapping riêng. 84 regression/23 HTTP qua, reviewer độc lập xác nhận.
+
 ## 2026-11-30 — Public crawl theo project và pilot VIMICRO thật
 
 - Schema v7, owner source policy, request budget/lease/fencing và Research UI/API. Crawler dùng Python stdlib, IP pinning/TLS hostname, robots bảo thủ/wildcard, không proxy/auth/JS và không auto-confirm Knowledge.

@@ -10,6 +10,7 @@ Người dùng yêu cầu một agent riêng kiểm tra bảo mật, xử lý l�
 | SEC-02 | P2 | project/task ID `2**80` gây SQLite overflow/HTTP 500 | ID/query/path/dependency/offset nằm trong signed64, trả 422 trước SQL |
 | SEC-03 | P2 | Thu hồi approval nhưng child vẫn claim vì parent.status=approved | Kiểm exact current approval/hash/action/workspace/expiry/policy ở claim và dispatch; trạng thái legacy không thay approval |
 | SEC-04 | P2 | Giá trị `1e309` bị schema từ chối nhưng error handler serialize infinity thành HTTP 500 | Chặn nonfinite và trả 422 chung, không phản chiếu input/secret/ctx |
+| SEC-05 | P1 | Owner token bị nhập vào model identifier rồi trả qua settings/usage | Chặn metadata/decoded endpoint chứa credential trước reservation; owner token không là provider key; redact legacy ledger metadata và kiểm mapping không đổi process environment |
 
 Các test mới ở `test_workspace.py` và `test_queue.py` tái hiện secret trong review/legacy prompt/output, ID overflow, nonfinite JSON, approval bị thu hồi/hết hạn và thu hồi sau claim. Agent reviewer phát hiện thêm đường bypass dependency qua synchronous `/run`; đã đặt cùng gate trong transaction trước reservation cho cả sync/worker và kiểm không có provider dispatch/reservation khi từ chối. Reviewer kiểm lại 5 test liên quan và không thấy blocker còn mở trong bản sửa. Tổng 64 regression/18 HTTP qua. Fixture là dữ liệu kiểm thử, không phải bằng chứng nghiên cứu VIMICRO.
 
