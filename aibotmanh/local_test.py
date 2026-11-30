@@ -53,12 +53,21 @@ def prepare_environment(options,base=None):
             if key.startswith(('LLM_','OPENAI_')):
                 del env[key]
         if options.model_mode!='disabled':
-            env.update(LLM_PROVIDER=options.model_mode,LLM_MODEL=options.model,
-                       LLM_BASE_URL=options.base_url,LLM_API_KEY=options.api_key)
+            env.update(LLM_PROVIDER=options.model_mode,LLM_MODEL=options.model.strip(),
+                       LLM_BASE_URL=options.base_url.strip(),LLM_API_KEY=options.api_key.strip())
     if options.model_mode!='disabled':
         try:ModelSettings.from_env(env)
-        except ConfigurationError:
-            raise LaunchError('Cấu hình AI thiếu hoặc không hợp lệ. Kiểm tra provider/model/endpoint/key, hoặc chọn chế độ disabled.') from None
+        except ConfigurationError as error:
+            hints={
+                'LLM_BASE_URL must be HTTPS, or HTTP on literal loopback/localhost; no credentials/query/fragment':'Endpoint phải là HTTPS (hoặc HTTP trên 127.0.0.1/localhost), không có khoảng trắng, ?query hoặc #fragment.',
+                'Configure LLM_MODEL (or OPENAI_MODEL for openai)':'Thiếu Model ID.',
+                'Configure model API key for remote provider':'Thiếu API key cho nhà cung cấp từ xa.',
+                'Invalid model configuration text':'Model ID, Endpoint hoặc API key chứa ký tự điều khiển/xuống dòng hoặc quá dài.',
+                'Sensitive credential detected in model identifier or endpoint':'Phát hiện chuỗi giống secret/key nằm nhầm trong ô Model ID hoặc Endpoint.',
+                'Workspace owner token cannot be used as a provider credential':'Không thể dùng owner token của AIBotManh làm API key AI.',
+            }
+            detail=hints.get(str(error),'Kiểm tra provider/model/endpoint/key, hoặc chọn chế độ disabled.')
+            raise LaunchError('Cấu hình AI không hợp lệ: '+detail) from None
     return env
 
 

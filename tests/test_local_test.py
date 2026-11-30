@@ -46,9 +46,12 @@ class LocalTestTests(unittest.TestCase):
 
     def test_explicit_provider_validates_child_mapping_without_global_secret_mutation(self):
         before=dict(os.environ)
-        option=self.options(model_mode='openai-compatible',model='fixture-model',base_url='http://127.0.0.1:9999/v1')
+        option=self.options(model_mode='openai-compatible',model=' fixture-model \n',base_url=' http://127.0.0.1:9999/v1 \n',api_key=' test-key \n')
         env=prepare_environment(option,self.base)
         self.assertEqual(env['LLM_PROVIDER'],'openai-compatible')
+        self.assertEqual(env['LLM_MODEL'],'fixture-model')
+        self.assertEqual(env['LLM_BASE_URL'],'http://127.0.0.1:9999/v1')
+        self.assertEqual(env['LLM_API_KEY'],'test-key')
         self.assertEqual(dict(os.environ),before)
         option.model='';option.api_key='SYNTHETIC SECRET TEST'
         with self.assertRaises(LaunchError) as caught:prepare_environment(option,self.base)

@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Cắt khoảng trắng thừa và báo lỗi cấu hình rõ hơn trên launcher
+
+- Tự động `.strip()` khoảng trắng/xuống dòng thừa ở đầu–cuối `port`, `model`, `base_url`, `api_key` trong `scripts/start_local.py` và `aibotmanh/local_test.py`; ánh xạ `ConfigurationError` sang thông báo tiếng Việt cụ thể, không lộ secret.
+- Bổ sung kiểm tra `.strip()` trong `tests/test_local_test.py`; 100 regression và 25 HTTP smoke checks qua.
+
 ## 2026-11-30 — AI Chat bền vững theo dự án và worker nền tự động
 
 - Nâng schema additive lên v8 (`chat_messages`, `chat_usage`); thêm `aibotmanh/chat.py`, endpoint `/api/chat` (`GET`/`POST`/`DELETE`), kế toán ngân sách/usage gộp cho cả task và chat, và kiểm tra `chat_messages`/`stale_chat_reservations` trong System Auditor.

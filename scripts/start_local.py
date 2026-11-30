@@ -71,7 +71,7 @@ class LauncherWindow:
     def start(self):
         if self.closing or self.thread and self.thread.is_alive() or self.server and self.server.alive():return
         try:
-            options=LaunchOptions(port=int(self.port.get()),db_path=self.db_path,model_mode=self.mode.get(),model=self.model.get(),base_url=self.endpoint.get(),api_key=self.key.get(),enable_vimicro=self.sources.get(),auto_audit=self.audit.get(),auto_worker=self.worker.get())
+            options=LaunchOptions(port=int(self.port.get().strip()),db_path=self.db_path,model_mode=self.mode.get().strip(),model=self.model.get().strip(),base_url=self.endpoint.get().strip(),api_key=self.key.get().strip(),enable_vimicro=self.sources.get(),auto_audit=self.audit.get(),auto_worker=self.worker.get())
             self.server=LocalTestServer(options)
         except (ValueError,LaunchError) as error:
             self.status.set(str(error) if isinstance(error,LaunchError) else 'Cổng không hợp lệ.');return

@@ -1,5 +1,7 @@
 # Tiến độ AIBotManh
 
+- Sửa nhập liệu launcher ([local_test.py](aibotmanh/local_test.py), [start_local.py](scripts/start_local.py)): tự cắt khoảng trắng/ký tự xuống dòng thừa ở đầu–cuối khi dán `Model ID`, `Endpoint compatible`, `API key`, `Cổng` và hiển thị gợi ý lỗi cấu hình tiếng Việt an toàn không lộ secret; 100 regression / 25 HTTP / `pip check` / `check_repository.py` qua.
+
 ## AI Chat theo dự án và worker nền liên tục trong launcher
 
 - Migration additive **schema v8** thêm bảng `chat_messages` và `chat_usage` trong [storage.py](aibotmanh/storage.py). [chat.py](aibotmanh/chat.py) và `/api/chat` (`GET`/`POST`/`DELETE`) cho phép hỏi–đáp trực tiếp theo project, đọc Knowledge đã xác nhận + Memory + lịch sử hội thoại gần nhất trong `user` role (không đưa dữ liệu không tin cậy vào `system`), kiểm soát quyền `owner`/`editor`/`reader`, pause, tool `draft.generate`, secret guard đầu vào/lịch sử/đầu ra và tính chung ngân sách project (`budget_summary` & `/api/usage`). Xóa lịch sử chat không làm mất kế toán ngân sách; System Auditor kiểm thêm `chat_messages` và `stale_chat_reservations`.
