@@ -6,6 +6,8 @@ Manager hiện resolve project và tạo task; registry giới hạn capabilitie
 
 ## Chạy trên máy hiện tại
 
+Muốn mở nhanh bản test local bằng cửa sổ launcher, database riêng (`data/local-test/workspace.db`) và hướng dẫn thao tác từng bước, dùng `start-test.cmd` (hoặc `.\.venv\Scripts\python.exe scripts/start_local.py`) và xem [Hướng dẫn bản test local](docs/LOCAL_TEST.md).
+
 Đã kiểm thử trên Windows AMD64, Python **3.14.0**. Lock hiện tại chứa wheel `pydantic_core` cho CPython 3.14/Windows AMD64; môi trường khác phải tạo và kiểm tra lock tương ứng trước khi cài. Không cần kích hoạt virtualenv hay đổi ExecutionPolicy.
 
 ```powershell

@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## Bản test local hoàn chỉnh — launcher, DB test riêng và hướng dẫn thao tác
+
+- Hoàn thiện trình khởi chạy bản test local: [local_test.py](aibotmanh/local_test.py), [start_local.py](scripts/start_local.py), [start-test.cmd](start-test.cmd) và hướng dẫn thao tác tiếng Việt tại [LOCAL_TEST](docs/LOCAL_TEST.md). Chạy riêng trên `127.0.0.1` với DB test tại `data/local-test/workspace.db`, không ghi token/API key ra file hoặc argv, xóa clipboard khi thoát nếu còn giữ token phiên, và không có model AI giả.
+- Bổ sung `/api/runtime` (owner-only), `run_mode`/`instance_id` trong [config.py](aibotmanh/config.py), trường `recovery_available` cho chi tiết task, tab **Bắt đầu test** và nút phục hồi run bị treo trên dashboard.
+- Reviewer độc lập phát hiện 3 lỗi P2 và 4 điểm P3: đã chặn trùng cổng `0.0.0.0` trên Windows bằng loopback connect probe trước khi spawn (tránh lộ `APP_TOKEN` sang dịch vụ khác), bọc `OSError` trong `LocalTestServer.stop()` và fallback trong luồng launcher GUI, thêm guard đổi project/đăng xuất sau thao tác task và xóa sạch banner/input khi đăng xuất.
+- Kiểm thử thực tế: **94 regression** (gồm 10 test trong `tests/test_local_test.py`), **23 HTTP smoke**, **24 Edge browser checks** (model fixture rõ ràng), `pip check`, `compileall`, `node --check`, `check_repository.py` và `git diff --check` đều qua. Chưa nghiệm thu live AI, GSC/GA4/SERP, publishing hoặc Docker container.
+
 ## Chuẩn bị bản test local — bảo vệ cấu hình model
 
 - Reviewer độc lập tái hiện model identifier chứa owner token bị trả qua API settings và có thể vào usage ledger. Đã chặn secret/control/oversized metadata và decoded endpoint trước reservation; không cho dùng owner token làm provider key.

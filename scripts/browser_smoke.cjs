@@ -47,6 +47,8 @@ async function main(){
   await fill('token',token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'owner login');
   check('token cleared from DOM and never stored',await evaluate(`document.getElementById('token').value===''&&localStorage.length===0`));
   check('VIMICRO state and idle agents from database',await evaluate(`document.getElementById('project').selectedOptions[0].textContent==='VIMICRO'&&[...document.querySelectorAll('.agent .chip')].every(n=>n.textContent==='idle')`));
+  await click('[data-view="testing"]');
+  check('testing view renders observed status without false local-test banner',await evaluate(`document.getElementById('testing-status').textContent.includes('Workspace hiện tại')&&document.getElementById('local-test-banner').hidden`));
   await click('[data-view="diagnostics"]');await click('#run-system-check');await waitDOM(`!!document.querySelector('#system-check-reports [data-check-id]')`,'persisted system check');
   check('runtime system auditor renders real persisted check results',await evaluate(`document.getElementById('system-check-reports').textContent.includes('schema_version_mismatch')`));
   await click('[data-view="research"]');await fill('research-hosts','example.org');await fill('research-attestation','OWNER BROWSER TEST FIXTURE: allowed public domain, no network run');await click('#research-enabled');await submit('research-settings-form');await waitDOM(`document.getElementById('research-status').textContent.includes('enabled')`,'research source enabled');

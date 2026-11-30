@@ -1,0 +1,181 @@
+"""Own-child lifecycle for a loopback test workspace. Secrets never enter argv/files."""
+
+from dataclasses import dataclass, field
+import importlib.util
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+from aibotmanh.providers import ConfigurationError, ModelSettings, NoRedirect
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+class LaunchError(RuntimeError):
+    pass
+
+
+@dataclass
+class LaunchOptions:
+    port:int=8000
+    db_path:Path=ROOT/'data/local-test/workspace.db'
+    model_mode:str='disabled'
+    model:str=''
+    base_url:str=''
+    api_key:str=field(default='',repr=False)
+    enable_vimicro:bool=True
+    auto_audit:bool=True
+
+
+def prepare_environment(options,base=None):
+    if isinstance(options.port,bool) or not isinstance(options.port,int) or not 1024<=options.port<=65535:
+        raise LaunchError('Cổng phải nằm trong khoảng 1024–65535.')
+    env=dict(os.environ if base is None else base)
+    owner=env.get('APP_TOKEN','')
+    if not owner:
+        owner=secrets.token_urlsafe(32)
+    if not 32<=len(owner)<=512 or not owner.isascii() or any(not 33<=ord(c)<=126 for c in owner) or owner.startswith('replace-with-'):
+        raise LaunchError('APP_TOKEN đang có phải là secret ASCII 32–512 ký tự, không khoảng trắng/control; sửa shell trước khi mở launcher.')
+    env.update(APP_TOKEN=owner,DB_PATH=str(Path(options.db_path).resolve()),
+               AIBOTMANH_RUN_MODE='local-test',AIBOTMANH_INSTANCE_ID=secrets.token_hex(16))
+    if options.model_mode not in ('inherit','disabled','openai','openai-compatible'):
+        raise LaunchError('Chế độ model không hợp lệ.')
+    if options.model_mode!='inherit':
+        for key in tuple(env):
+            if key.startswith(('LLM_','OPENAI_')):
+                del env[key]
+        if options.model_mode!='disabled':
+            env.update(LLM_PROVIDER=options.model_mode,LLM_MODEL=options.model,
+                       LLM_BASE_URL=options.base_url,LLM_API_KEY=options.api_key)
+    if options.model_mode!='disabled':
+        try:ModelSettings.from_env(env)
+        except ConfigurationError:
+            raise LaunchError('Cấu hình AI thiếu hoặc không hợp lệ. Kiểm tra provider/model/endpoint/key, hoặc chọn chế độ disabled.') from None
+    return env
+
+
+class LocalTestServer:
+    def __init__(self,options,base_environment=None):
+        self.options=options
+        self._env=prepare_environment(options,base_environment)
+        self._token=self._env['APP_TOKEN']
+        self.instance_id=self._env['AIBOTMANH_INSTANCE_ID']
+        self.url='http://127.0.0.1:'+str(options.port)
+        self._children=[];self._lock=threading.RLock();self._stopped=threading.Event()
+        self.ready=False
+        self.warnings=[]
+
+    def __repr__(self):
+        return f'LocalTestServer(port={self.options.port}, ready={self.ready})'
+
+    @property
+    def token(self):
+        return self._token  # Explicit GUI clipboard action only; never printed or written.
+
+    def _spawn(self,args):
+        with self._lock:
+            if self._stopped.is_set():raise LaunchError('Đã dừng khởi động.')
+            child=subprocess.Popen(args,cwd=ROOT,env=self._env,stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform=='win32' else 0)
+            self._children.append(child)
+            return child
+
+    def request(self,path,body=None,method=None):
+        # Fixed own-loopback base, no proxy inheritance, redirects or URL credentials.
+        if not path.startswith('/') or path.startswith('//'):
+            raise LaunchError('Đường dẫn nội bộ không hợp lệ.')
+        headers={'Authorization':'Bearer '+self._token}
+        data=None
+        if body is not None:
+            data=json.dumps(body).encode();headers['Content-Type']='application/json'
+        request=urllib.request.Request(self.url+path,data=data,method=method,headers=headers)
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+        with opener.open(request,timeout=1) as response:
+            payload=response.read(2_000_001)
+        if len(payload)>2_000_000:raise LaunchError('Phản hồi local vượt giới hạn.')
+        return json.loads(payload)
+
+    def start(self,timeout=20):
+        with self._lock:
+            if self._children or self._stopped.is_set():
+                raise LaunchError('Phiên launcher này đã được dùng; tạo phiên mới để khởi động lại.')
+        try:
+            if any(importlib.util.find_spec(name) is None for name in ('uvicorn','fastapi')):
+                raise LaunchError('Thiếu dependency đã duyệt. Làm theo README; launcher không tự cài package.')
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as active:
+                active.settimeout(0.2)
+                if active.connect_ex(('127.0.0.1',self.options.port))==0:
+                    raise LaunchError('Cổng đang được dùng. Chọn cổng khác; launcher không dừng ứng dụng khác.')
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as probe:
+                try:probe.bind(('127.0.0.1',self.options.port))
+                except OSError:raise LaunchError('Cổng đang được dùng. Chọn cổng khác; launcher không dừng ứng dụng khác.') from None
+            python=Path(sys.executable)
+            if python.name.lower()=='pythonw.exe':python=python.with_name('python.exe')
+            server=self._spawn([str(python),'-m','uvicorn','app:app','--host','127.0.0.1',
+                '--port',str(self.options.port),'--no-access-log','--log-level','error','--timeout-graceful-shutdown','3'])
+            deadline=time.monotonic()+timeout
+            while time.monotonic()<deadline and not self._stopped.is_set():
+                if server.poll() is not None:raise LaunchError('Backend không khởi động được. Kiểm dependency, cấu hình hoặc database test.')
+                try:
+                    identity=self.request('/api/runtime')
+                    healthy=self.request('/ready')
+                    if identity=={'run_mode':'local-test','instance_id':self.instance_id} and healthy.get('status')=='ready' and server.poll() is None:
+                        break
+                except Exception:pass
+                self._stopped.wait(0.15)
+            else:raise LaunchError('Chưa xác minh được backend của phiên này. Không kết nối tới dịch vụ khác trên cổng.')
+            if self._stopped.is_set():raise LaunchError('Đã dừng khởi động.')
+            try:
+                # Find real project ID rather than assuming VIMICRO is ID 1.
+                project=None;offset=0
+                while offset<10000:
+                    rows=self.request('/api/projects?limit=100&offset='+str(offset))
+                    project=next((row for row in rows if row['name']=='VIMICRO'),None)
+                    if project or len(rows)<100:break
+                    offset+=100
+                if project:
+                    project_id=project['id']
+                    if self.options.enable_vimicro:
+                        current=self.request('/api/research/settings?project_id='+str(project_id))
+                        if current['status']=='blocked_no_confirmed_domains':
+                            self.request('/api/research/settings?project_id='+str(project_id),{
+                                'hosts':['vimicro.vn'],'enabled':True,
+                                'attestation':'Owner confirmed vimicro.vn in project session; local-test launcher enabled public reads only.'},'PUT')
+                    if self.options.auto_audit:
+                        self._spawn([str(python),str(ROOT/'scripts/system_auditor.py'),'--project-id',str(project_id),'--interval','300'])
+            except Exception:
+                if self._stopped.is_set():raise LaunchError('Đã dừng khởi động.') from None
+                self.warnings.append('Backend đã chạy; thiết lập nguồn/observer chưa hoàn tất. Kiểm tra trong dashboard.')
+            with self._lock:
+                if self._stopped.is_set() or server.poll() is not None:
+                    raise LaunchError('Đã dừng khởi động hoặc backend đã thoát.')
+                self.ready=True
+            return self
+        except LaunchError:
+            self.stop();raise
+        except Exception:
+            self.stop();raise LaunchError('Không khởi động được phiên test local; không có khóa hoặc raw error được ghi log.') from None
+
+    def alive(self):
+        return bool(self._children and self._children[0].poll() is None and not self._stopped.is_set())
+
+    def stop(self):
+        with self._lock:
+            self._stopped.set();self.ready=False;children=list(reversed(self._children))
+        for child in children:
+            try:
+                if child.poll() is None:
+                    child.terminate()
+                    try:child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        child.kill();child.wait(timeout=5)
+            except OSError:
+                pass

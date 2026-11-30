@@ -1,12 +1,13 @@
 {
-  "timestamp_utc": "2026-11-30T02:40:56.557Z",
+  "timestamp_utc": "2026-11-30T04:35:04.627Z",
   "scope": "Actual installed headless browser and Uvicorn; isolated databases; model responses are deterministic TEST FIXTURE ONLY, not live AI",
   "browser": "msedge.exe",
-  "passed": 23,
+  "passed": 24,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
     "VIMICRO state and idle agents from database",
+    "testing view renders observed status without false local-test banner",
     "runtime system auditor renders real persisted check results",
     "research owner policy persists through real API",
     "research rejects URL outside project allowlist",

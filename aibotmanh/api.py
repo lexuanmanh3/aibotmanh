@@ -110,6 +110,11 @@ def create_app(db_path: Path | None = None):
     def me(principal: Identity):
         return {'owner': principal.owner, 'role': principal.role, 'project_id': principal.project_id}
 
+    @app.get('/api/runtime')
+    def runtime_identity(principal: Identity):
+        owner_only(principal)
+        return {'run_mode':settings.run_mode,'instance_id':settings.instance_id}
+
     @app.get('/api/research/settings')
     def public_source_settings(project_id: ProjectId, principal: Identity):
         authorize(principal,project_id)
@@ -176,7 +181,7 @@ def create_app(db_path: Path | None = None):
             provider = {'configured': True, 'provider': model.provider, 'model': model.model}
         except ConfigurationError:
             provider = {'configured': False, 'reason': 'Provider/model/key configuration is missing or invalid'}
-        return {'provider': provider, 'runtime': {'max_body_bytes': settings.max_body_bytes, 'worker_lease_seconds': settings.worker_lease_seconds},
+        return {'provider': provider, 'runtime': {'max_body_bytes': settings.max_body_bytes, 'worker_lease_seconds': settings.worker_lease_seconds,'run_mode':settings.run_mode},
                 'integrations': {name: {'status': 'unavailable', 'reason': 'Adapter not yet implemented/configured'}
                                  for name in ['web_search','gsc','ga4','serp','design','publishing','drive','zalo']},
                 'public_crawl': {'status':'implemented_owner_policy_required','settings_endpoint':'/api/research/settings'}}
@@ -358,6 +363,9 @@ def create_app(db_path: Path | None = None):
         with connect(path) as connection:
             row = dict(find_task(connection, task_id, project_id))
             row.pop('run_token', None)
+            row['recovery_available']=bool(row['status']=='running' and
+                (row['started_at'] is None or row['started_at']<=time.time()-300) and
+                not connection.execute("SELECT 1 FROM jobs WHERE task_id=? AND project_id=? AND status='running'",(task_id,project_id)).fetchone())
             return row
 
     @app.post("/api/tasks/{task_id}/run")

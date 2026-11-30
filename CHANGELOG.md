@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Launcher bản test local, DB test riêng và hướng dẫn thao tác
+
+- Thêm launcher cục bộ (`aibotmanh/local_test.py`, `scripts/start_local.py`, `start-test.cmd`) chạy backend thật trên `127.0.0.1` với database test riêng `data/local-test/workspace.db`, hỗ trợ bật sẵn nguồn công khai `vimicro.vn` (không ghi đè chính sách đã tùy chỉnh) và System Auditor định kỳ; không lưu token/key ra file hoặc argv và tự xóa clipboard khi đóng nếu còn giữ token phiên.
+- Thêm endpoint owner-only `/api/runtime`, cấu hình `AIBOTMANH_RUN_MODE`/`AIBOTMANH_INSTANCE_ID`, cờ `recovery_available` trên `/api/tasks/{task_id}`, tab **Bắt đầu test**, banner local-test và nút phục hồi run bị treo trong dashboard; viết hướng dẫn thao tác tại `docs/LOCAL_TEST.md` và liên kết trong `README.md`, `docs/README.md`.
+- Xử lý toàn bộ findings P2/P3 từ reviewer độc lập: kiểm connect probe trên `127.0.0.1` để chặn trùng cổng `0.0.0.0` trên Windows trước khi gửi token, chống bỏ sót dừng child khi gặp `OSError`, thêm guard đổi project/logout cho thao tác task, dọn sạch thông báo/ô nhập khi đăng xuất và sửa so sánh đường dẫn `.resolve()` trên Windows.
+- Kiểm thử thực tế: **94 regression**, **23 HTTP smoke**, **24 Edge browser checks** (model fixture rõ ràng), `pip check`, `compileall`, `node --check` và `check_repository.py` qua.
+
 ## 2026-11-30 — Bảo vệ metadata cấu hình trước bản test local
 
 - Chặn key/token trong model identifier hoặc decoded endpoint, control characters và owner token bị dùng nhầm làm provider key; trả lỗi cấu hình đã loại secret.

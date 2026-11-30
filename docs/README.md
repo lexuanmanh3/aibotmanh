@@ -23,6 +23,7 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | [System Auditor](SYSTEM_AUDITOR.md) | Snapshot diagnostics, reports và loop định kỳ |
 | [Public Research](PUBLIC_RESEARCH.md) | R03 public crawl/SSRF/robots, live VIMICRO evidence và giới hạn |
 | [Vận hành](OPERATIONS.md) | Khởi chạy, backup/restore, phục hồi và xử lý lỗi |
+| [Bản test local](LOCAL_TEST.md) | Launcher giao diện, DB test riêng và quy trình thao tác thử trên máy hiện tại |
 | [CI/config/Docker](CI_SETUP.md) | Các bước tái lập và cổng container/CI còn blocked |
 | [Nghiệm thu](ACCEPTANCE.md) | Tiêu chí có thể đo cho từng module |
 | [Quyết định kiến trúc](ADR.md) | Lý do lựa chọn, phương án khác và hệ quả |

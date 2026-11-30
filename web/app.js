@@ -15,6 +15,7 @@
     logs:['Nhật ký','Sự kiện thực của các nhiệm vụ trong dự án.'],
     diagnostics:['Kiểm tra hệ thống','Bộ kiểm tra đọc dữ liệu thật, lưu kết quả và không tự sửa hệ thống.'],
     research:['Research / SEO','Đọc URL công khai được owner cho phép; giữ provenance và trạng thái thiếu nguồn.'],
+    testing:['Bắt đầu test','Các bước dùng API và dữ liệu thật; trạng thái bên dưới là quan sát, không phải kết quả nghiệm thu tự động.'],
     settings:['Cài đặt','Trạng thái cấu hình, quyền công cụ, pause và giới hạn project.']
   };
   const canWrite = () => state.me && (state.me.owner || state.me.role === 'editor');
@@ -66,11 +67,14 @@
     $('task-detail').hidden=true;$('task-detail').replaceChildren();
     $('knowledge-detail').hidden=true;$('knowledge-detail').replaceChildren();$('knowledge-results').replaceChildren();
     $('research-hosts').value='';$('research-attestation').value='';$('research-urls').value='';$('research-enabled').checked=false;delete $('research-settings-form').dataset.project;
-    for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list','system-check-reports','research-reports'])$(id).replaceChildren(empty('Đang tải dự án…'));
+    for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list','system-check-reports','research-reports','testing-status'])$(id).replaceChildren(empty('Đang tải dự án…'));
+    $('local-test-banner').hidden=true;
     $('updated').textContent='Đang tải dữ liệu dự án…';
   }
   function disconnect() {
     state.token='';state.me=null;state.project=0;state.projects=[];resetProjectView();
+    notify('');$('error').hidden=true;$('error').textContent='';
+    for(const id of ['task-filter','request','memory','knowledge-title','knowledge-source','knowledge-url','knowledge-content','knowledge-query'])$(id).value='';
     $('project').replaceChildren();$('workspace').hidden=true;$('login').hidden=false;$('token').value='';
   }
   async function loadProjects(preferred) {
@@ -89,6 +93,17 @@
   }
   function render() {
     const data=state.data, overview=data.overview, counts=overview.tasks, budget=overview.budget;
+    $('local-test-banner').hidden=data.settings.runtime.run_mode!=='local-test';
+    const sourceCount=data.researchRuns.reduce((sum,run)=>sum+(run.report.pages||[]).length,0);
+    $('testing-status').replaceChildren(table(['Hạng mục','Quan sát hiện tại'],[
+      ['Workspace',data.settings.runtime.run_mode==='local-test'?'Bản test local · DB riêng':'Workspace hiện tại'],
+      ['AI',data.settings.provider.configured?'Đã nhập cấu hình; chưa xác minh suy luận thật':'Chưa cấu hình model/key; vẫn thử được Research, Knowledge, diagnostics'],
+      ['Nguồn public',data.researchPolicy.status+(data.researchPolicy.hosts.length?' · '+data.researchPolicy.hosts.join(', '):'')],
+      ['Bằng chứng crawl',sourceCount+' trang trong tối đa 5 run mới nhất'],
+      ['Knowledge',data.permissions['knowledge.read']?data.knowledge.filter(item=>item.status==='confirmed').length+' confirmed trong trang đang tải':'Đang bị tắt bởi policy'],
+      ['System Auditor',data.systemReports[0]?.status||'Chưa có báo cáo'],
+      ['AI task',(counts.review||0)+' review · '+(counts.approved||0)+' approved']
+    ]));
     $('stats').replaceChildren(stat('Tổng nhiệm vụ',Object.values(counts).reduce((a,b)=>a+b,0)),stat('Worker đang chạy',overview.active_runs,'Lease còn hiệu lực'),stat('Chờ kiểm duyệt',counts.review||0),stat('Bị chặn',(counts.blocked||0)+(counts.failed||0)));
     $('pause-notice').hidden=!overview.paused;
     $('capability-summary').replaceChildren(element('p',data.settings.provider.configured?'Model đã cấu hình: '+data.settings.provider.model:'Model chưa được cấu hình.',data.settings.provider.configured?'':'muted'),element('p','Public crawl: '+data.researchPolicy.status+'. Analytics và publishing chưa sẵn sàng.','muted'));
@@ -163,9 +178,10 @@
     const panel=$('task-detail');panel.hidden=false;panel.dataset.taskId=task.id;panel.replaceChildren(element('h2','Nhiệm vụ #'+task.id),chip(task.status),element('p',task.request));
     const actions=element('div',undefined,'actions');
     if(['pending','failed','revision','blocked'].includes(task.status))actions.append(action('Đưa vào hàng đợi',()=>enqueue(task),canWrite()));
-    if(!['approved','cancelled','succeeded','executing'].includes(task.status))actions.append(action('Hủy nhiệm vụ',async()=>{await api(`tasks/${task.id}/cancel?project_id=${project}`,{});await refresh();await openTask({...task,status:'cancelled'});},canWrite(),'danger'));
+    if(task.recovery_available)actions.append(action('Phục hồi run bị treo',async()=>{if(!confirm('Provider có thể vẫn đang chạy hoặc đã tính phí. Chỉ phục hồi sau khi kiểm tra; không tự retry.'))return;await api(`tasks/${task.id}/recover?project_id=${project}`,{});await refresh();if(state.project===project&&state.token)await openTask(task);},canWrite()));
+    if(!['approved','cancelled','succeeded','executing'].includes(task.status))actions.append(action('Hủy nhiệm vụ',async()=>{await api(`tasks/${task.id}/cancel?project_id=${project}`,{});await refresh();if(state.project===project&&state.token)await openTask({...task,status:'cancelled'});},canWrite(),'danger'));
     const current=artifacts[0];
-    if(task.status==='review'&&current){actions.append(action('Duyệt đúng phiên bản v'+current.version,async()=>{await api(`tasks/${task.id}/review?project_id=${project}`,{action:'approve',artifact_version_id:current.id});await refresh();await openTask({...task,status:'approved'});},state.me.owner,'primary'),action('Yêu cầu sửa',async()=>{const feedback=prompt('Phản hồi cho bản nháp v'+current.version);if(feedback===null)return;await api(`tasks/${task.id}/review?project_id=${project}`,{action:'revise',feedback,artifact_version_id:current.id});await refresh();await openTask({...task,status:'revision'});},state.me.owner));}
+    if(task.status==='review'&&current){actions.append(action('Duyệt đúng phiên bản v'+current.version,async()=>{await api(`tasks/${task.id}/review?project_id=${project}`,{action:'approve',artifact_version_id:current.id});await refresh();if(state.project===project&&state.token)await openTask({...task,status:'approved'});},state.me.owner,'primary'),action('Yêu cầu sửa',async()=>{const feedback=prompt('Phản hồi cho bản nháp v'+current.version);if(feedback===null)return;await api(`tasks/${task.id}/review?project_id=${project}`,{action:'revise',feedback,artifact_version_id:current.id});await refresh();if(state.project===project&&state.token)await openTask({...task,status:'revision'});},state.me.owner));}
     panel.append(actions);
     if(artifacts.length){const versions=element('div',undefined,'artifact-grid');for(const artifact of artifacts){const box=element('section');box.append(element('h3','Bản nháp v'+artifact.version),element('small',artifact.kind),element('p',artifact.content_hash,'hash'),element('pre',artifact.content));versions.append(box);}panel.append(element('h3','Phiên bản đã lưu'),versions);}else panel.append(empty('Chưa có artifact hoặc kết quả AI.'));
     const timeline=element('div',undefined,'timeline');for(const event of events){const item=element('p',event.event);item.append(element('small',event.created_at+' UTC'));timeline.append(item);}panel.append(element('h3','Timeline'),timeline);
@@ -201,6 +217,8 @@
   $('logout').addEventListener('click',disconnect);
   $('task-filter').addEventListener('change',()=>{if(state.data)render();});
   for(const button of document.querySelectorAll('[data-view]'))button.addEventListener('click',()=>route(button.dataset.view));
+  for(const button of document.querySelectorAll('[data-open-view]'))button.addEventListener('click',()=>route(button.dataset.openView));
+  $('test-research').addEventListener('click',()=>{route('research');if(state.data?.researchPolicy.hosts.includes('vimicro.vn')&&!$('research-urls').value)$('research-urls').value='https://vimicro.vn/';});
   for(const [prefix,key,step] of [['tasks','taskOffset',size],['memory','memoryOffset',size],['logs','logOffset',50]])for(const direction of ['prev','next'])$(prefix+'-'+direction).addEventListener('click',()=>safe(async()=>{state[key]=Math.max(0,state[key]+(direction==='prev'?-step:step));await refresh();}));
   setInterval(()=>{if(state.token&&state.project&&!document.hidden)safe(refresh);},5000);
 })();
