@@ -59,6 +59,50 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(new_path.parent.exists())
 
+    def test_secret_review_legacy_prompt_and_model_output_are_blocked(self):
+        task = self.task()
+        with patch('aibotmanh.tasks.create_provider') as factory:
+            factory.return_value.generate.return_value = 'DRAFT TEST FIXTURE ONLY'
+            self.assertEqual(self.client.post(self.url(task,'run')).status_code,200)
+            for field in ('feedback','destination'):
+                value = self.review_payload(task,'revise','revise test')
+                value[field] = self.token
+                self.assertEqual(self.client.post(self.url(task,'review'),json=value).status_code,422)
+            self.assertEqual(self.client.post(self.url(task,'review'),json=self.review_payload(task,'revise','safe revision')).status_code,200)
+            with connect(self.path) as connection:
+                connection.execute('UPDATE task_reviews SET feedback=? WHERE task_id=?',(self.token,task))
+            factory.return_value.generate.reset_mock()
+            self.assertEqual(self.client.post(self.url(task,'run')).status_code,422)
+            factory.return_value.generate.assert_not_called()
+            self.assertEqual(self.state(task)['status'],'revision')
+            with connect(self.path) as connection:
+                self.assertEqual(connection.execute('SELECT count(*) FROM usage_reservations').fetchone()[0],1)
+                connection.execute("UPDATE task_reviews SET feedback='safe legacy fixture' WHERE task_id=?",(task,))
+            factory.return_value.generate.return_value = self.token
+            response = self.client.post(self.url(task,'run'))
+            self.assertEqual(response.status_code,502)
+            self.assertNotIn(self.token,response.text)
+            self.assertEqual(self.state(task)['status'],'failed')
+            self.assertNotEqual(self.state(task)['result'],self.token)
+
+    def test_sqlite_id_overflow_and_invalid_dependencies_return_422(self):
+        task = self.task()
+        for value in (0,-1,2**80):
+            self.assertEqual(self.client.get('/api/tasks',params={'project_id':value}).status_code,422)
+            self.assertEqual(self.client.get(f'/api/tasks/{value}?project_id={self.project}').status_code,422)
+            self.assertEqual(self.client.get(f'/api/projects/{value}/credentials').status_code,422)
+            self.assertEqual(self.client.post('/api/tasks',json={'project_id':value,'request':'fixture'}).status_code,422)
+            self.assertEqual(self.client.put(self.url(task,'dependencies'),json={'task_ids':[value]}).status_code,422)
+        self.assertEqual(self.client.get('/api/tasks',params={'project_id':self.project,'offset':2**80}).status_code,422)
+
+    def test_invalid_json_errors_never_reflect_secrets_or_nonfinite_values(self):
+        for value in ('1e309','NaN','-Infinity'):
+            response=self.client.post(f'/api/knowledge?project_id={self.project}',content='{"title":"TEST","content":"TEST","source_label":"TEST","expires_at":'+value+'}',headers={'Content-Type':'application/json'})
+            self.assertEqual(response.status_code,422)
+        response=self.client.post('/api/tasks',json={'project_id':self.project,'request':'','extra':self.token})
+        self.assertEqual(response.status_code,422)
+        self.assertNotIn(self.token,response.text)
+
     def test_auth_fails_closed_and_unicode_does_not_crash(self):
         self.assertEqual(self.client.get("/api/projects", headers={"Authorization": "wrong"}).status_code, 401)
         # httpx disallows non-ASCII headers on the wire; exercise the ASGI dependency directly.

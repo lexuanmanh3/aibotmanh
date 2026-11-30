@@ -1,0 +1,18 @@
+# Rà soát độc lập trong phát triển
+
+Người dùng yêu cầu một agent riêng kiểm tra bảo mật, xử lý lỗi và luồng hoạt động, đồng thời có bộ kiểm tra trong sản phẩm. Agent Codex `system_auditor` rà soát source và tái hiện lỗi trên DB/credential fixture, không sửa file chung, không gọi model thật hoặc cài công cụ. Bộ kiểm tra trong sản phẩm được triển khai riêng; không coi hai cơ chế là cùng một chức năng.
+
+## Phát hiện đã sửa
+
+| ID | Mức | Bằng chứng trước sửa | Kiểm soát và kiểm thử |
+|---|---|---|---|
+| SEC-01 | P1 | Feedback chứa configured credential được lưu rồi đưa vào prompt | Chặn feedback/destination; quét toàn bộ payload gồm history/legacy trước dispatch, rollback claim/budget khi chặn; output nhạy cảm không lưu |
+| SEC-02 | P2 | project/task ID `2**80` gây SQLite overflow/HTTP 500 | ID/query/path/dependency/offset nằm trong signed64, trả 422 trước SQL |
+| SEC-03 | P2 | Thu hồi approval nhưng child vẫn claim vì parent.status=approved | Kiểm exact current approval/hash/action/workspace/expiry/policy ở claim và dispatch; trạng thái legacy không thay approval |
+| SEC-04 | P2 | Giá trị `1e309` bị schema từ chối nhưng error handler serialize infinity thành HTTP 500 | Chặn nonfinite và trả 422 chung, không phản chiếu input/secret/ctx |
+
+Các test mới ở `test_workspace.py` và `test_queue.py` tái hiện secret trong review/legacy prompt/output, ID overflow, nonfinite JSON, approval bị thu hồi/hết hạn và thu hồi sau claim. Agent reviewer phát hiện thêm đường bypass dependency qua synchronous `/run`; đã đặt cùng gate trong transaction trước reservation cho cả sync/worker và kiểm không có provider dispatch/reservation khi từ chối. Reviewer kiểm lại 5 test liên quan và không thấy blocker còn mở trong bản sửa. Tổng 64 regression/18 HTTP qua. Fixture là dữ liệu kiểm thử, không phải bằng chứng nghiên cứu VIMICRO.
+
+## Giới hạn
+
+Quét pattern không chứng minh phát hiện mọi secret. Approval check trước dispatch không đảo ngược tác vụ đã gọi ra ngoài. Không có publisher hiện tại. Rà soát này không thay pentest, sandbox hệ điều hành, kiểm thử tải hoặc security audit toàn bộ dependency. Bộ kiểm tra runtime không được tự cấp quyền, chạy shell, cài code hay tự sửa production.

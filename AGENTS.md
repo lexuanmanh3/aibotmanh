@@ -21,6 +21,8 @@ Runtime local dùng FastAPI + SQLite với owner token và credential reader/edi
 
 ## Quy tắc thay đổi
 
+Người dùng đã yêu cầu agent rà soát độc lập trong các phiên phát triển: tạo reviewer riêng để kiểm bảo mật, xử lý lỗi và luồng hoạt động; reviewer mặc định chỉ đọc, báo bằng chứng và không sửa file/Git đang dùng chung. Agent kiểm tra runtime trong sản phẩm là chức năng riêng, không dùng báo cáo mô phỏng thay kết quả thật.
+
 1. Bảo toàn thay đổi sẵn có của người dùng. Kiểm tra `git status` và chỉ stage file thuộc công việc.
 2. Dùng `.venv\Scripts\python.exe` trong PowerShell; không đổi ExecutionPolicy, không cài toàn hệ thống. Máy kiểm thử là Python 3.14/Windows AMD64; lock có wheel theo nền tảng.
    Khi ghi nội dung tiếng Việt, dùng apply_patch hoặc UTF-8 rõ ràng; không pipe script Unicode qua PowerShell 5 với OutputEncoding mặc định ASCII. Kiểm tra lại file để tránh mất dấu hoặc thay chữ bằng dấu hỏi.

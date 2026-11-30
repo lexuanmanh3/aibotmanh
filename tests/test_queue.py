@@ -155,6 +155,9 @@ class QueueTests(unittest.TestCase):
     def test_dependency_scope_cycles_and_approval_gate(self):
         parent, child = self.task(), self.task()
         self.assertEqual(self.client.put(self.url(child, 'dependencies'), json={'task_ids': [parent]}).status_code, 200)
+        with patch('aibotmanh.tasks.create_provider') as factory:
+            self.assertEqual(self.client.post(self.url(child,'run')).status_code,409)
+            factory.return_value.generate.assert_not_called()
         self.assertEqual(self.client.put(self.url(parent, 'dependencies'), json={'task_ids': [child]}).status_code, 409)
         other = self.client.post('/api/projects', json={'name': 'OTHER QUEUE FIXTURE'}).json()['id']
         other_task = self.client.post('/api/tasks', json={'project_id': other, 'request': 'other fixture'}).json()['id']
@@ -163,7 +166,45 @@ class QueueTests(unittest.TestCase):
         self.assertIsNone(self.queue.claim('waiting'))
         with connect(self.path) as connection:
             connection.execute("UPDATE tasks SET status='approved' WHERE id=?", (parent,))
+        self.assertIsNone(self.queue.claim('legacy-status-is-not-approval'))
+        with connect(self.path) as connection:
+            connection.execute("UPDATE tasks SET status='pending' WHERE id=?", (parent,))
+        with patch('aibotmanh.tasks.create_provider') as factory:
+            factory.return_value.generate.return_value='APPROVAL TEST FIXTURE ONLY'
+            artifact=self.client.post(self.url(parent,'run')).json()['artifact_version_id']
+        self.client.post(self.url(parent,'review'),json={'action':'approve','artifact_version_id':artifact})
         self.assertEqual(self.queue.claim('ready')['task_id'], child)
+
+    def test_dependency_approval_revocation_expiry_and_dispatch_recheck(self):
+        from fastapi import HTTPException
+        for mode in ('revoked','expired','revoked_after_claim'):
+            with self.subTest(mode=mode):
+                parent,child=self.task(),self.task()
+                self.client.put(self.url(child,'dependencies'),json={'task_ids':[parent]})
+                with patch('aibotmanh.tasks.create_provider') as factory:
+                    factory.return_value.generate.return_value='DEPENDENCY TEST FIXTURE ONLY'
+                    artifact=self.client.post(self.url(parent,'run')).json()['artifact_version_id']
+                approval=self.client.post(self.url(parent,'review'),json={'action':'approve','artifact_version_id':artifact}).json()['approval_id']
+                self.enqueue(child,key='dependency-'+mode)
+                job=self.queue.claim('before-revoke') if mode=='revoked_after_claim' else None
+                if mode=='expired':
+                    with connect(self.path) as connection:
+                        connection.execute('UPDATE approvals SET expires_at=? WHERE id=?',(time.time()-1,approval))
+                else:
+                    self.assertEqual(self.client.delete(f'/api/approvals/{approval}?project_id={self.project}').status_code,200)
+                synchronous=self.task()
+                self.client.put(self.url(synchronous,'dependencies'),json={'task_ids':[parent]})
+                with patch('aibotmanh.tasks.create_provider') as factory:
+                    self.assertEqual(self.client.post(self.url(synchronous,'run')).status_code,409)
+                    factory.return_value.generate.assert_not_called()
+                with connect(self.path) as connection:
+                    self.assertEqual(connection.execute('SELECT count(*) FROM usage_reservations WHERE task_id=?',(synchronous,)).fetchone()[0],0)
+                if job:
+                    with connect(self.path) as connection:
+                        with self.assertRaises(HTTPException):
+                            self.queue.dispatch(connection,job)
+                else:
+                    self.assertIsNone(self.queue.claim('after-revoke'))
 
     def test_project_token_cannot_control_worker_or_other_project(self):
         credential = self.client.post(f'/api/projects/{self.project}/credentials', json={'label': 'queue fixture', 'role': 'reader'}).json()['token']

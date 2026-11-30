@@ -1,5 +1,11 @@
 # Tiến độ AIBotManh
 
+## Rà soát độc lập và bản sửa bảo mật
+
+- Tạo agent Codex `system_auditor` theo yêu cầu người dùng; audit read-only và tái hiện bằng credential/DB fixture. [SECURITY_REVIEW](docs/SECURITY_REVIEW.md) ghi bằng chứng và giới hạn.
+- Sửa feedback/legacy prompt/output chứa credential, ID overflow, JSON nonfinite và dependency dùng approval bị thu hồi/hết hạn; kiểm lại trước dispatch. Không tự sửa dữ liệu nghiệp vụ.
+- 64 regression và 18 HTTP checks qua. Người dùng cung cấp domain `https://vimicro.vn/`; GSC/GA4 chưa xác minh cấu hình. Tiếp theo triển khai bộ kiểm tra runtime và phần public crawl giới hạn của R03.
+
 ## Git Auto Sync đã được khôi phục
 
 - Đã push toàn bộ 13 commit còn tồn từ `fb425cd` đến `001c63ab0ee9e653bf9d34d113766fa370df1ec6` lên `main` của repository chính thức; `git ls-remote` xác nhận remote trùng HEAD và working tree sạch sau push.

@@ -25,6 +25,29 @@ def is_paused(connection, project_id):
     return bool(connection.execute("SELECT 1 FROM project_controls WHERE project_id=? AND paused=1", (project_id,)).fetchone())
 
 
+def dependencies_ready(connection, task_id, project_id):
+    from aibotmanh.policy import validate_approval
+    parents = connection.execute('''SELECT t.id,t.project_id,t.status FROM task_dependencies d
+        JOIN tasks t ON t.id=d.depends_on WHERE d.task_id=? AND d.project_id=?''', (task_id, project_id))
+    for parent in parents:
+        if parent['project_id'] != project_id or parent['status'] not in ('approved','succeeded'):
+            return False
+        if parent['status'] == 'succeeded':
+            continue
+        approvals = connection.execute("SELECT id,artifact_version_id FROM approvals WHERE task_id=? AND project_id=? AND status='approved' AND action='draft.accept' AND destination='workspace'", (parent['id'],project_id))
+        valid = False
+        for approval in approvals:
+            try:
+                validate_approval(connection,approval['id'],project_id,approval['artifact_version_id'],'draft.accept','workspace')
+                valid = True
+                break
+            except HTTPException:
+                continue
+        if not valid:
+            return False
+    return True
+
+
 class DurableQueue:
     def __init__(self, path: Path, lease_seconds: float = 180):
         if lease_seconds <= 0:
@@ -138,7 +161,8 @@ class DurableQueue:
             if project_id is not None:
                 query += " AND j.project_id=?"
                 params.append(project_id)
-            job = connection.execute(query + " ORDER BY j.available_at,j.id LIMIT 1", params).fetchone()
+            job = next((row for row in connection.execute(query + " ORDER BY j.available_at,j.id", params)
+                        if dependencies_ready(connection,row['task_id'],row['project_id'])), None)
             if not job:
                 return None
             token = secrets.token_hex(24)
@@ -157,6 +181,8 @@ class DurableQueue:
     def dispatch(self, connection, job):
         if is_paused(connection, job["project_id"]):
             raise HTTPException(409, "Project paused before model dispatch")
+        if not dependencies_ready(connection, job['task_id'], job['project_id']):
+            raise HTTPException(409, 'Dependency approval is missing, revoked or expired')
         if connection.execute("""UPDATE jobs SET external_started_at=? WHERE id=? AND status='running'
                        AND attempt_token=? AND lease_until>?""", (time.time(), job["id"], job["attempt_token"], time.time())).rowcount != 1:
             raise HTTPException(409, "Worker lease is stale")

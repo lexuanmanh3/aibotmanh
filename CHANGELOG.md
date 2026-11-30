@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-11-30 — Sửa lỗi từ agent rà soát độc lập
+
+- Chặn secret trong review/legacy prompt/model output; signed64 IDs/dependencies/offsets và 422 không phản chiếu invalid input.
+- Dependency cần approval hiện hành hợp lệ ở cả claim và dispatch, bao gồm revoke/expiry/hash/policy.
+- 64 regression/18 HTTP checks qua; bằng chứng và giới hạn ở docs/SECURITY_REVIEW.md.
+
 ## 2026-11-30 — Khôi phục Git Auto Sync bằng tài khoản GCM có sẵn
 
 - Push thành công toàn bộ lịch sử local đến `001c63a`; đối chiếu SHA remote bằng ls-remote, không force hoặc ghi đè thay đổi người dùng.

@@ -1,11 +1,15 @@
 """Validated API inputs. Unknown fields and whitespace-only text fail closed."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+MAX_ID = 2**63 - 1
+PositiveId = Annotated[int, Field(gt=0, le=MAX_ID)]
+
+
 class Input(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", allow_inf_nan=False)
 
 
 class Project(Input):
@@ -14,13 +18,13 @@ class Project(Input):
 
 
 class Task(Input):
-    project_id: int = Field(gt=0)
+    project_id: PositiveId
     request: str = Field(min_length=1, max_length=10000)
     agent: Literal['content', 'research', 'seo', 'qa', 'design'] | None = None
 
 
 class Memory(Input):
-    project_id: int = Field(gt=0)
+    project_id: PositiveId
     content: str = Field(min_length=1, max_length=4000)
 
 
@@ -44,7 +48,7 @@ class Enqueue(Input):
 
 
 class Dependencies(Input):
-    task_ids: list[int] = Field(default_factory=list, max_length=50)
+    task_ids: list[PositiveId] = Field(default_factory=list, max_length=50)
 
 
 class Pause(Input):
@@ -63,7 +67,7 @@ class ToolPermission(Input):
 
 class ManagerRequest(Input):
     request: str = Field(min_length=1, max_length=10000)
-    project_id: int | None = Field(default=None, gt=0)
+    project_id: PositiveId | None = None
 
 
 class KnowledgeVersion(Input):

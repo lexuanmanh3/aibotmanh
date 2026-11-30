@@ -9,8 +9,10 @@ import sqlite3
 import time
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Path as ApiPath
 from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 
 from aibotmanh.auth import Principal, authenticate, authorize, check_owner_token, owner_only, token_hash
 from aibotmanh.config import RuntimeSettings
@@ -28,9 +30,10 @@ from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, rout
 
 ROOT = Path(__file__).resolve().parents[1]
 Identity = Annotated[Principal, Depends(authenticate)]
-ProjectId = Annotated[int, Query(gt=0)]
+ProjectId = Annotated[int, Query(gt=0, le=2**63-1)]
+RecordId = Annotated[int, ApiPath(gt=0, le=2**63-1)]
 Limit = Annotated[int, Query(ge=1, le=100)]
-Offset = Annotated[int, Query(ge=0)]
+Offset = Annotated[int, Query(ge=0, le=2**63-1)]
 
 
 def create_app(db_path: Path | None = None):
@@ -51,6 +54,11 @@ def create_app(db_path: Path | None = None):
     service = TaskService(path)
     queue = DurableQueue(path, settings.worker_lease_seconds)
     knowledge_service = KnowledgeService(path)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, error):
+        # Do not reflect credentials or non-finite invalid JSON input into errors.
+        return JSONResponse(status_code=422, content={'detail': 'Invalid request parameters'})
 
     @app.middleware("http")
     async def private_response_headers(request, call_next):
@@ -146,14 +154,14 @@ def create_app(db_path: Path | None = None):
             raise HTTPException(409, "Project exists") from None
 
     @app.get("/api/projects/{project_id}/credentials")
-    def credentials(project_id: int, principal: Identity):
+    def credentials(project_id: RecordId, principal: Identity):
         owner_only(principal)
         with connect(path) as connection:
             project_exists(connection, project_id)
             return [dict(row) for row in connection.execute("SELECT id,label,role,created_at,revoked_at FROM project_credentials WHERE project_id=? ORDER BY id", (project_id,))]
 
     @app.post("/api/projects/{project_id}/credentials")
-    def add_credential(project_id: int, value: Credential, principal: Identity):
+    def add_credential(project_id: RecordId, value: Credential, principal: Identity):
         owner_only(principal)
         token = secrets.token_urlsafe(32)
         credential_id = secrets.token_hex(12)
@@ -164,7 +172,7 @@ def create_app(db_path: Path | None = None):
         return {"id": credential_id, "token": token, "role": value.role}
 
     @app.delete("/api/projects/{project_id}/credentials/{credential_id}")
-    def revoke_credential(project_id: int, credential_id: str, principal: Identity):
+    def revoke_credential(project_id: RecordId, credential_id: str, principal: Identity):
         owner_only(principal)
         with connect(path) as connection:
             project_exists(connection, project_id)
@@ -300,14 +308,14 @@ def create_app(db_path: Path | None = None):
         return knowledge_service.delete(item_id,project_id)
 
     @app.get("/api/tasks/{task_id}/events")
-    def events(task_id: int, project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
+    def events(task_id: RecordId, project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
         authorize(principal, project_id)
         with connect(path) as connection:
             find_task(connection, task_id, project_id)
             return [dict(row) for row in connection.execute("SELECT id,event,created_at FROM logs WHERE task_id=? ORDER BY id DESC LIMIT ? OFFSET ?", (task_id, limit, offset))]
 
     @app.get('/api/tasks/{task_id}')
-    def task_detail(task_id: int, project_id: ProjectId, principal: Identity):
+    def task_detail(task_id: RecordId, project_id: ProjectId, principal: Identity):
         authorize(principal, project_id)
         with connect(path) as connection:
             row = dict(find_task(connection, task_id, project_id))
@@ -315,28 +323,28 @@ def create_app(db_path: Path | None = None):
             return row
 
     @app.post("/api/tasks/{task_id}/run")
-    def run(task_id: int, project_id: ProjectId, principal: Identity):
+    def run(task_id: RecordId, project_id: ProjectId, principal: Identity):
         authorize(principal, project_id, write=True)
         return service.run(task_id, project_id)
 
     @app.post("/api/tasks/{task_id}/enqueue", status_code=202)
-    def enqueue(task_id: int, project_id: ProjectId, value: Enqueue, principal: Identity,
+    def enqueue(task_id: RecordId, project_id: ProjectId, value: Enqueue, principal: Identity,
                 idempotency_key: str | None = Header(default=None)):
         authorize(principal, project_id, write=True)
         return queue.enqueue(task_id, project_id, idempotency_key, value.max_attempts, value.acknowledge_ambiguous_cost)
 
     @app.put("/api/tasks/{task_id}/dependencies")
-    def dependencies(task_id: int, project_id: ProjectId, value: Dependencies, principal: Identity):
+    def dependencies(task_id: RecordId, project_id: ProjectId, value: Dependencies, principal: Identity):
         authorize(principal, project_id, write=True)
         return queue.dependencies(task_id, project_id, value.task_ids)
 
     @app.post("/api/tasks/{task_id}/cancel")
-    def cancel(task_id: int, project_id: ProjectId, principal: Identity):
+    def cancel(task_id: RecordId, project_id: ProjectId, principal: Identity):
         authorize(principal, project_id, write=True)
         return queue.cancel(task_id, project_id)
 
     @app.put("/api/projects/{project_id}/pause")
-    def pause(project_id: int, value: Pause, principal: Identity):
+    def pause(project_id: RecordId, value: Pause, principal: Identity):
         owner_only(principal)
         return queue.pause(project_id, value.paused)
 
@@ -349,7 +357,7 @@ def create_app(db_path: Path | None = None):
                          lease_until,worker_id,error_code,created_at FROM jobs WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?""", (project_id, limit, offset))]
 
     @app.get('/api/tasks/{task_id}/artifacts')
-    def artifacts(task_id: int, project_id: ProjectId, principal: Identity):
+    def artifacts(task_id: RecordId, project_id: ProjectId, principal: Identity):
         authorize(principal, project_id)
         with connect(path) as connection:
             find_task(connection, task_id, project_id)
@@ -363,7 +371,7 @@ def create_app(db_path: Path | None = None):
             return budget_summary(connection, project_id)
 
     @app.put('/api/projects/{project_id}/budget')
-    def set_budget(project_id: int, value: Budget, principal: Identity):
+    def set_budget(project_id: RecordId, value: Budget, principal: Identity):
         owner_only(principal)
         with connect(path) as connection:
             project_exists(connection, project_id)
@@ -386,7 +394,7 @@ def create_app(db_path: Path | None = None):
             return {tool: values.get(tool, default) for tool, default in BUILTIN_DEFAULTS.items()}
 
     @app.put('/api/projects/{project_id}/permissions')
-    def set_permission(project_id: int, value: ToolPermission, principal: Identity):
+    def set_permission(project_id: RecordId, value: ToolPermission, principal: Identity):
         owner_only(principal)
         with connect(path) as connection:
             project_exists(connection, project_id)
@@ -416,12 +424,12 @@ def create_app(db_path: Path | None = None):
         return Worker(path).run_once(project_id)
 
     @app.post("/api/tasks/{task_id}/recover")
-    def recover(task_id: int, project_id: ProjectId, principal: Identity):
+    def recover(task_id: RecordId, project_id: ProjectId, principal: Identity):
         authorize(principal, project_id, write=True)
         return service.recover(task_id, project_id)
 
     @app.post("/api/tasks/{task_id}/review")
-    def review(task_id: int, value: Review, project_id: ProjectId, principal: Identity):
+    def review(task_id: RecordId, value: Review, project_id: ProjectId, principal: Identity):
         # Approval is an owner action, not an editor/model privilege.
         authorize(principal, project_id, write=True)
         owner_only(principal)

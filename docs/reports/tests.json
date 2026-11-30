@@ -1,13 +1,13 @@
 {
-  "timestamp_utc": "2026-11-29T18:54:51.060785+00:00",
+  "timestamp_utc": "2026-11-30T02:20:36.480758+00:00",
   "python": "3.14.0",
   "scope": "Regression tests with isolated databases, mock providers, and a real loopback HTTP test server; no real AI/research/SEO evaluation",
-  "tests_run": 60,
-  "passed": 60,
+  "tests_run": 64,
+  "passed": 64,
   "failed": 0,
   "errors": 0,
   "skipped": 0,
-  "seconds": 8.302,
+  "seconds": 11.759,
   "passed_tests": [
     "test_authorization.AuthorizationTests.test_credential_survives_restart_without_plaintext_storage",
     "test_authorization.AuthorizationTests.test_hash_only_storage_revocation_and_cross_project_revoke",
@@ -46,6 +46,7 @@
     "test_providers.ProviderTests.test_remote_requires_key_and_local_can_use_no_key",
     "test_queue.QueueTests.test_cancel_fences_late_output_and_is_idempotent",
     "test_queue.QueueTests.test_concurrent_claim_has_one_winner_and_does_not_expose_fence_token",
+    "test_queue.QueueTests.test_dependency_approval_revocation_expiry_and_dispatch_recheck",
     "test_queue.QueueTests.test_dependency_scope_cycles_and_approval_gate",
     "test_queue.QueueTests.test_dispatched_crash_blocks_instead_of_replaying_paid_call",
     "test_queue.QueueTests.test_duplicate_delivery_creates_exactly_one_job_and_event",
@@ -61,6 +62,7 @@
     "test_workspace.WorkspaceTests.test_draft_revision_approval_and_memory_is_not_auto_learned",
     "test_workspace.WorkspaceTests.test_every_private_route_requires_auth",
     "test_workspace.WorkspaceTests.test_import_has_no_database_side_effect",
+    "test_workspace.WorkspaceTests.test_invalid_json_errors_never_reflect_secrets_or_nonfinite_values",
     "test_workspace.WorkspaceTests.test_missing_model_configuration_does_not_claim_task",
     "test_workspace.WorkspaceTests.test_model_failure_is_sanitized_and_retry_is_manual",
     "test_workspace.WorkspaceTests.test_only_one_concurrent_request_calls_provider",
@@ -68,6 +70,8 @@
     "test_workspace.WorkspaceTests.test_project_scoping_and_missing_projects",
     "test_workspace.WorkspaceTests.test_provider_context_excludes_other_project_memory",
     "test_workspace.WorkspaceTests.test_recovery_fences_late_result_and_does_not_retry",
+    "test_workspace.WorkspaceTests.test_secret_review_legacy_prompt_and_model_output_are_blocked",
+    "test_workspace.WorkspaceTests.test_sqlite_id_overflow_and_invalid_dependencies_return_422",
     "test_workspace.WorkspaceTests.test_whitespace_extra_fields_and_invalid_ids_rejected"
   ],
   "failures": []
