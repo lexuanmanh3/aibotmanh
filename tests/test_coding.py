@@ -172,6 +172,34 @@ class CodingContractTests(unittest.TestCase):
             (work/'web/injected.js').write_text('injected')
             self.assertNotEqual(coding_pipeline.source_manifest(work),baseline)
 
+    def test_validation_uses_platform_venv_python_and_strips_secrets_from_env(self):
+        value=self.request();value['paths']=['web/app.js']
+        proposal={'summary':'FIXTURE','changes':[{'path':'web/app.js','content':'candidate-ok'}]}
+        for platform_name,expected_tail in (('win32','.venv/Scripts/python.exe'),('darwin','.venv/bin/python')):
+            with self.subTest(platform=platform_name),tempfile.TemporaryDirectory() as folder:
+                work=Path(folder)/'coding-validation';(work/'.venv').mkdir(parents=True)
+                captured=[]
+                def snapshot(base,target):
+                    (target/'tests').mkdir(parents=True);(target/'tests/test_original.py').write_text('# BASELINE FIXTURE\n')
+                    (target/'web').mkdir();(target/'web/app.js').write_text('baseline')
+                def record_cmd(args,cwd,env,timeout=180):
+                    captured.append((args,dict(env)))
+                fake_env={'RUNNER_TEMP':folder,'PATH':'/usr/bin','TMPDIR':'/tmp','APP_TOKEN':'secret-owner-'+'x'*32,
+                          'CODING_GITHUB_TOKEN':'ghp_'+'SECRETFIXTURE'*3,'VILAO_API_KEY':'sk-'+'SECRETFIXTURE'*3,
+                          'OPENAI_API_KEY':'sk-'+'OPENAIFIXTURE'*3,'GH_TOKEN':'ghs_secret','GITHUB_ENV':'/tmp/gh_env','GITHUB_OUTPUT':'/tmp/gh_out'}
+                with patch.dict(os.environ,fake_env,clear=True),patch.object(coding_pipeline.sys,'platform',platform_name),patch.object(coding_pipeline,'request',return_value=value),patch.object(coding_pipeline,'validated_result',return_value=(proposal,'fixture-hash')),patch.object(coding_pipeline,'snapshot',side_effect=snapshot),patch.object(coding_pipeline,'bounded_command',side_effect=record_cmd),patch.object(coding_pipeline,'write_output') as output:
+                    coding_pipeline.validate()
+                self.assertEqual(len(captured),4)
+                for args,_ in captured[:3]:
+                    self.assertTrue(Path(args[0]).as_posix().endswith(expected_tail))
+                self.assertEqual(captured[3][0],['node','scripts/browser_smoke.cjs'])
+                for _,cmd_env in captured:
+                    for forbidden in ('APP_TOKEN','CODING_GITHUB_TOKEN','VILAO_API_KEY','OPENAI_API_KEY','GH_TOKEN','GITHUB_ENV','GITHUB_OUTPUT'):
+                        self.assertNotIn(forbidden,cmd_env)
+                    self.assertEqual(cmd_env.get('TMPDIR'),'/tmp')
+                output.assert_any_call('fingerprint','fixture-hash')
+                output.assert_any_call('has_changes','true')
+
     def test_hash_scope_size_and_secrets_are_checked_without_executing_candidate(self):
         before=b'original = 1\n';value=self.request()
         change={'path':'aibotmanh/example.py','before_sha256':hashlib.sha256(before).hexdigest(),'content':'raise RuntimeError("MUST NEVER EXECUTE IN CONTROLLER")\n'}

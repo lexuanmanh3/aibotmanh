@@ -8,9 +8,11 @@ Manager hiện resolve project và tạo task; registry giới hạn capabilitie
 
 ## Chạy trên máy hiện tại
 
-Muốn mở nhanh bản test local bằng cửa sổ launcher, database riêng (`data/local-test/workspace.db`) và hướng dẫn thao tác từng bước, dùng `start-test.cmd` (hoặc `.\.venv\Scripts\python.exe scripts/start_local.py`) và xem [Hướng dẫn bản test local](docs/LOCAL_TEST.md).
+Muốn mở nhanh bản test local bằng cửa sổ launcher, database riêng (`data/local-test/workspace.db`) và hướng dẫn thao tác từng bước, dùng `start-test.cmd` trên Windows (hoặc `.\.venv\Scripts\python.exe scripts/start_local.py`) hoặc `start-test.command` trên macOS (hoặc `.venv/bin/python scripts/start_local.py`) và xem [Hướng dẫn bản test local](docs/LOCAL_TEST.md).
 
-Đã kiểm thử trên Windows AMD64, Python **3.14.0**. Lock hiện tại chứa wheel `pydantic_core` cho CPython 3.14/Windows AMD64; môi trường khác phải tạo và kiểm tra lock tương ứng trước khi cài. Không cần kích hoạt virtualenv hay đổi ExecutionPolicy.
+Đã kiểm thử trên **Windows AMD64 (Python 3.14.0)** và **macOS ARM64 / Apple Silicon (Python 3.14.10)**. Lock có wheel `pydantic_core` theo từng nền tảng: `requirements.txt` / `requirements-dev.txt` cho Windows AMD64, `requirements-macos.txt` / `requirements-dev-macos.txt` cho macOS ARM64, và `requirements-linux.lock.txt` cho Linux x86_64; môi trường khác phải tạo và kiểm tra lock tương ứng trước khi cài. Không cần kích hoạt virtualenv hay đổi ExecutionPolicy.
+
+### Windows (PowerShell)
 
 ```powershell
 python -m venv .venv
@@ -18,6 +20,17 @@ python -m venv .venv
 $env:APP_TOKEN = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
 .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
+
+### macOS ARM64 (zsh / Terminal, Python 3.14)
+
+```zsh
+python3.14 -m venv .venv
+.venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple -r requirements-macos.txt
+export APP_TOKEN="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+.venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+> Lưu ý macOS: `/usr/bin/python3` mặc định của Apple (Python 3.9) không đáp ứng yêu cầu Python >= 3.10 và bộ wheel 3.14 đã review; dùng Python 3.14 riêng cho `.venv`. Hoặc mở nhanh bản test local bằng `./start-test.command` sau khi cài `.venv`.
 
 Mở `http://127.0.0.1:8000`, nhập giá trị `APP_TOKEN` từ shell của bạn. Token phải có ít nhất 32 byte và nên được sinh ngẫu nhiên như trên. Không đưa token vào Git, URL, ảnh chụp hay log. Server không tự đọc `.env`; [.env.example](.env.example) chỉ liệt kê các biến cấu hình.
 
@@ -40,6 +53,17 @@ Hoặc đặt `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL` tới endpoint đ
 .\.venv\Scripts\python.exe scripts/smoke_http.py
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe scripts/check_repository.py
+node scripts/browser_smoke.cjs
+```
+
+Trên macOS ARM64 dùng `requirements-dev-macos.txt` và `.venv/bin/python`:
+
+```zsh
+.venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple -r requirements-dev-macos.txt
+.venv/bin/python scripts/run_checks.py
+.venv/bin/python scripts/smoke_http.py
+.venv/bin/python -m pip check
+.venv/bin/python scripts/check_repository.py
 node scripts/browser_smoke.cjs
 ```
 

@@ -132,9 +132,9 @@ def validate():
         if source_manifest(work)!=expected_source:raise ValueError('Checks modified validated source; no PR published')
     # No provider key, GitHub token, GITHUB_ENV/OUTPUT or action credentials enter tests.
     home=Path(os.environ['RUNNER_TEMP'])/'coding-test-home';home.mkdir()
-    env={key:os.environ[key] for key in ('PATH','SystemRoot','WINDIR','COMSPEC','PATHEXT','TEMP','TMP') if key in os.environ}
+    env={key:os.environ[key] for key in ('PATH','SystemRoot','WINDIR','COMSPEC','PATHEXT','TEMP','TMP','TMPDIR') if key in os.environ}
     env.update(HOME=str(home),USERPROFILE=str(home),PYTHONPATH=str(baseline)+os.pathsep+str(work),PYTHONIOENCODING='utf-8',PYTHONDONTWRITEBYTECODE='1',GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull)
-    python=work/'.venv/Scripts/python.exe'
+    python=work/('.venv/Scripts/python.exe' if sys.platform=='win32' else '.venv/bin/python')
     bounded_command([str(python),'-m','unittest','discover','-s',str(baseline/'tests'),'-t',str(baseline)],work,env)
     check_source()
     env['PYTHONPATH']=str(work)

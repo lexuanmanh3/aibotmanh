@@ -6,7 +6,12 @@ const root=path.resolve(__dirname,'..');
 const dataRoot=path.join(root,'data');fs.mkdirSync(dataRoot,{recursive:true});
 const temp=fs.mkdtempSync(path.join(dataRoot,'browser-smoke-'));
 const python=process.platform==='win32'?path.join(root,'.venv','Scripts','python.exe'):path.join(root,'.venv','bin','python');
-const browserPath=process.env.AIBOTMANH_TEST_BROWSER||['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find(p=>fs.existsSync(p));
+const browserCandidates=process.platform==='win32'
+  ?['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe']
+  :process.platform==='darwin'
+  ?['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge','/Applications/Chromium.app/Contents/MacOS/Chromium','/Applications/Brave Browser.app/Contents/MacOS/Brave Browser']
+  :['/usr/bin/chromium','/usr/bin/chromium-browser','/usr/bin/google-chrome','/usr/bin/microsoft-edge'];
+const browserPath=process.env.AIBOTMANH_TEST_BROWSER||browserCandidates.find(p=>fs.existsSync(p));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let server,browser,socket,modelServer,modelCount=0,failModel=false;
 const checks=[];

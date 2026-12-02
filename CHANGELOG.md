@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-02 — Triển khai và kiểm thử tương thích macOS ARM64
+
+- Bổ sung bộ wheel lock đã review PyPI SHA256/OSV cho macOS ARM64 (Python 3.14): `requirements-macos.lock.txt`, `requirements-dev-macos.lock.txt`, `requirements-macos.txt`, `requirements-dev-macos.txt` cùng báo cáo tại `docs/reports/dependencies-macos-runtime.json` và `docs/reports/dependencies-macos-dev.json`; giữ nguyên hoàn toàn bộ lock và workflow Windows hiện có.
+- Sửa tương thích Windows/macOS: hỗ trợ nhận diện trình duyệt cài sẵn trên macOS/Linux trong `scripts/browser_smoke.cjs`, chọn `.venv/bin/python` và cho phép `TMPDIR` không nhạy cảm trên POSIX trong `scripts/coding_pipeline.py`, dùng font hệ thống phù hợp trong `scripts/start_local.py`, thêm launcher macOS `start-test.command` và thêm kiểm thử hồi quy đa nền tảng/lọc secret trong `tests/test_coding.py`.
+- Cập nhật `README.md`, `docs/LOCAL_TEST.md`, `docs/ENVIRONMENT.md`, `docs/TEST_REPORT.md` và `PROGRESS.md`. Kiểm thử thực tế trên macOS ARM64 (Python 3.14.10): **114/114 regression**, **27/27 HTTP smoke**, **28/28 Google Chrome browser checks** (model/coding interception là fixture có nhãn), CLI worker/auditor/backup, Tkinter launcher và live public HTTPS crawl `https://vimicro.vn/` (HTTP 200); reviewer độc lập không phát hiện P0/P1/P2.
+
 ## 2026-11-30 — Coding agent owner và GitHub Draft PR workflow
 
 - Thêm coding API/schema v9/registry external, policy/quota/idempotency/diagnostics, UI Lập trình và token GitHub có che trong launcher. Workflow chính thức Codex được pin, provider Vilao mặc định/OpenAI tùy chọn, skill riêng và controller hash/path/snapshot/validation/publisher tách runner. Không tự merge/deploy hoặc chạy candidate trên máy người dùng.

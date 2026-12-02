@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## Triển khai và kiểm thử tương thích macOS ARM64 (2026-12-02)
+
+- Kiểm tra toàn diện môi trường macOS 26.5.2 ARM64 (Apple M1, 8 GiB RAM): Python mặc định `/usr/bin/python3` (3.9.6) không đáp ứng Python >= 3.10 và wheel lock 3.14; đã triển khai CPython `3.14.10` (xác minh SHA256 chính thức) trong user-space, tạo `.venv` và sinh/kiểm tra bộ lock wheel macOS ARM64 (`requirements-macos.lock.txt`, `requirements-dev-macos.lock.txt`, `requirements-macos.txt`, `requirements-dev-macos.txt`) qua `scripts/review_dependencies.py` (14 runtime / 17 dev wheel khớp PyPI SHA256, 0 OSV/PyPI advisory).
+- Sửa các điểm chưa tương thích macOS mà vẫn bảo toàn 100% hành vi Windows: nhận diện Google Chrome/Edge/Chromium/Brave theo nền tảng trong `scripts/browser_smoke.cjs`, chọn `.venv/bin/python` & allowlist `TMPDIR` không lộ secret trong `scripts/coding_pipeline.py`, font tiêu đề tương thích macOS trong `scripts/start_local.py`, bổ sung launcher `start-test.command` (mode `0755`, không tự cài gói hay ghi secret) và thêm regression test trong `tests/test_coding.py`.
+- Kiểm thử thực tế trên macOS: **114/114 regression**, **27/27 HTTP smoke**, **28/28 Google Chrome browser checks** (model & coding 422/retry là fixture có nhãn), `pip check`, `compileall`, `node --check`, `sh -n start-test.command`, `check_repository.py` (0 vấn đề) và `git diff --check` đều qua. Đã chạy thực tế CLI `worker.py --once`, `system_auditor.py --project-id 1 --once`, `backup_database.py`, khởi tạo/đóng Tkinter `LauncherWindow` và live public HTTPS crawl `https://vimicro.vn/` (HTTP 200, 372329 bytes).
+- Reviewer độc lập chỉ đọc xác nhận **không còn P0/P1/P2** và đã xử lý toàn bộ 4 ghi chú P3 (`cd --`, mở rộng assertion test đa nền tảng, bổ sung lệnh test macOS trong `README.md`, cập nhật đầy đủ `PROGRESS.md`/`CHANGELOG.md`/`docs/TEST_REPORT.md`). Live AI model, live coding C01c, GSC/GA4/SERP, publishing ngoài và Docker container vẫn **BLOCKED** do chưa cấu hình credential/dịch vụ tương ứng.
+
 ## C01 — Coding agent GitHub và lựa chọn Vilao
 
 - Đã triển khai schema v9, API owner-only/project scope, tab Lập trình, launcher có trường GitHub token riêng; coding default-off, quota 24h/idempotency/pause và đối soát GitHub. Generator Codex, validator và publisher chạy VM tách riêng, chỉ tạo branch mới + Draft PR.

@@ -32,3 +32,19 @@ Máy có ít RAM trống ở thời điểm đo. Giai đoạn hiện tại dùng
 P1: đo lại RAM khi giảm ứng dụng nền; chọn một worker nhẹ, crawler tách tiến trình với concurrency 1 ban đầu. Có thể đặt PostgreSQL/crawler trên máy khác sau khi đánh giá chi phí, quyền truy cập và dữ liệu được phép gửi. Đây là phương án thiết kế, chưa provision dịch vụ.
 
 Khi chuyển OS/Python phải tạo lại lock wheel, kiểm tra advisory, chạy migration và test. Không gán khả năng tương thích Linux/Python 3.11 cho lock hiện tại chỉ vì source Python có thể chạy trên các phiên bản đó.
+
+## Môi trường kiểm thử macOS ARM64 (2026-12-02)
+
+| Hạng mục | Kết quả thực tế |
+|---|---|
+| Hệ điều hành | macOS `26.5.2` (Darwin `25.5.0`, `arm64`) |
+| CPU / RAM | Apple M1 (8 cores), 8 GiB RAM |
+| Ổ chứa repository | 228 GiB tổng; ~35 GiB khả dụng tại lúc kiểm tra |
+| Python hệ thống | `/usr/bin/python3` (Python `3.9.6`, pip `21.2.4`) — không đủ yêu cầu Python >= 3.10 của codebase và wheel lock 3.14 |
+| Python triển khai | CPython `3.14.10` (`aarch64-apple-darwin`, xác minh SHA256 chính thức từ `astral-sh/python-build-standalone` release `20261201`) trong user-space; SQLite `3.54.1` có FTS5 và `tkinter` |
+| Node.js / npm | `v24.19.0` / `11.17.0` |
+| Trình duyệt cài sẵn | Google Chrome `158.0.8127.88` (`/Applications/Google Chrome.app`) |
+| Git | `2.50.1 (Apple Git-155)` |
+| CLI ngoài (`uv`, `codex`, `gh`, `brew`) | Không có trên PATH; không tự cài script từ web |
+| Dependency sau chuẩn bị | `.venv` riêng (Python `3.14.10`); 14 package runtime ([requirements-macos.lock.txt](../requirements-macos.lock.txt), [report](reports/dependencies-macos-runtime.json)) và 17 package dev ([requirements-dev-macos.lock.txt](../requirements-dev-macos.lock.txt), [report](reports/dependencies-macos-dev.json)) đều qua review PyPI SHA256 và OSV |
+| Secret/cấu hình | `APP_TOKEN`, `LLM_*`, `OPENAI_*`, `CODING_GITHUB_TOKEN`, `DATABASE_URL` đều chưa đặt trong shell kiểm tra |

@@ -1,6 +1,6 @@
 # Hướng dẫn chạy bản test local — AIBotManh
 
-Tài liệu này hướng dẫn cách tự mở và kiểm thử AIBotManh trực tiếp trên máy Windows hiện tại bằng backend và SQLite thật, tách riêng database test khỏi workspace chính.
+Tài liệu này hướng dẫn cách tự mở và kiểm thử AIBotManh trực tiếp trên máy cục bộ (Windows hoặc macOS) bằng backend và SQLite thật, tách riêng database test khỏi workspace chính.
 
 Tab **Lập trình** mới chạy theo [hướng dẫn Coding agent](CODING_AGENT.md). Có thể xem trạng thái default-off mà chưa có key; để bot lập trình thật cần GitHub coding token riêng trong launcher và secret Vilao/Model ID tại GitHub. Chọn model Chat `disabled` không vô hiệu coding đã bật riêng; hãy tắt coding/pause để chặn dispatch mới. Bot không chạy code sinh ra trên máy này.
 
@@ -17,10 +17,18 @@ Tab **Lập trình** mới chạy theo [hướng dẫn Coding agent](CODING_AGEN
 
 Yêu cầu đã cài sẵn `.venv` theo [README](../README.md) (launcher không tự cài package từ Internet).
 
-1. Nhấp đúp [start-test.cmd](../start-test.cmd) ở thư mục gốc dự án, hoặc chạy từ PowerShell:
+1. Trên **Windows**: nhấp đúp [start-test.cmd](../start-test.cmd) ở thư mục gốc dự án, hoặc chạy từ PowerShell:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/start_local.py
+```
+
+   Trên **macOS**: nhấp đúp [start-test.command](../start-test.command) trong Finder, hoặc chạy từ Terminal:
+
+```zsh
+./start-test.command
+# hoặc:
+.venv/bin/python scripts/start_local.py
 ```
 
 2. Trong cửa sổ **AIBotManh · Bản test local**:

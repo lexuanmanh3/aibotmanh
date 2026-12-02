@@ -43,7 +43,7 @@ class LauncherWindow:
         frame=ttk.Frame(canvas,padding=22);window=canvas.create_window((0,0),window=frame,anchor='nw');frame.columnconfigure(1,weight=1)
         frame.bind('<Configure>',lambda event:canvas.configure(scrollregion=canvas.bbox('all')))
         canvas.bind('<Configure>',lambda event:canvas.itemconfigure(window,width=event.width))
-        ttk.Label(frame,text='AIBotManh · Bản test local',font=('Segoe UI',17,'bold')).grid(row=0,column=0,columnspan=2,sticky='w',pady=(0,10))
+        ttk.Label(frame,text='AIBotManh · Bản test local',font=('SF Pro Display' if sys.platform=='darwin' else 'Segoe UI',17,'bold')).grid(row=0,column=0,columnspan=2,sticky='w',pady=(0,10))
         ttk.Label(frame,text='Backend thật · chỉ 127.0.0.1 · không tự gọi AI hoặc crawl lúc khởi động.',wraplength=610).grid(row=1,column=0,columnspan=2,sticky='w',pady=(0,12))
         labels=[('Cổng local',self.port),('Model ID',self.model),('Endpoint compatible',self.endpoint),('API key (chỉ trong phiên)',self.key)]
         self.inputs=[]
