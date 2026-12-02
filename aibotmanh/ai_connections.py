@@ -1,152 +1,318 @@
-"""Project provider selection. Secrets stay in server environment; OAuth is gated."""
-import base64
-import hashlib
+"""Owner-managed project provider routing. No implicit provider fallback."""
+
+from dataclasses import replace
 import os
 import re
-import secrets
-from dataclasses import replace
-from urllib.parse import quote
-import urllib.request
-import urllib.error
-
-from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from typing import Annotated, Literal
+from urllib.parse import parse_qs, quote, urlsplit
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import Field
 
 from aibotmanh.auth import Principal, authenticate, authorize, owner_only
-from aibotmanh.providers import ConfigurationError, ModelSettings, NoRedirect
+from aibotmanh import oauth_connections as oauth
+from aibotmanh.oauth_http import json_response
+from aibotmanh.oauth_protocol import CALLBACK, CHATGPT, OAUTH_MODES, VERTEX, new_pkce as new_pkce, revoke_chatgpt
+from aibotmanh.oauth_vault import Vault
+from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS, SensitiveConfigurationError, read_limits
 from aibotmanh.schemas import Input
-from aibotmanh.sensitive import reject_secrets
+from aibotmanh.sensitive import reject_context
 from aibotmanh.storage import connect
 
-router = APIRouter(prefix="/api/ai-connections")
+router = APIRouter(prefix='/api/ai-connections')
 Identity = Annotated[Principal, Depends(authenticate)]
 ProjectId = Annotated[int, Query(gt=0, le=2**63-1)]
-Modes = Literal["legacy", "openai_key", "gemini_key", "chatgpt_oauth", "vertex_oauth", "disabled"]
-KEYS = {"openai_key": "AIBOTMANH_OPENAI_API_KEY", "gemini_key": "AIBOTMANH_GEMINI_API_KEY"}
-BLOCKED = {
-    "chatgpt_oauth": "BLOCKED: verified OpenAI client registration, consent, token vault and Responses adapter required",
-    "vertex_oauth": "BLOCKED: Google OAuth client, Cloud project/IAM, token vault and Vertex adapter required",
-    "disabled": "AI disconnected for this project",
-}
+Modes = Literal['legacy', 'openai_key', 'gemini_key', 'chatgpt_oauth', 'vertex_oauth', 'disabled']
+KEYS = {'openai_key': 'AIBOTMANH_OPENAI_API_KEY', 'gemini_key': 'AIBOTMANH_GEMINI_API_KEY'}
+MODEL = r'[A-Za-z0-9][A-Za-z0-9._:-]{0,119}'
+VERTEX_MODEL = r'[A-Za-z0-9][A-Za-z0-9._-]{0,119}'
+CLOUD_PROJECT = r'(?:[a-z][a-z0-9-]{4,28}[a-z0-9]|[1-9][0-9]{5,19})'
+LOCATION = r'(?:global|[a-z]{2,20}(?:-[a-z]{2,20}){1,3}[0-9])'
+CHATGPT_BUDGET_BLOCK = ('BLOCKED: ChatGPT plan inference does not accept an enforceable output-token cap; '
+                        'the project budget boundary cannot authorize this request')
 
 
 class Selection(Input):
     mode: Modes
-    model: str = Field(default="", max_length=120)
-
-
-def new_pkce():
-    """Foundation only: callers must bind state/verifier to owner session, expiry and callback."""
-    verifier = secrets.token_urlsafe(64)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
-    return {"state": secrets.token_urlsafe(32), "verifier": verifier, "challenge": challenge, "method": "S256"}
+    model: str = Field(default='', max_length=120)
+    cloud_project: str = Field(default='', max_length=64)
+    location: str = Field(default='', max_length=64)
 
 
 def read_selection(path, project_id):
     with connect(path) as db:
-        if not db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone():
-            raise HTTPException(404, "Project not found")
-        row = db.execute("SELECT mode,model FROM ai_project_settings WHERE project_id=?", (project_id,)).fetchone()
-    return dict(row) if row else {"mode": "legacy", "model": ""}
+        if not db.execute('SELECT 1 FROM projects WHERE id=?', (project_id,)).fetchone():
+            raise HTTPException(404, 'Project not found')
+        row = db.execute('SELECT * FROM ai_project_settings WHERE project_id=?', (project_id,)).fetchone()
+    return dict(row) if row else {'mode': 'legacy', 'model': '', 'cloud_project': '', 'location': '', 'revision': 0}
 
 
-def save_selection(path, project_id, selection):
-    model = selection.model
-    if selection.mode in KEYS and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,119}", model):
-        raise HTTPException(422, "Invalid model identifier")
-    if selection.mode not in KEYS and model:
-        raise HTTPException(422, "Model must be empty for this mode")
-    reject_secrets(model, configured=[os.getenv(k, "") for k in (*KEYS.values(), "APP_TOKEN", "LLM_API_KEY", "OPENAI_API_KEY", "CODING_GITHUB_TOKEN", "CODEX_API_KEY")])
+def _validate_selection(mode, model, cloud_project, location):
+    if mode in KEYS and not re.fullmatch(MODEL, model):
+        raise ValueError('Invalid model identifier')
+    if mode == CHATGPT and model and not re.fullmatch(MODEL, model):
+        raise ValueError('Invalid ChatGPT model identifier')
+    if mode in ('legacy', 'disabled') and model:
+        raise ValueError('Model must be empty for this mode')
+    if mode == VERTEX:
+        if not (re.fullmatch(VERTEX_MODEL, model) and re.fullmatch(CLOUD_PROJECT, cloud_project)
+                and re.fullmatch(LOCATION, location)):
+            raise ValueError('Vertex requires a valid model, Google Cloud project and location')
+    elif cloud_project or location:
+        raise ValueError('Cloud project and location are only valid for Vertex')
+    reject_context((model, cloud_project, location))
+
+
+def save_selection(path, project_id, selection, *, disconnect=False):
+    try:
+        _validate_selection(selection.mode, selection.model, selection.cloud_project, selection.location)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    tokens, revoke_status = None, None
     with connect(path) as db:
-        db.execute("BEGIN IMMEDIATE")
-        if not db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone():
-            raise HTTPException(404, "Project not found")
-        db.execute("INSERT INTO ai_project_settings(project_id,mode,model) VALUES(?,?,?) ON CONFLICT(project_id) DO UPDATE SET mode=excluded.mode,model=excluded.model", (project_id, selection.mode, model))
+        db.execute('BEGIN IMMEDIATE')
+        if not db.execute('SELECT 1 FROM projects WHERE id=?', (project_id,)).fetchone():
+            raise HTTPException(404, 'Project not found')
+        previous = db.execute('SELECT mode FROM ai_project_settings WHERE project_id=?', (project_id,)).fetchone()
+        if previous is not None and previous['mode'] != selection.mode:
+            if disconnect and previous['mode'] == CHATGPT:
+                try:
+                    row, tokens = oauth.read_tokens(db, project_id, CHATGPT, Vault())
+                    if row and row['refresh_claim']:
+                        # The saved token may no longer be the current renewable session.
+                        tokens, revoke_status = None, 'not_confirmed'
+                except ConfigurationError:
+                    revoke_status = 'not_confirmed'
+            elif disconnect and previous['mode'] == VERTEX:
+                revoke_status = 'local_only'
+            db.execute('DELETE FROM ai_oauth_tokens WHERE project_id=?', (project_id,))
+        db.execute('DELETE FROM ai_oauth_attempts WHERE project_id=?', (project_id,))
+        db.execute('''INSERT INTO ai_project_settings(project_id,mode,model,revision,cloud_project,location)
+            VALUES(?,?,?,1,?,?) ON CONFLICT(project_id) DO UPDATE SET mode=excluded.mode,model=excluded.model,
+            revision=ai_project_settings.revision+1,cloud_project=excluded.cloud_project,location=excluded.location''',
+            (project_id, selection.mode, selection.model, selection.cloud_project, selection.location))
+    if tokens:
+        try:
+            revoke_chatgpt(tokens)
+            revoke_status = 'revoked'
+        except (ConfigurationError, ProviderError):
+            revoke_status = 'not_confirmed'
+    return revoke_status
+
+
+def _resolve(path, project_id, selection, *, inference, refresh):
+    mode, model = selection['mode'], selection['model']
+    revision = selection['revision']
+    if mode == 'legacy':
+        return replace(ModelSettings.from_env(), route_revision=revision)
+    if mode == 'disabled':
+        raise ConfigurationError('AI disconnected for this project')
+    try:
+        _validate_selection(mode, model, selection['cloud_project'], selection['location'])
+    except HTTPException:
+        raise SensitiveConfigurationError('BLOCKED: sensitive project model configuration') from None
+    except ValueError:
+        raise ConfigurationError('BLOCKED: invalid project model configuration') from None
+    if mode in KEYS:
+        key = os.getenv(KEYS[mode], '')
+        if not key or key != key.strip():
+            raise ConfigurationError('BLOCKED: provider API key is not configured')
+        env = dict(os.environ)
+        env.update(LLM_PROVIDER='openai' if mode == 'openai_key' else 'openai-compatible', LLM_API_KEY=key, LLM_MODEL=model)
+        if mode == 'gemini_key':
+            env['LLM_BASE_URL'] = 'https://generativelanguage.googleapis.com/v1beta/openai'
+        settings = ModelSettings.from_env(env)
+        return replace(settings, provider='gemini' if mode == 'gemini_key' else 'openai', route_revision=revision)
+    if mode not in OAUTH_MODES:
+        raise ConfigurationError('BLOCKED: unknown project provider')
+    token_id, tokens, refresh_required = oauth.credentials(
+        path, project_id, selection, refresh=refresh and (mode != CHATGPT or not inference),
+        inspect=not inference and not refresh or mode == CHATGPT and inference)
+    if mode == CHATGPT and inference:
+        raise ConfigurationError(CHATGPT_BUDGET_BLOCK)
+    timeout, maximum = read_limits(os.environ)
+    if mode == CHATGPT:
+        base_url, provider = 'https://api.openai.com/v1', 'chatgpt'
+    else:
+        location = selection['location']
+        host = 'aiplatform.googleapis.com' if location == 'global' else f'{location}-aiplatform.googleapis.com'
+        base_url, provider = f"https://{host}/v1/projects/{selection['cloud_project']}/locations/{location}", 'vertex'
+    try:
+        reject_context((model, selection['location'], selection['cloud_project']), additional=(tokens['access_token'], tokens['refresh_token']))
+    except HTTPException:
+        raise SensitiveConfigurationError('BLOCKED: sensitive project model configuration') from None
+    return ModelSettings(provider, base_url, model, tokens['access_token'], timeout, maximum, route_revision=revision,
+                         route_token_id=token_id, extra_credentials=(tokens['refresh_token'],),
+                         oauth_refresh_required=refresh_required)
 
 
 def resolve_settings(path, project_id):
-    selected = read_selection(path, project_id)
-    mode = selected["mode"]
-    if mode == "legacy":
-        return ModelSettings.from_env()
-    if mode not in KEYS:
-        raise ConfigurationError(BLOCKED.get(mode, "Invalid project AI configuration"))
-    key = os.getenv(KEYS[mode], "")
-    if not key or key != key.strip():
-        raise ConfigurationError("BLOCKED: provider API key is not configured")
-    # Reuse the existing validated model/key boundary, including owner/PAT rejection.
-    env = dict(os.environ)
-    env.update(LLM_PROVIDER="openai" if mode == "openai_key" else "openai-compatible",
-               LLM_API_KEY=key, LLM_MODEL=selected["model"])
-    if mode == "gemini_key":
-        env["LLM_BASE_URL"] = "https://generativelanguage.googleapis.com/v1beta/openai"
-    settings = ModelSettings.from_env(env)
-    return replace(settings, provider="gemini") if mode == "gemini_key" else settings
+    return _resolve(path, project_id, read_selection(path, project_id), inference=True, refresh=True)
+
+
+def assert_route_current(db, project_id, settings):
+    row = db.execute('SELECT revision FROM ai_project_settings WHERE project_id=?', (project_id,)).fetchone()
+    if (row['revision'] if row else 0) != settings.route_revision:
+        raise HTTPException(409, 'Project provider changed before dispatch')
+    if settings.route_token_id is not None and not db.execute('''SELECT 1 FROM ai_oauth_tokens
+        WHERE project_id=? AND token_id=? AND refresh_claim IS NULL''', (project_id, settings.route_token_id)).fetchone():
+        raise HTTPException(409, 'Project OAuth credentials changed before dispatch')
 
 
 def status(path, project_id):
     selected = read_selection(path, project_id)
+    mode = selected['mode']
+    public = {key: selected[key] for key in ('mode', 'model', 'cloud_project', 'location')}
     try:
-        settings = resolve_settings(path, project_id)
-    except ConfigurationError:
-        return {**selected, "configured": False, "status": "disconnected" if selected["mode"] == "disabled" else "blocked",
-                "reason": BLOCKED.get(selected["mode"], "Missing or invalid provider/model configuration")}
-    return {**selected, "configured": True, "status": "configured_unverified", "provider": settings.provider, "resolved_model": settings.model}
+        reject_context(public)
+    except HTTPException:
+        public.update(model='', cloud_project='', location='')
+    try:
+        settings = _resolve(path, project_id, selected, inference=False, refresh=False)
+    except ConfigurationError as error:
+        if isinstance(error, SensitiveConfigurationError):
+            public.update(model='', cloud_project='', location='')
+        return {**public, 'configured': False, 'status': 'disconnected' if mode == 'disabled' else 'blocked', 'reason': str(error)}
+    if mode == CHATGPT:
+        return {**public, 'configured': False, 'status': 'authorized_inference_blocked', 'reason': CHATGPT_BUDGET_BLOCK,
+                'provider': 'chatgpt', 'resolved_model': settings.model}
+    readiness = 'refresh_required' if settings.oauth_refresh_required else (
+        'authorized_unverified' if mode == VERTEX else 'configured_unverified')
+    return {**public, 'configured': True, 'status': readiness,
+            'provider': settings.provider, 'resolved_model': settings.model}
 
 
 def probe(settings):
-    """Metadata-only check, no generation; never forward credentials on redirects."""
-    if settings.provider == "openai" and settings.base_url == "https://api.openai.com/v1":
-        url = settings.base_url + "/models/" + quote(settings.model, safe="")
-        headers = {"Authorization": "Bearer " + settings.api_key}
-    elif settings.provider == "gemini":
-        url = "https://generativelanguage.googleapis.com/v1beta/models/" + quote(settings.model, safe="")
-        headers = {"x-goog-api-key": settings.api_key}
+    """Check bounded metadata at the configured official provider only."""
+    provider, model = settings.provider, settings.model
+    headers = {'Authorization': 'Bearer ' + settings.api_key}
+    if provider == 'openai' and settings.base_url == 'https://api.openai.com/v1':
+        url = settings.base_url + '/models/' + quote(model, safe='')
+    elif provider == 'gemini':
+        url = 'https://generativelanguage.googleapis.com/v1beta/models/' + quote(model, safe='')
+        headers = {'x-goog-api-key': settings.api_key}
+    elif provider == 'chatgpt':
+        url = 'https://api.openai.com/v1/models'
+    elif provider == 'vertex':
+        return {'status': 'blocked', 'reason': 'Vertex IAM/model access requires an authorized inference test'}
     else:
-        return {"status": "blocked", "reason": "Metadata check is not supported for this provider"}
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        return {'status': 'blocked', 'reason': 'Metadata check is not supported for this provider'}
     try:
-        with opener.open(urllib.request.Request(url, headers=headers), timeout=15) as response:
-            if response.status == 200:
-                return {"status": "metadata_verified", "reason": "Model metadata accessible; inference not tested"}
-    except urllib.error.HTTPError as error:
-        code = error.code
-        error.close()
-        return {"status": "error", "reason": "Provider HTTP " + str(code)}
-    except (OSError, urllib.error.URLError, ValueError):
-        pass
-    return {"status": "error", "reason": "Provider metadata check failed"}
+        body = json_response(url, headers, limit=262144)
+    except ProviderError as error:
+        return {'status': 'error', 'reason': SAFE_PROVIDER_ERRORS.get(error.code, 'Provider metadata check failed')}
+    if provider == 'openai':
+        accepted = body.get('id') == model and body.get('object') == 'model'
+    elif provider == 'gemini':
+        methods = body.get('supportedGenerationMethods')
+        accepted = body.get('name') == 'models/' + model and isinstance(methods, list) and 'generateContent' in methods
+    else:
+        models = body.get('models')
+        accepted = isinstance(models, list) and any(isinstance(info, dict) and info.get('slug') == model
+                                                    and info.get('visibility') == 'list' for info in models)
+    if not accepted:
+        return {'status': 'error', 'reason': 'Provider response did not verify this model'}
+    return {'status': 'metadata_verified', 'reason': 'Model metadata accessible; inference unverified'}
 
 
-@router.get("")
+def _owner(principal, project_id):
+    authorize(principal, project_id, write=True)
+    owner_only(principal)
+
+
+@router.get('')
 def get_connection(request: Request, project_id: ProjectId, principal: Identity):
     authorize(principal, project_id)
     return status(request.app.state.db_path, project_id)
 
 
-@router.put("")
+@router.put('')
 def put_connection(request: Request, project_id: ProjectId, principal: Identity, selection: Selection):
-    authorize(principal, project_id, write=True)
-    owner_only(principal)
-    save_selection(request.app.state.db_path, project_id, selection)
-    return status(request.app.state.db_path, project_id)
+    _owner(principal, project_id)
+    path = request.app.state.db_path
+    revoke_status = save_selection(path, project_id, selection, disconnect=selection.mode == 'disabled')
+    return {**status(path, project_id), 'upstream_revocation': revoke_status}
 
 
-@router.delete("")
-def disconnect(request: Request, project_id: ProjectId, principal: Identity):
-    authorize(principal, project_id, write=True)
-    owner_only(principal)
-    save_selection(request.app.state.db_path, project_id, Selection(mode="disabled"))
-    return status(request.app.state.db_path, project_id)
+@router.delete('')
+def disconnect_connection(request: Request, project_id: ProjectId, principal: Identity):
+    _owner(principal, project_id)
+    path = request.app.state.db_path
+    revoke_status = save_selection(path, project_id, Selection(mode='disabled'), disconnect=True)
+    return {**status(path, project_id), 'upstream_revocation': revoke_status}
 
 
-@router.post("/check")
+@router.post('/check')
 def check_connection(request: Request, project_id: ProjectId, principal: Identity):
-    authorize(principal, project_id)
-    owner_only(principal)
+    _owner(principal, project_id)
+    path = request.app.state.db_path
+    selected = read_selection(path, project_id)
     try:
-        settings = resolve_settings(request.app.state.db_path, project_id)
-    except ConfigurationError:
-        return status(request.app.state.db_path, project_id)
+        settings = _resolve(path, project_id, selected, inference=False, refresh=True)
+    except ConfigurationError as error:
+        return {'status': 'blocked', 'reason': str(error)}
     return probe(settings)
+
+
+def _origin(request):
+    parts = urlsplit(str(request.base_url))
+    return f'{parts.scheme}://{parts.netloc}'
+
+
+@router.post('/oauth/start')
+def start_oauth(request: Request, response: Response, project_id: ProjectId, principal: Identity):
+    _owner(principal, project_id)
+    path = request.app.state.db_path
+    selected = read_selection(path, project_id)
+    try:
+        _validate_selection(selected['mode'], selected['model'], selected['cloud_project'], selected['location'])
+        url, name, cookie = oauth.start(path, project_id, selected, _origin(request))
+    except (ConfigurationError, ValueError) as error:
+        raise HTTPException(503, str(error)) from None
+    response.set_cookie(name, cookie, max_age=oauth.ATTEMPT_TTL, httponly=True, samesite='lax', path=CALLBACK)
+    return {'authorize_url': url}
+
+
+class OAuthCallbackLogGuard:
+    """Remove callback query data from the ASGI scope used by Uvicorn access logs."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] == 'http' and scope['path'].rstrip('/') == CALLBACK:
+            query = scope.get('query_string', b'')
+            scope['query_string'] = b''
+            scope.setdefault('state', {})['oauth_query'] = query if len(query) <= 12288 else b''
+        await self.app(scope, receive, send)
+
+
+@router.get('/oauth/callback', include_in_schema=False)
+def oauth_callback(request: Request):
+    name = ''
+    try:
+        parsed = parse_qs(request.state.oauth_query.decode('ascii'), max_num_fields=12, keep_blank_values=True)
+        if any(len(values) != 1 for values in parsed.values()):
+            raise ValueError()
+        fields = {key: values[0] for key, values in parsed.items()}
+        state = fields.get('state', '')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{43}', state):
+            raise ValueError()
+        name = oauth.cookie_name(state)
+        oauth.complete(request.app.state.db_path, state, request.cookies.get(name, ''), _origin(request),
+                       code=fields.get('code', ''), provider_error=fields.get('error', ''),
+                       client_id=fields.get('client_id', ''))
+    except (ValueError, ProviderError):
+        pass
+    response = RedirectResponse('/api/ai-connections/oauth/done', status_code=303, headers={'Referrer-Policy': 'no-referrer'})
+    if name:
+        response.delete_cookie(name, path=CALLBACK, httponly=True, samesite='lax')
+    return response
+
+
+@router.get('/oauth/done', include_in_schema=False)
+def oauth_done():
+    return HTMLResponse('<!doctype html><html lang="vi"><meta charset="utf-8"><title>Cấu hình AI</title>'
+                        '<p>Quay lại tab AIBotManh và xem kết quả ở mục Cấu hình AI.</p></html>',
+                        headers={'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'"})

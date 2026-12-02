@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-02 — AI Connections theo dự án
+
+- Bổ sung ChatGPT/Google OAuth local, mã hóa access/refresh token, migration schema v10, callback che query khỏi access log và refresh claim/coi kết quả mơ hồ là cần uỷ quyền lại. OpenAI/Gemini API key giữ lựa chọn hiện có.
+- Thêm adapter Vertex, kiểm hợp đồng SSE ChatGPT, gắn router vào giới hạn ngân sách/dispatch hiện hành. Trạng thái live ghi tại [AI_CONNECTIONS](docs/AI_CONNECTIONS.md). ChatGPT inference còn BLOCKED do preview thiếu giới hạn token đầu ra bắt buộc.
+- Kiểm trên môi trường tạm **129 regression, 31 HTTP và 32 Chrome checks**. Provider/OAuth fixture có nhãn. Rà soát độc lập bảo mật, phân quyền và tách dữ liệu dự án.
+
 ## 2026-11-30 — Coding agent owner và GitHub Draft PR workflow
 
 - Thêm coding API/schema v9/registry external, policy/quota/idempotency/diagnostics, UI Lập trình và token GitHub có che trong launcher. Workflow chính thức Codex được pin, provider Vilao mặc định/OpenAI tùy chọn, skill riêng và controller hash/path/snapshot/validation/publisher tách runner. Không tự merge/deploy hoặc chạy candidate trên máy người dùng.
@@ -139,6 +145,3 @@
 - Audit V1, kiểm tra môi trường và nghiên cứu nguồn chính thức; thêm kiến trúc, tiêu chí nghiệm thu, roadmap P0–P3, hướng dẫn Codex và workflow VIMICRO.
 - Sửa nền xác thực/validation/database lifecycle/project scope/review; thêm provider boundary, task recovery/fencing, migration và SQLite backup/restore.
 - Thêm dependency wheel/hash locks, công cụ kiểm tra repository và bộ kiểm thử. Báo cáo khởi tạo: 20 regression và 8 HTTP smoke checks qua; không dùng kết quả mock để tuyên bố năng lực AI/Research/SEO thật.
-
-## AI Connections — draft UNVERIFIED
-- Add project-scoped provider selection, API key environment references, metadata check and dashboard. OAuth BLOCKED; integration tests not run. See docs/AI_CONNECTIONS.md.

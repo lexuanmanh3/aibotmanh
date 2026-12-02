@@ -106,9 +106,24 @@ def initialize(path: Path):
                state TEXT NOT NULL,dispatched_at REAL,actual_input_tokens INTEGER,actual_output_tokens INTEGER,
                model TEXT NOT NULL,provider TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
         ]
-        statements.append("CREATE TABLE IF NOT EXISTS ai_project_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),mode TEXT NOT NULL,model TEXT NOT NULL)")
+        statements.extend([
+            """CREATE TABLE IF NOT EXISTS ai_project_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+               mode TEXT NOT NULL,model TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,
+               cloud_project TEXT NOT NULL DEFAULT '',location TEXT NOT NULL DEFAULT '')""",
+            """CREATE TABLE IF NOT EXISTS ai_oauth_host(id INTEGER PRIMARY KEY CHECK(id=1),host_id TEXT NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS ai_oauth_attempts(project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+               mode TEXT NOT NULL,state_hash TEXT NOT NULL UNIQUE,selection_revision INTEGER NOT NULL,
+               expires_at REAL NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,sealed BLOB NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS ai_oauth_tokens(project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+               mode TEXT NOT NULL,token_id TEXT NOT NULL,sealed BLOB NOT NULL,refresh_claim TEXT)""",
+        ])
         for statement in statements:
             connection.execute(statement)
+        selection_columns = {row[1] for row in connection.execute("PRAGMA table_info(ai_project_settings)")}
+        for column in ("revision INTEGER NOT NULL DEFAULT 0", "cloud_project TEXT NOT NULL DEFAULT ''",
+                       "location TEXT NOT NULL DEFAULT ''"):
+            if column.split()[0] not in selection_columns:
+                connection.execute("ALTER TABLE ai_project_settings ADD COLUMN " + column)
         task_columns = {row[1] for row in connection.execute("PRAGMA table_info(tasks)")}
         for column in ("run_token TEXT", "started_at INTEGER"):
             if column.split()[0] not in task_columns:

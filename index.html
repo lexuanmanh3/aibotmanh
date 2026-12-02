@@ -59,7 +59,39 @@
       <section id="view-approvals" data-page hidden><section class="panel"><h2>Approval có version binding</h2><p class="muted">Approval không phải receipt đã xuất bản. Đọc bản nháp và duyệt ở chi tiết nhiệm vụ.</p><div id="approvals"></div></section></section>
       <section id="view-costs" data-page hidden><div id="budget-stats" class="cards"></div><section class="panel"><h2>Usage thực / chưa biết</h2><p class="muted">Không có bảng giá đã xác minh. Chi phí tiền tệ hiển thị “chưa tính”, không ghi 0 giả.</p><div id="usage" class="table-scroll"></div></section></section>
       <section id="view-logs" data-page hidden><section class="panel"><h2>Timeline của dự án</h2><div id="logs" class="timeline"></div><div class="pager"><button id="logs-prev">Trang trước</button><button id="logs-next">Trang sau</button></div></section></section>
-      <section id="view-ai-connections" data-page hidden><section class="panel"><h2>Kết nối AI theo dự án</h2><p id="ai-connection-status"></p><p class="muted">API key do owner cấu hình trong môi trường server; không nhập hoặc hiển thị key trên dashboard. OAuth đang BLOCKED; chưa có luồng token an toàn.</p><form id="ai-connection-form"><label for="ai-mode">Phương thức</label><select id="ai-mode"><option value="legacy">Cấu hình launcher hiện tại</option><option value="openai_key">OpenAI API key</option><option value="gemini_key">Gemini AI Studio API key</option><option value="chatgpt_oauth">ChatGPT OAuth (BLOCKED)</option><option value="vertex_oauth">Google Vertex OAuth (BLOCKED)</option><option value="disabled">Ngắt kết nối</option></select><label for="ai-model">Model ID (chỉ phương thức API key)</label><input id="ai-model" maxlength="120"><button id="save-ai-connection">Lưu cấu hình / kết nối lại</button></form><div class="actions"><button id="check-ai-connection">Kiểm tra quyền đọc model</button><button id="disconnect-ai-connection">Ngắt kết nối dự án</button></div></section></section>
+      <section id="view-ai-connections" data-page hidden>
+        <section class="panel">
+          <h2>Kết nối AI theo dự án</h2>
+          <p id="ai-connection-status" role="status"></p>
+          <form id="ai-connection-form">
+            <label for="ai-mode">Phương thức</label>
+            <select id="ai-mode">
+              <option value="legacy">Cấu hình launcher hiện tại</option>
+              <option value="openai_key">OpenAI API key</option>
+              <option value="gemini_key">Gemini AI Studio API key</option>
+              <option value="chatgpt_oauth">ChatGPT OAuth</option>
+              <option value="vertex_oauth">Google Vertex OAuth</option>
+              <option value="disabled">Ngắt kết nối</option>
+            </select>
+            <label for="ai-model">Model ID</label>
+            <input id="ai-model" maxlength="120">
+            <div id="ai-vertex-settings" hidden>
+              <label for="ai-cloud-project">Google Cloud Project ID hoặc Project Number</label>
+              <input id="ai-cloud-project" maxlength="64">
+              <label for="ai-location">Vị trí Vertex AI</label>
+              <input id="ai-location" maxlength="64" placeholder="global">
+            </div>
+            <button id="save-ai-connection">Lưu cấu hình</button>
+          </form>
+          <div class="actions">
+            <button id="start-ai-oauth" hidden>Chuẩn bị uỷ quyền OAuth</button>
+            <a id="open-ai-oauth" target="_blank" rel="noopener noreferrer" hidden></a>
+            <button id="check-ai-connection">Kiểm tra quyền đọc model</button>
+            <button id="disconnect-ai-connection">Ngắt kết nối dự án</button>
+          </div>
+          <p class="muted">Owner cấu hình API key trong môi trường server. Với OAuth, giữ tab này mở khi uỷ quyền ở tab mới.</p>
+        </section>
+      </section>
       <section id="view-settings" data-page hidden><div class="split"><section class="panel"><h2>Cấu hình hiện tại</h2><div id="settings-summary"></div><button id="pause-project">Tạm dừng dự án</button></section><section class="panel"><h2>Ngân sách project</h2><p class="muted">Giới hạn request và output token trên vòng đời project; chưa là ngân sách tiền tệ.</p><form id="budget-form"><label for="request-limit">Request limit</label><input id="request-limit" type="number" min="0" max="1000000" required><label for="token-limit">Output token limit</label><input id="token-limit" type="number" min="0" max="1000000000" required><div class="actions"><button id="save-budget" class="primary">Lưu giới hạn</button></div></form><div class="actions"><button id="toggle-generation">Tắt tạo draft</button></div></section></div></section>
       <section id="view-diagnostics" data-page hidden><section class="panel"><h2>Agent kiểm tra hệ thống</h2><p class="muted">Đọc trạng thái thực trong snapshot database, kiểm tra lease, ngân sách, integrity và secret patterns. Không gọi AI, không tự sửa dữ liệu. Tối đa một lần mỗi 30 giây/project.</p><button id="run-system-check" class="primary">Chạy kiểm tra</button><div id="system-check-reports"></div></section></section>
       <section id="view-research" data-page hidden>

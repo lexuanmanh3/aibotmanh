@@ -8,11 +8,11 @@ import time
 
 from fastapi import HTTPException
 
-from aibotmanh.policy import dispatch_chat_reservation, reserve_chat, settle_chat
-from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS, create_provider, normalized_usage
+from aibotmanh.policy import dispatch_chat_reservation, require_tool, reserve_chat, settle_chat
+from aibotmanh.providers import ConfigurationError, ProviderError, SAFE_PROVIDER_ERRORS, create_provider, normalized_usage
 from aibotmanh.queue import is_paused
 from aibotmanh.registry import build_context
-from aibotmanh.sensitive import reject_secrets
+from aibotmanh.sensitive import reject_context, reject_secrets
 from aibotmanh.storage import connect
 from aibotmanh.tasks import project_exists
 
@@ -43,13 +43,14 @@ class ChatService:
             return [dict(row) for row in rows]
 
     def send(self, project_id: int, message: str, actor_role: str):
+        from aibotmanh.ai_connections import assert_route_current, resolve_settings
         reject_secrets(message)
         with connect(self.path) as db:
             project_exists(db, project_id)
             if is_paused(db, project_id):
                 raise HTTPException(409, "Project is paused")
+            require_tool(db, project_id, 'draft.generate')
         try:
-            from aibotmanh.ai_connections import resolve_settings
             settings = resolve_settings(self.path, project_id)
             settings = replace(settings, max_tokens=min(settings.max_tokens, MAX_CHAT_OUTPUT_TOKENS))
             provider = create_provider(settings)
@@ -63,6 +64,7 @@ class ChatService:
             project_exists(db, project_id)
             if is_paused(db, project_id):
                 raise HTTPException(409, "Project is paused")
+            assert_route_current(db, project_id, settings)
             reserve_chat(db, run_token, project_id, settings)
             context = build_context(db, project_id, {"request": message})
             recent = db.execute(
@@ -75,7 +77,7 @@ class ChatService:
             redacted_history = 0
             for row in recent:
                 try:
-                    reject_secrets(row["content"])
+                    reject_secrets(row["content"], additional=settings.credentials)
                 except HTTPException:
                     redacted_history += 1
                     continue
@@ -85,16 +87,10 @@ class ChatService:
                 selected_history.append({"role": row["role"], "content": row["content"]})
                 used_bytes += size
             selected_history.reverse()
-            payload = json.dumps(
-                {
-                    **context,
-                    "recent_chat_chronological": selected_history,
-                    "redacted_history_messages": redacted_history,
-                    "user_message": message,
-                },
-                ensure_ascii=False,
-            )
-            reject_secrets(payload)
+            prompt = {**context, 'recent_chat_chronological': selected_history,
+                      'redacted_history_messages': redacted_history, 'user_message': message}
+            reject_context(prompt, additional=settings.credentials)
+            payload = json.dumps(prompt, ensure_ascii=False)
             user_id = db.execute(
                 """INSERT INTO chat_messages(project_id,role,content,model,actor_role,created_at)
                    VALUES(?, 'user', ?, '', ?, ?)""",
@@ -110,7 +106,7 @@ class ChatService:
         try:
             reply = provider.generate(messages)
             try:
-                reject_secrets(reply)
+                reject_secrets(reply, additional=settings.credentials)
             except HTTPException:
                 raise ProviderError("Unsafe model output rejected", "unsafe_output") from None
         except ProviderError as error:

@@ -1,9 +1,11 @@
 # Tiến độ AIBotManh
 
-## AI Connections — UNVERIFIED partial draft
+## AI Connections — 2026-12-02
 
-Project provider/model selection, API key environment references, metadata check, disconnect and dashboard implemented in draft. OAuth remains BLOCKED; no token exchange or vault. Tests written but not run. See [AI_CONNECTIONS](docs/AI_CONNECTIONS.md) for Codex handoff.
-
+- Hoàn thiện uỷ quyền OAuth local theo dự án từ bản bàn giao `edec2b9`, gồm PKCE S256, callback một lần gắn browser/owner/revision, xác minh định danh ChatGPT, Google OAuth và adapter Vertex. Kho token/PKCE dùng AES-256-GCM với khóa ngoài SQLite. Migration additive schema v10 nâng cấp được cả v9 và v10 bản đầu.
+- Router áp dụng cho Chat và 4 agent text draft Content/Research/SEO/QA, gồm task chạy worker. Reviewer độc lập tái hiện và kiểm lại lỗi rò rỉ metadata/credential, đổi cấu hình trước dispatch, log callback và lỗi HTTP upstream. Kiểm metadata xác thực cả tên lẫn response schema.
+- Kiểm thực tế trên macOS ARM64/Python 3.14: **129 regression, 31 HTTP loopback và 32 Chrome headless checks**. OAuth exchange/refresh/revoke và inference trong test dùng fixture. Kiểm migration lặp lại, backup/restore, integrity/FK và scope.
+- **Live BLOCKED:** Vertex cần OAuth client, consent, API/billing, `IAM` và một inference được owner cho phép. ChatGPT cần uỷ quyền thật, còn routing inference BLOCKED theo giới hạn preview về `max_output_tokens`. Thiết lập, bảo mật và giới hạn tại [AI_CONNECTIONS](docs/AI_CONNECTIONS.md).
 
 ## C01 — Coding agent GitHub và lựa chọn Vilao
 
