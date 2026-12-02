@@ -89,7 +89,7 @@ class ModelSettings:
         from fastapi import HTTPException
         from aibotmanh.sensitive import reject_secrets
         try:
-            reject_secrets(model+'\n'+unquote(base_url),configured=[environ.get(name,'') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY','CODING_GITHUB_TOKEN','CODEX_API_KEY')])
+            reject_secrets(model+'\n'+unquote(base_url),configured=[environ.get(name,'') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY','CODING_GITHUB_TOKEN','CODEX_API_KEY','AIBOTMANH_OPENAI_API_KEY','AIBOTMANH_GEMINI_API_KEY')])
         except HTTPException:
             raise ConfigurationError('Sensitive credential detected in model identifier or endpoint') from None
         owner=environ.get('APP_TOKEN','')

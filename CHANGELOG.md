@@ -139,3 +139,6 @@
 - Audit V1, kiểm tra môi trường và nghiên cứu nguồn chính thức; thêm kiến trúc, tiêu chí nghiệm thu, roadmap P0–P3, hướng dẫn Codex và workflow VIMICRO.
 - Sửa nền xác thực/validation/database lifecycle/project scope/review; thêm provider boundary, task recovery/fencing, migration và SQLite backup/restore.
 - Thêm dependency wheel/hash locks, công cụ kiểm tra repository và bộ kiểm thử. Báo cáo khởi tạo: 20 regression và 8 HTTP smoke checks qua; không dùng kết quả mock để tuyên bố năng lực AI/Research/SEO thật.
+
+## AI Connections — draft UNVERIFIED
+- Add project-scoped provider selection, API key environment references, metadata check and dashboard. OAuth BLOCKED; integration tests not run. See docs/AI_CONNECTIONS.md.

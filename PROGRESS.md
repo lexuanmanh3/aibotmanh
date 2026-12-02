@@ -1,5 +1,10 @@
 # Tiến độ AIBotManh
 
+## AI Connections — UNVERIFIED partial draft
+
+Project provider/model selection, API key environment references, metadata check, disconnect and dashboard implemented in draft. OAuth remains BLOCKED; no token exchange or vault. Tests written but not run. See [AI_CONNECTIONS](docs/AI_CONNECTIONS.md) for Codex handoff.
+
+
 ## C01 — Coding agent GitHub và lựa chọn Vilao
 
 - Đã triển khai schema v9, API owner-only/project scope, tab Lập trình, launcher có trường GitHub token riêng; coding default-off, quota 24h/idempotency/pause và đối soát GitHub. Generator Codex, validator và publisher chạy VM tách riêng, chỉ tạo branch mới + Draft PR.

@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 @contextmanager
@@ -106,6 +106,7 @@ def initialize(path: Path):
                state TEXT NOT NULL,dispatched_at REAL,actual_input_tokens INTEGER,actual_output_tokens INTEGER,
                model TEXT NOT NULL,provider TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
         ]
+        statements.append("CREATE TABLE IF NOT EXISTS ai_project_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),mode TEXT NOT NULL,model TEXT NOT NULL)")
         for statement in statements:
             connection.execute(statement)
         task_columns = {row[1] for row in connection.execute("PRAGMA table_info(tasks)")}

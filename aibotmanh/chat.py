@@ -49,7 +49,8 @@ class ChatService:
             if is_paused(db, project_id):
                 raise HTTPException(409, "Project is paused")
         try:
-            settings = ModelSettings.from_env()
+            from aibotmanh.ai_connections import resolve_settings
+            settings = resolve_settings(self.path, project_id)
             settings = replace(settings, max_tokens=min(settings.max_tokens, MAX_CHAT_OUTPUT_TOKENS))
             provider = create_provider(settings)
         except ConfigurationError as error:

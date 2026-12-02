@@ -18,6 +18,7 @@
     research:['Research / SEO','Đọc URL công khai được owner cho phép; giữ provenance và trạng thái thiếu nguồn.'],
     coding:['Lập trình / Coding','Coding trên runner riêng, kiểm thử và Draft PR để duyệt.'],
     testing:['Bắt đầu test','Các bước dùng API và dữ liệu thật; trạng thái bên dưới là quan sát, không phải kết quả nghiệm thu tự động.'],
+    'ai-connections':['Cấu hình AI','Provider và model theo dự án; không tự chuyển provider.'],
     settings:['Cài đặt','Trạng thái cấu hình, quyền công cụ, pause và giới hạn project.']
   };
   const canWrite = () => state.me && (state.me.owner || state.me.role === 'editor');
@@ -159,6 +160,10 @@
       for(const text of item.report.limitations||[])card.append(element('small',text));
       return card;
     }):[empty('Chưa có báo cáo kiểm tra cho dự án này.')]));
+    const ai=data.settings.ai_connection;
+    $('ai-connection-status').textContent=ai.status+' · '+(ai.reason||ai.resolved_model||'');
+    if($('ai-connection-form').dataset.project!==String(overview.project_id)){ $('ai-mode').value=ai.mode; $('ai-model').value=ai.model; $('ai-connection-form').dataset.project=String(overview.project_id); }
+    for(const id of ['ai-mode','ai-model','save-ai-connection','check-ai-connection','disconnect-ai-connection'])$(id).disabled=!state.me.owner;
     $('settings-summary').replaceChildren(element('p','Model: '+(data.settings.provider.configured?data.settings.provider.provider+' / '+data.settings.provider.model:'Chưa cấu hình')),element('p','Worker lease: '+data.settings.runtime.worker_lease_seconds+' giây'),element('p','HTTP body limit: '+data.settings.runtime.max_body_bytes+' bytes'),element('p','Draft generation: '+(data.permissions['draft.generate']?'được phép':'bị tắt')),element('small','Không hiển thị secret hoặc credential hash.'));
     if(document.activeElement!==$('request-limit'))$('request-limit').value=budget.request_limit;
     if(document.activeElement!==$('token-limit'))$('token-limit').value=budget.output_token_limit;
@@ -249,6 +254,9 @@
   submit('memory-form',async()=>{const project=state.project;await api('memory',{project_id:project,content:$('memory').value});if(state.project===project)$('memory').value='';state.memoryOffset=0;await refresh();});
   submit('knowledge-form',async()=>{const project=state.project;await api('knowledge?project_id='+project,{title:$('knowledge-title').value,kind:$('knowledge-kind').value,source_label:$('knowledge-source').value,source_url:$('knowledge-url').value,content:$('knowledge-content').value});if(state.project===project)for(const id of ['knowledge-title','knowledge-source','knowledge-url','knowledge-content'])$(id).value='';await refresh();notify('Đã tạo candidate. Chưa được dùng như fact trước owner confirmation.');});
   submit('knowledge-search-form',async()=>{const project=state.project,query=$('knowledge-query').value;const results=await api('knowledge/search?project_id='+project+'&q='+encodeURIComponent(query));if(project!==state.project)return;$('knowledge-results').replaceChildren(...(results.length?results.map(result=>{const card=element('article',undefined,'task-card');card.append(element('h3',result.title),element('small',result.verification+' · '+result.source_status),element('pre',result.excerpt),element('p',result.content_hash,'hash'),action('Mở nguồn / versions',()=>openKnowledge(result.id)));return card;}):[empty('Không có Knowledge confirmed, còn hiệu lực khớp từ khóa.')]));});
+  submit('ai-connection-form',async()=>{const project=state.project;await api('ai-connections?project_id='+project,{mode:$('ai-mode').value,model:$('ai-model').value.trim()},'PUT');if(project===state.project){delete $('ai-connection-form').dataset.project;await refresh();}});
+  $('check-ai-connection').addEventListener('click',()=>safe(async()=>{const project=state.project;const result=await api('ai-connections/check?project_id='+project,{});if(project===state.project)notify(result.status+' · '+(result.reason||''));},$('check-ai-connection')));
+  $('disconnect-ai-connection').addEventListener('click',()=>safe(async()=>{const project=state.project;await api('ai-connections?project_id='+project,undefined,'DELETE');if(project===state.project){delete $('ai-connection-form').dataset.project;await refresh();}},$('disconnect-ai-connection')));
   submit('budget-form',async()=>{await api('projects/'+state.project+'/budget',{request_limit:Number($('request-limit').value),output_token_limit:Number($('token-limit').value)},'PUT');await refresh();notify('Đã lưu giới hạn project.');});
   $('pause-project').addEventListener('click',()=>safe(async()=>{await api('projects/'+state.project+'/pause',{paused:!state.data.overview.paused},'PUT');await refresh();},$('pause-project')));
   $('toggle-generation').addEventListener('click',()=>safe(async()=>{await api('projects/'+state.project+'/permissions',{tool:'draft.generate',enabled:!state.data.permissions['draft.generate']},'PUT');await refresh();},$('toggle-generation')));

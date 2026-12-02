@@ -57,7 +57,8 @@ class TaskService:
             if job is not None and (task["status"] != "running" or task["run_token"] != job["attempt_token"]):
                 raise HTTPException(409, "Worker attempt is stale")
         try:
-            settings = ModelSettings.from_env()
+            from aibotmanh.ai_connections import resolve_settings
+            settings = resolve_settings(self.path, project_id)
             settings = replace(settings, max_tokens=min(settings.max_tokens, agent.max_output_tokens))
             provider = create_provider(settings)
         except ConfigurationError as error:
