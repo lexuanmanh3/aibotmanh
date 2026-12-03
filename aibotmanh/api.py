@@ -23,7 +23,6 @@ from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY
 from aibotmanh.manager import resolve
-from aibotmanh.providers import ConfigurationError, ModelSettings
 from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
 from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import connect, initialize
@@ -54,8 +53,11 @@ def create_app(db_path: Path | None = None):
 
     app = FastAPI(title="AIBotManh", version="1.2.0", lifespan=lifespan)
     app.state.db_path = path
+    from aibotmanh.ai_connections import OAuthCallbackLogGuard, router as ai_router
+    app.include_router(ai_router)
     app.state.settings = settings
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
+    app.add_middleware(OAuthCallbackLogGuard)
     service = TaskService(path)
     queue = DurableQueue(path, settings.worker_lease_seconds)
     knowledge_service = KnowledgeService(path)
@@ -223,17 +225,15 @@ def create_app(db_path: Path | None = None):
 
     @app.get('/api/settings')
     def settings_status(project_id: ProjectId, principal: Identity):
+        from aibotmanh.ai_connections import status as ai_connection_status
         authorize(principal, project_id)
-        with connect(path) as connection:
-            project_exists(connection, project_id)
-        try:
-            model = ModelSettings.from_env()
-            provider = {'configured': True, 'provider': model.provider, 'model': model.model}
-        except ConfigurationError:
-            provider = {'configured': False, 'reason': 'Provider/model/key configuration is missing or invalid'}
+        ai = ai_connection_status(path, project_id)
+        provider = ({'configured': True, 'provider': ai['provider'], 'model': ai['resolved_model']} if ai['configured']
+                    else {'configured': False, 'reason': ai['reason']})
         return {'provider': provider, 'runtime': {'max_body_bytes': settings.max_body_bytes, 'worker_lease_seconds': settings.worker_lease_seconds,'run_mode':settings.run_mode},
                 'integrations': {name: {'status': 'unavailable', 'reason': 'Adapter not yet implemented/configured'}
                                  for name in ['web_search','gsc','ga4','serp','design','publishing','drive','zalo']},
+                'ai_connection': ai,
                 'public_crawl': {'status':'implemented_owner_policy_required','settings_endpoint':'/api/research/settings'}}
 
     @app.post("/api/projects")

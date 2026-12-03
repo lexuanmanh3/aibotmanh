@@ -31,8 +31,10 @@ async function main(){
   const modelPort=await listen(modelServer);
   const probe=http.createServer();const port=await listen(probe);await new Promise(resolve=>probe.close(resolve));
   const base='http://127.0.0.1:'+port;
-  const env={...process.env};for(const key of Object.keys(env))if(key.startsWith('LLM_')||key.startsWith('OPENAI_'))delete env[key];
+  const env={...process.env};for(const key of Object.keys(env))if(/^(LLM_|OPENAI_|AIBOTMANH_(OAUTH_|GOOGLE_|CHATGPT_OAUTH_|OPENAI_|GEMINI_))/.test(key))delete env[key];
   Object.assign(env,{APP_TOKEN:token,DB_PATH:path.join(temp,'browser.db'),LLM_PROVIDER:'openai-compatible',LLM_BASE_URL:'http://127.0.0.1:'+modelPort+'/v1',LLM_MODEL:'explicit-browser-test-fixture'});
+  Object.assign(env,{AIBOTMANH_OAUTH_ORIGIN:base,AIBOTMANH_OAUTH_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),
+    AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com'});
   server=spawn(python,['-m','uvicorn','app:app','--host','127.0.0.1','--port',String(port)],{cwd:root,env,stdio:'ignore',windowsHide:true});
   await waitUntil(async()=>{if(server.exitCode!==null)throw Error('Server exited');return(await fetch(base+'/ready')).ok;},'server ready');
   browser=spawn(browserPath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--no-proxy-server','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+path.join(temp,'profile'),'about:blank'],{stdio:'ignore',windowsHide:true});
@@ -99,13 +101,25 @@ async function main(){
   await click('#knowledge-list button');await waitDOM(`!!document.getElementById('knowledge-attestation')`,'knowledge review');await fill('knowledge-attestation','OWNER BROWSER TEST FIXTURE: checked supplied document');await submit('knowledge-review-form');await waitDOM(`document.querySelector('#knowledge-list [data-state="confirmed"]')!==null`,'knowledge confirmed');
   await submit('knowledge-search-form');await waitDOM(`document.getElementById('knowledge-results').textContent.includes('Browser policy TEST FIXTURE ONLY')`,'confirmed retrieval');check('owner confirmed knowledge retrieves actual source excerpt',true);
   check('provided source is never labeled fetched',await evaluate(`document.getElementById('knowledge-results').textContent.includes('provided_not_fetched')&&document.getElementById('knowledge-results').textContent.includes('owner_attestation')`));
+  await click('[data-view="ai-connections"]');
+  await evaluate(`document.getElementById('ai-mode').value='vertex_oauth';document.getElementById('ai-mode').dispatchEvent(new Event('change'))`);
+  await fill('ai-model','vertex-browser-fixture');await fill('ai-cloud-project','browser-cloud-fixture');await fill('ai-location','global');
+  await submit('ai-connection-form');
+  await waitDOM(`!document.getElementById('start-ai-oauth').hidden&&document.getElementById('ai-connection-status').textContent.includes('blocked')`,'Vertex OAuth selection persists and is blocked');
+  check('saved Vertex configuration does not imply authorization',true);
+  await click('#start-ai-oauth');await waitDOM(`!document.getElementById('open-ai-oauth').hidden`,'local PKCE link');
+  check('OAuth start renders a separate safe Google authorization link without opening it',await evaluate(`(()=>{const a=document.getElementById('open-ai-oauth');const url=new URL(a.href);return url.origin==='https://accounts.google.com'&&url.searchParams.get('code_challenge_method')==='S256'&&a.target==='_blank'&&a.rel.includes('noreferrer');})()`));
+  await click('#disconnect-ai-connection');
+  await waitDOM(`document.getElementById('ai-connection-status').textContent.includes('disconnected')`,'disconnect OAuth configuration');
+  check('disconnect clears OAuth link and leaves project disabled',await evaluate(`!document.getElementById('open-ai-oauth').hasAttribute('href')&&document.getElementById('ai-mode').value==='disabled'`));
   await cdp('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true},session);check('mobile viewport has no horizontal overflow',await evaluate(`document.documentElement.scrollWidth<=window.innerWidth`));
   const newProject=await evaluate(`Number(document.getElementById('project').value)`);
   const credential=await(await fetch(base+`/api/projects/${newProject}/credentials`,{method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER TEST ONLY',role:'reader'})})).json();
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
+  check('reader cannot edit AI connections or start OAuth',await evaluate(`document.getElementById('ai-mode').disabled&&document.getElementById('start-ai-oauth').hidden&&document.getElementById('disconnect-ai-connection').disabled`));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
-  const report={timestamp_utc:new Date().toISOString(),scope:'Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry are explicitly intercepted TEST FIXTURES, not live AI/coding/GitHub execution.',browser:path.basename(browserPath),passed:checks.length,checks};
+  const report={timestamp_utc:new Date().toISOString(),scope:'Actual browser/Uvicorn with isolated databases. Explicit model/coding fixtures. OAuth tests create only local state with a fixture client ID; no external navigation, token exchange or live inference.',browser:path.basename(browserPath),passed:checks.length,checks};
   fs.writeFileSync(path.join(root,'docs','reports','browser-smoke.json'),JSON.stringify(report,null,2)+'\n');console.log('PASS: '+checks.length+' actual browser checks; model explicitly a fixture');
 }
 async function cleanup(){

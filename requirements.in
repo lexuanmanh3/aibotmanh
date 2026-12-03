@@ -1,3 +1,5 @@
 # Resolve to wheel-only locks, review provenance/advisories before installation.
 fastapi>=0.115,<1
 uvicorn>=0.34,<1
+cryptography>=51,<52
+PyJWT>=2.15.1,<3

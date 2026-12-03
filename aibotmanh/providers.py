@@ -15,6 +15,21 @@ class ConfigurationError(ValueError):
     pass
 
 
+class SensitiveConfigurationError(ConfigurationError):
+    """Configuration metadata must be removed from status output."""
+
+
+def read_limits(environ):
+    try:
+        timeout = int(environ.get('LLM_TIMEOUT_SECONDS', '60'))
+        max_tokens = int(environ.get('LLM_MAX_TOKENS', '2000'))
+        if not 1 <= timeout <= 120 or not 1 <= max_tokens <= 16000:
+            raise ValueError()
+    except ValueError:
+        raise ConfigurationError('Invalid model timeout or token limit') from None
+    return timeout, max_tokens
+
+
 def normalized_usage(value):
     if not isinstance(value,dict):return None
     return {name:number for name in ('prompt_tokens','completion_tokens','total_tokens')
@@ -33,7 +48,7 @@ SAFE_PROVIDER_ERRORS = {
     "timeout": "Quá thời gian chờ phản hồi từ provider",
     "network_error": "Không kết nối được mạng/TLS tới provider",
     "response_too_large": "Phản hồi provider vượt giới hạn 2MB",
-    "invalid_response": "Phản hồi JSON từ provider không đúng chuẩn Chat Completions",
+    "invalid_response": "Phản hồi provider không đúng định dạng dự kiến",
     "empty_response": "Provider trả về nội dung rỗng",
     "unsafe_output": "Phản hồi model bị chặn vì chứa mẫu dữ liệu nhạy cảm",
 }
@@ -53,6 +68,14 @@ class ModelSettings:
     api_key: str = field(repr=False)
     timeout: int = 60
     max_tokens: int = 2000
+    route_revision: int = 0
+    route_token_id: str | None = field(default=None, repr=False)
+    extra_credentials: tuple[str, ...] = field(default=(), repr=False)
+    oauth_refresh_required: bool = False
+
+    @property
+    def credentials(self):
+        return (self.api_key, *self.extra_credentials)
 
     @classmethod
     def from_env(cls, environ=None):
@@ -84,29 +107,28 @@ class ModelSettings:
             raise ConfigurationError("LLM_BASE_URL must be HTTPS, or HTTP on literal loopback/localhost; no credentials/query/fragment") from error
         if not model.strip():
             raise ConfigurationError("Configure LLM_MODEL (or OPENAI_MODEL for openai)")
-        if len(model)>200 or len(base_url)>2000 or any(ord(c)<32 or ord(c)==127 for c in model+base_url+key):
+        if (len(model)>200 or len(base_url)>2000 or any(ord(c)<32 or ord(c)==127 for c in model+base_url)
+                or any(not 32<=ord(c)<=126 for c in key)):
             raise ConfigurationError('Invalid model configuration text')
         from fastapi import HTTPException
         from aibotmanh.sensitive import reject_secrets
         try:
-            reject_secrets(model+'\n'+unquote(base_url),configured=[environ.get(name,'') for name in ('APP_TOKEN','LLM_API_KEY','OPENAI_API_KEY','CODING_GITHUB_TOKEN','CODEX_API_KEY')])
+            from aibotmanh.sensitive import SECRET_NAMES
+            reject_secrets(model+'\n'+unquote(base_url),configured=[environ.get(name,'') for name in SECRET_NAMES])
         except HTTPException:
-            raise ConfigurationError('Sensitive credential detected in model identifier or endpoint') from None
+            raise SensitiveConfigurationError('Sensitive credential detected in model identifier or endpoint') from None
         owner=environ.get('APP_TOKEN','')
         if len(owner)>=16 and owner in key:
             raise ConfigurationError('Workspace owner token cannot be used as a provider credential')
         coding_key=environ.get('CODING_GITHUB_TOKEN','')
         if re.search(r'(?:gh[pousr]_[A-Za-z0-9_]{25,}|github_pat_[A-Za-z0-9_]{25,})',key) or (len(coding_key)>=16 and coding_key in key):
             raise ConfigurationError('GitHub credential cannot be used as a provider credential')
+        if any(len(secret) >= 16 and secret in key for secret in
+               (environ.get('AIBOTMANH_OAUTH_VAULT_KEY',''), environ.get('AIBOTMANH_GOOGLE_CLIENT_SECRET',''))):
+            raise ConfigurationError('OAuth vault key or client secret cannot be used as a provider credential')
         if not key and not is_loopback:
             raise ConfigurationError("Configure model API key for remote provider")
-        try:
-            timeout = int(environ.get("LLM_TIMEOUT_SECONDS", "60"))
-            max_tokens = int(environ.get("LLM_MAX_TOKENS", "2000"))
-            if not 1 <= timeout <= 120 or not 1 <= max_tokens <= 16000:
-                raise ValueError()
-        except ValueError as error:
-            raise ConfigurationError("Invalid model timeout or token limit") from error
+        timeout, max_tokens = read_limits(environ)
         return cls(provider, base_url.rstrip("/"), model.strip(), key, timeout, max_tokens)
 
 
@@ -179,4 +201,7 @@ class ChatCompletionsProvider:
 
 
 def create_provider(settings: ModelSettings) -> DraftProvider:
+    if settings.provider in ('vertex', 'chatgpt'):
+        from aibotmanh.oauth_providers import ChatGPTResponsesProvider, VertexProvider
+        return VertexProvider(settings) if settings.provider == 'vertex' else ChatGPTResponsesProvider(settings)
     return ChatCompletionsProvider(settings)
