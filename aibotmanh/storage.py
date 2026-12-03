@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 
 @contextmanager
@@ -107,6 +107,17 @@ def initialize(path: Path):
                model TEXT NOT NULL,provider TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
         ]
         statements.extend([
+            """CREATE TABLE IF NOT EXISTS agent_workflows(task_id INTEGER PRIMARY KEY REFERENCES tasks(id),
+               project_id INTEGER NOT NULL REFERENCES projects(id),request_key TEXT NOT NULL,request_hash TEXT NOT NULL,
+               plan TEXT NOT NULL,options TEXT NOT NULL,UNIQUE(project_id,request_key))""",
+            """CREATE TABLE IF NOT EXISTS agent_workflow_results(
+               job_id TEXT PRIMARY KEY REFERENCES jobs(id),artifact_id TEXT UNIQUE REFERENCES artifact_versions(id),
+               report TEXT NOT NULL,learning_decision TEXT)""",
+            """CREATE TABLE IF NOT EXISTS issue_bridge_controls(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+               mode TEXT NOT NULL,revision INTEGER NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS issue_bridge_receipts(issue_number INTEGER PRIMARY KEY,
+               project_id INTEGER NOT NULL REFERENCES projects(id),task_id INTEGER NOT NULL UNIQUE REFERENCES tasks(id),
+               request_hash TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
             """CREATE TABLE IF NOT EXISTS ai_project_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
                mode TEXT NOT NULL,model TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,
                cloud_project TEXT NOT NULL DEFAULT '',location TEXT NOT NULL DEFAULT '')""",

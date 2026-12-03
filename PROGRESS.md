@@ -1,5 +1,13 @@
 # Tiến độ AIBotManh
 
+## Tích hợp runtime Agent — 2026-12-03
+
+- Tích hợp PR #1 `e75ba27` và PR #2 `ccf6d4a` tại `feat/system-integration`, từ remote `main` ở `734edf3`. Git nhập được hai PR trực tiếp. Commit macOS riêng ở local `main` và bản nháp Local Bridge trong worktree khác được giữ riêng.
+- Schema v11 lưu kế hoạch, kết quả từng Agent và biên nhận GitHub Issue. Worker chạy Research/SEO từ báo cáo đã lưu, Content qua cấu hình AI theo dự án, QA xác minh phiên bản và nguồn. Design lưu brief và lý do chặn tạo ảnh. Learning lưu đề xuất, ca đánh giá và xác nhận của owner. Bản nháp cần owner duyệt đúng phiên bản trong workspace.
+- Local Bridge nhận Issue theo owner, tác giả được cấu hình, nhãn và dự án, tạo một task chờ xử lý cho mỗi Issue. Đã kiểm chống trùng đồng thời, pause/stop trong lúc đọc và liên kết tới trạng thái/artifact thật của task. Live GitHub Issues chưa nghiệm thu.
+- **159/159 regression, 36/36 Uvicorn HTTP và 38/38 Chrome headless** qua trên macOS ARM64/Python 3.14. Kiểm dependency, JS syntax, repository scan và diff qua. Reviewer độc lập chạy lại 22 capability, 14 OAuth và 8 integration tests, kiểm các bản sửa QA, Learning, phân quyền và tính nhất quán khi worker hủy hoặc Bridge nhận đồng thời.
+- **Còn mở:** live provider/OAuth, GitHub Issues live, web search/analytics, tạo ảnh, publish, scheduler và áp dụng Learning vào Memory. Chi tiết thao tác và phạm vi tại [SYSTEM_INTEGRATION](docs/SYSTEM_INTEGRATION.md).
+
 ## AI Connections — 2026-12-02
 
 - Hoàn thiện uỷ quyền OAuth local theo dự án từ bản bàn giao `edec2b9`, gồm PKCE S256, callback một lần gắn browser/owner/revision, xác minh định danh ChatGPT, Google OAuth và adapter Vertex. Kho token/PKCE dùng AES-256-GCM với khóa ngoài SQLite. Migration additive schema v10 nâng cấp được cả v9 và v10 bản đầu.

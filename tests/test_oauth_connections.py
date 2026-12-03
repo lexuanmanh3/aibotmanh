@@ -27,7 +27,7 @@ from aibotmanh.oauth_http import json_response
 from aibotmanh.oauth_providers import ChatGPTResponsesProvider
 from aibotmanh.oauth_vault import Vault
 from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError
-from aibotmanh.storage import connect, initialize
+from aibotmanh.storage import SCHEMA_VERSION, connect, initialize
 from scripts.backup_database import backup
 
 ORIGIN = 'http://127.0.0.1:9480'
@@ -444,7 +444,7 @@ class OAuthContractTests(unittest.TestCase):
                 initialize(original)
                 initialize(original)
                 with connect(original) as db:
-                    self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],10)
+                    self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], SCHEMA_VERSION)
                     self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0],'ok')
                     self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
                     self.assertTrue(db.execute("SELECT 1 FROM memory WHERE content='MIGRATION TEST FIXTURE ONLY'").fetchone())

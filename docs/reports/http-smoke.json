@@ -1,7 +1,7 @@
 {
-  "timestamp_utc": "2026-11-30T10:08:26.102174+00:00",
+  "timestamp_utc": "2026-12-03T15:21:27.302456+00:00",
   "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
-  "passed": 27,
+  "passed": 36,
   "checks": [
     "public liveness HTTP 200",
     "real dashboard served",
@@ -29,6 +29,15 @@
     "chat history endpoint returns scoped empty list",
     "chat missing model credentials returns HTTP 503",
     "coding is explicitly disabled by default",
-    "coding list has no fabricated runs"
+    "coding list has no fabricated runs",
+    "project AI settings preserve missing legacy configuration",
+    "OAuth start requires owner authentication",
+    "Manager atomically persists plan and queues a real job",
+    "Worker reports unavailable Design route as blocked",
+    "Design brief and unavailable reason are persisted",
+    "Local Bridge is stopped without credentials",
+    "Issue poll requires workspace authorization",
+    "OAuth callback scrubs query and redirects to neutral result",
+    "actual Uvicorn access logs exclude OAuth callback code"
   ]
 }

@@ -21,8 +21,9 @@ from aibotmanh.schemas import Budget, ChatMessage, Credential, Dependencies, Enq
 from aibotmanh.chat import ChatService
 from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
-from aibotmanh.registry import REGISTRY
+from aibotmanh.registry import REGISTRY, WORKFLOW_MODES
 from aibotmanh.manager import resolve
+from aibotmanh import issue_bridge, workflow
 from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
 from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import connect, initialize
@@ -288,8 +289,17 @@ def create_app(db_path: Path | None = None):
                             FROM jobs j JOIN tasks t ON t.id=j.task_id AND t.project_id=j.project_id
                             WHERE j.project_id=? AND t.agent=? AND j.status='running' AND j.lease_until>?""", (project_id, definition.id, time.time()))]
                 external=definition.execution_mode=='github_workflow'
-                result.append({**asdict(definition), 'state': 'external' if external else 'running' if active else 'idle', 'active_runs': active,
-                               'model_policy': 'repository_configured_responses_adapter' if external else 'none' if definition.execution_mode=='deterministic_observer' else 'environment_configured_text_adapter', 'available': definition.execution_mode != 'unavailable'})
+                mode = WORKFLOW_MODES.get(definition.id)
+                model_policy = 'none'
+                if external:
+                    model_policy = 'repository_configured_responses_adapter'
+                elif definition.execution_mode == 'text_draft':
+                    model_policy = 'project_ai_connection'
+                result.append({**asdict(definition), 'state': 'external' if external else 'running' if active else 'idle',
+                               'active_runs': active, 'model_policy': model_policy,
+                               'available': mode is not None or definition.execution_mode != 'unavailable',
+                               'workflow_mode': mode,
+                               'workflow_model_policy': 'project_ai_connection' if mode == 'project_model' else 'none'})
             return result
 
     @app.post('/api/manager/tasks')
@@ -304,6 +314,28 @@ def create_app(db_path: Path | None = None):
             task_id = connection.execute('INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?)', (project_id, value.request, agent)).lastrowid
             connection.execute('INSERT INTO logs(task_id,event) VALUES(?,?)', (task_id, 'manager_created'))
             return {**resolution, 'task_id': task_id, 'agent': agent, 'task_status': 'pending', 'message': 'Đã tạo nhiệm vụ. Chưa chạy AI; chưa có thao tác bên ngoài.'}
+
+    @app.post('/api/manager/workflows', status_code=202)
+    def manager_workflow(value: workflow.WorkflowRequest, principal: Identity,
+                         idempotency_key: str | None = Header(default=None)):
+        with connect(path) as connection:
+            connection.execute('BEGIN IMMEDIATE')
+            return workflow.create(connection, queue, principal, value, idempotency_key)
+
+    @app.get('/api/local-bridge')
+    def bridge_settings(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        return issue_bridge.settings(path, principal, project_id)
+
+    @app.put('/api/local-bridge')
+    def bridge_control(project_id: ProjectId, value: issue_bridge.BridgeSettings, principal: Identity):
+        authorize(principal, project_id, write=True)
+        return issue_bridge.settings(path, principal, project_id, value.mode)
+
+    @app.post('/api/local-bridge/poll')
+    def bridge_poll(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        return issue_bridge.poll(path, principal, project_id)
 
     @app.get("/api/tasks")
     def tasks(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
@@ -414,6 +446,7 @@ def create_app(db_path: Path | None = None):
         with connect(path) as connection:
             row = dict(find_task(connection, task_id, project_id))
             row.pop('run_token', None)
+            row['workflow'] = workflow.details(connection, project_id, task_id)
             row['recovery_available']=bool(row['status']=='running' and
                 (row['started_at'] is None or row['started_at']<=time.time()-300) and
                 not connection.execute("SELECT 1 FROM jobs WHERE task_id=? AND project_id=? AND status='running'",(task_id,project_id)).fetchone())

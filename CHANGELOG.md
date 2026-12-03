@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-03 — Runtime Agent tích hợp
+
+- Gộp cấu hình AI theo dự án và 7 Agent nghiệp vụ vào hàng đợi hiện có. Schema v11 ghi kế hoạch, kết quả theo job, artifact và trạng thái duyệt. QA ràng buộc Content với phiên bản và Knowledge đã xác nhận. Đề xuất Learning lưu riêng, chờ xác nhận của owner.
+- Thêm Local Bridge nhận Issue đã được chọn qua API đọc GitHub. Owner điều khiển pause/stop. Bridge chống nhập trùng và theo dõi trạng thái, phiên bản kết quả của nhiệm vụ đã nhập.
+- Kiểm qua 159 regression, 36 HTTP và 38 Chrome headless với fixture, cùng rà soát độc lập. Điều kiện live và phần còn mở ghi tại [SYSTEM_INTEGRATION](docs/SYSTEM_INTEGRATION.md).
+
 ## 2026-12-02 — AI Connections theo dự án
 
 - Bổ sung ChatGPT/Google OAuth local, mã hóa access/refresh token, migration schema v10, callback che query khỏi access log và refresh claim/coi kết quả mơ hồ là cần uỷ quyền lại. OpenAI/Gemini API key giữ lựa chọn hiện có.
