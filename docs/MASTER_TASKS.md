@@ -26,6 +26,16 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [ ] U01 AI Office, chat, project onboarding, research, memory, skills, reports, settings; acceptance: S07 and UI spec.
 - [ ] O01 Operational monitoring, restore drill, security/performance tests, production guide; acceptance: documented checks, no automatic production deploy.
 
+## OpenClaw execution runtime (O-series)
+
+- [x] O01 Audit AIBotManh modules and research OpenClaw official docs (Gateway WS, auth, models, agents, skills, Docker, ACP); acceptance: verified facts with sources, version/license/advisory pin. Evidence: `docs/OPENCLAW_RESEARCH.md`, `docs/reports/openclaw-poc.json`.
+- [x] O02 PoC: isolated install of `openclaw@2026.12.2`, loopback token gateway, agent/session/chat/abort RPC, labeled local fixture provider. Acceptance: health/auth/dispatch evidence. **Vilao live BLOCKED** (no credentials); tool-execution roundtrip and Docker BLOCKED/unverified.
+- [ ] O03 Adapter `aibotmanh/openclaw.py` + owner-only API + regression tests + Chat/Agent dispatch; acceptance: real gateway dispatch with idempotency, cancel, usage reconciliation, no secret exposure.
+- [ ] O04 AI employee management (agents CRUD/admin scope) and UI with real state.
+- [ ] O05 Manager orchestration with bounded loops, concurrency and project budget.
+- [ ] O06 ACP integration for Claude Code/Codex after reviewing permission modes; keep C01 GitHub Actions.
+- [ ] O07 Docker/VPS deployment, backup/restore drill, monitoring and runbook.
+
 ## Release discipline
 
 ### C01 — Coding agent bổ sung theo yêu cầu owner (P1)

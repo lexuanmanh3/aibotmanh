@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-02T15:07:25.870031+00:00",
+  "timestamp_utc": "2026-12-04T17:54:52.582242+00:00",
   "python": "3.14.10",
   "scope": "Regression tests with isolated databases, mock providers, and a real loopback HTTP test server; no real AI/research/SEO evaluation",
   "tests_run": 114,
@@ -7,7 +7,7 @@
   "failed": 0,
   "errors": 0,
   "skipped": 0,
-  "seconds": 13.614,
+  "seconds": 9.828,
   "passed_tests": [
     "test_authorization.AuthorizationTests.test_credential_survives_restart_without_plaintext_storage",
     "test_authorization.AuthorizationTests.test_hash_only_storage_revocation_and_cross_project_revoke",

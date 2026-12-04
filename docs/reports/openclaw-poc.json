@@ -1,0 +1,60 @@
+{
+  "checked_at": "2026-12-05",
+  "environment": {
+    "os": "macOS (darwin arm64)",
+    "node": "24.19.0",
+    "npm": "11.17.0",
+    "isolation": "temporary directory; isolated HOME and npm cache; no Docker (unavailable)"
+  },
+  "package": {
+    "name": "openclaw",
+    "version": "2026.12.2",
+    "license": "MIT",
+    "tarball_sha512_prefix": "f979b23f103c1a3219bd2c24918a53761980b548",
+    "npm_dist_integrity": "sha512-+XmyPxA8GjIZvSwkkYpTdhmAtUjY0Ho1eTNcj5aAO9ZF37HTmLUGwaz9hmWY4pjaxVwNwkjtdUMHq/ztbjuajw==",
+    "install_flags": "--ignore-scripts (preinstall/postinstall lifecycle scripts not executed)",
+    "osv_advisories_for_version": "none returned by api.osv.dev query"
+  },
+  "gateway": {
+    "version": "2026.12.2 (commit 8c9b2cb)",
+    "bind": "loopback 127.0.0.1",
+    "port": 18789,
+    "protocol_version": 4,
+    "healthz": 200,
+    "readyz": 200,
+    "startup_seconds_observed": 19,
+    "unauthenticated_ws_connect": "rejected: NOT_PAIRED / DEVICE_IDENTITY_REQUIRED",
+    "authenticated_connect": "hello-ok; role=operator; scopes granted read/write/admin as requested",
+    "client_id_constraint": "client.id must be one of the documented allowlist; gateway-client + mode backend accepted on loopback"
+  },
+  "rpc_observed": {
+    "status": "ok",
+    "models.list": "ok",
+    "agents.list": "ok",
+    "sessions.list": "ok",
+    "sessions.create": "ok; returns session key agent:<agentId>:dashboard:<uuid>",
+    "chat.send": "ok; accepts sessionKey, message, idempotencyKey, timeoutMs; returns runId",
+    "chat.abort": "ok; aborted=true",
+    "chat.history": "ok; returns messages with usage (token counters)",
+    "tools.effective": "ok; requires sessionKey; returns core tool catalog",
+    "agents.create": "requires operator.admin; body {name} only (id is derived); returns agentId/workspace/agentDir"
+  },
+  "model_behaviour": {
+    "no_provider_configured": "chat.send accepted the run, then assistant transcript message: 'No model is configured...' (no fake success)",
+    "fixture_provider": "custom provider api=openai-completions, baseUrl=http://127.0.0.1:19000/v1, labeled local fixture (NOT Vilao)",
+    "fixture_result": "assistant reply 'PONG (fixture)' persisted in chat.history",
+    "context_window_effect": "too-small contextWindow produced 'Context overflow' system message; raising it resolved the run",
+    "tool_call_roundtrip": "NOT VERIFIED: fixture returned a tool_calls response once; transcript ended empty and tool execution could not be confirmed"
+  },
+  "blocked": {
+    "vilao_live": "BLOCKED: no Vilao base URL/API key available in this environment; no live provider call attempted",
+    "docker_vps": "BLOCKED: Docker daemon not installed on this development machine",
+    "claude_code_acp": "NOT TESTED: ACP permission setup docs not yet reviewed; no ACP spawn attempted"
+  },
+  "security_findings": [
+    "Node 24.19.0 is below OpenClaw's recommended security patch level (24.22.1+ on 24.x) due to the October 2026 eMudhra TLS incident; production must upgrade Node before deployment.",
+    "Gateway defaults to loopback and fails closed; token auth enforced in the observed run.",
+    "Agent creation and config mutation require operator.admin; runtime chat dispatch works with operator.read/write.",
+    "Workspace is documented as default cwd, not a hard sandbox; sandbox.mode is off by default."
+  ]
+}

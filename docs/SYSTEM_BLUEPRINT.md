@@ -34,3 +34,19 @@ Goal → scheduled/event-triggered observation → evidence → hypothesis → p
 
 ## Interfaces
 Web dashboard and Zalo adapter share authenticated backend. n8n executes approved workflows via signed requests; OpenClaw may run agents via adapter, not own competing state. Research adapter may use GPT Researcher/Tavily/Crawl4AI; use approved domains and SSRF safeguards, rate limits, provenance, prompt-injection isolation. WordPress/Facebook/Drive/GSC integrations require scoped credentials and explicit enablement. Missing credentials = blocked, not success.
+
+## OpenClaw execution runtime (quyết định 2026-12-05)
+
+OpenClaw được chọn làm execution runtime cho agent, điều khiển qua Gateway WebSocket loopback
+(`127.0.0.1:18789`, role `operator`, token auth). Backend AIBotManh tiếp tục sở hữu project/task
+state, credential, budget, approval và knowledge; OpenClaw sở hữu session, tool, skill, workspace và
+streaming. Adapter phải map `runId` của OpenClaw vào job/task AIBotManh, giữ idempotency key và
+không retry mù sau dispatch. Model provider cấu hình qua `models.providers` với `api:
+"openai-completions"` cho Vilao/[OI]; key nằm trong env/credential store, không có hệ key thứ hai.
+
+Quản trị agent (`agents.create/update`, `config.set`) cần `operator.admin` và chỉ owner AIBotManh
+được gọi; dispatch chat dùng `operator.read/write`. Gateway không được expose công khai; một gateway
+là một trust boundary. Sandbox mặc định tắt và workspace không phải hard sandbox, nên agent có
+tool exec phải bật sandbox + tool allow/deny. Nghiên cứu, PoC và giới hạn tại
+[OPENCLAW_RESEARCH](OPENCLAW_RESEARCH.md); hợp đồng adapter/lộ trình tại
+[OPENCLAW_INTEGRATION](OPENCLAW_INTEGRATION.md).

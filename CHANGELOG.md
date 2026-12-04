@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-05 — OpenClaw Milestone 1 + 2: nghiên cứu và PoC
+
+- Thêm `docs/OPENCLAW_RESEARCH.md` (dữ kiện đã xác minh từ docs chính thức: Gateway WS protocol v4, auth, RPC session/chat, custom provider openai-completions, multi-agent, skills, Docker, ACP, rủi ro) và `docs/OPENCLAW_INTEGRATION.md` (kiến trúc tích hợp, mapping module, hợp đồng adapter, điều kiện production). Cập nhật `docs/SYSTEM_BLUEPRINT.md` và O-series trong `docs/MASTER_TASKS.md`.
+- PoC thật: cài `openclaw@2026.12.2` cách ly (`--ignore-scripts`, OSV sạch), Gateway loopback+token, handshake protocol 4, agents/sessions/chat.send/abort/history/tools.effective chạy thật; fixture local có nhãn trả lời qua chat.history; không model → thông báo thật. Bằng chứng `docs/reports/openclaw-poc.json` không chứa secret.
+- BLOCKED khai báo rõ: Vilao live, tool-execution roundtrip, Docker/VPS, ACP. Cảnh báo Node 24.19.0 dưới mức vá 24.22.1+.
+
 ## 2026-12-02 — Triển khai và kiểm thử tương thích macOS ARM64
 
 - Bổ sung bộ wheel lock đã review PyPI SHA256/OSV cho macOS ARM64 (Python 3.14): `requirements-macos.lock.txt`, `requirements-dev-macos.lock.txt`, `requirements-macos.txt`, `requirements-dev-macos.txt` cùng báo cáo tại `docs/reports/dependencies-macos-runtime.json` và `docs/reports/dependencies-macos-dev.json`; giữ nguyên hoàn toàn bộ lock và workflow Windows hiện có.

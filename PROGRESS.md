@@ -1,5 +1,27 @@
 # Tiến độ AIBotManh
 
+## OpenClaw integration — Milestone 1 (research) và Milestone 2 (PoC) (2026-12-05)
+
+- Nghiên cứu nguồn chính thức (docs.openclaw.ai, npm registry, OSV): Gateway WS protocol v4
+  (handshake, auth token, roles/scopes, `hello-ok.features.methods`), RPC `sessions.*`/`chat.*`
+  (list/create/send/abort/history/subscribe), custom provider `models.providers` với
+  `api: "openai-completions"` cho Vilao/[OI], multi-agent (`agents.entries`, workspace riêng,
+  `operator.admin` cho quản trị), skills gating, Docker compose, ACP cho [CC]/Codex.
+  Tài liệu: `docs/OPENCLAW_RESEARCH.md`, quyết định kiến trúc: `docs/OPENCLAW_INTEGRATION.md`,
+  task checklist: O-series trong `docs/MASTER_TASKS.md`, blueprint đã cập nhật.
+- PoC thực tế trong thư mục tạm (HOME/npm cache cách ly, không Docker): cài `openclaw@2026.12.2`
+  bằng `--ignore-scripts` (OSV: không advisory); Gateway loopback 18789 + token auth; WS không token
+  bị từ chối (`NOT_PAIRED`); connect protocol 4 thành công; `agents.create` (cần `operator.admin`,
+  `{name}`), `sessions.create`, `chat.send` (runId, idempotencyKey), `chat.abort`, `chat.history`,
+  `tools.effective` chạy thật. Không cấu hình model → transcript ghi "No model is configured"
+  (không giả thành công). Provider fixture local có nhãn (KHÔNG phải Vilao) trả lời được qua
+  `chat.history`; `contextWindow` nhỏ gây "Context overflow". Bằng chứng:
+  `docs/reports/openclaw-poc.json` (không chứa token).
+- **BLOCKED**: Vilao live (thiếu base URL/key), tool-execution roundtrip chưa xác minh, Docker/VPS
+  (không có daemon), ACP [CC]/Codex (chưa đọc permission modes). Phát hiện bảo mật: Node 24.19.0
+  dưới mức vá khuyến nghị 24.22.1+ (eMudhra 10/2026) — phải nâng trước production.
+- Milestone 3 (adapter/API/UI) chưa bắt đầu; chưa có code AIBotManh nào gọi OpenClaw.
+
 ## Triển khai và kiểm thử tương thích macOS ARM64 (2026-12-02)
 
 - Kiểm tra toàn diện môi trường macOS 26.5.2 ARM64 (Apple M1, 8 GiB RAM): Python mặc định `/usr/bin/python3` (3.9.6) không đáp ứng Python >= 3.10 và wheel lock 3.14; đã triển khai CPython `3.14.10` (xác minh SHA256 chính thức) trong user-space, tạo `.venv` và sinh/kiểm tra bộ lock wheel macOS ARM64 (`requirements-macos.lock.txt`, `requirements-dev-macos.lock.txt`, `requirements-macos.txt`, `requirements-dev-macos.txt`) qua `scripts/review_dependencies.py` (14 runtime / 17 dev wheel khớp PyPI SHA256, 0 OSV/PyPI advisory).
