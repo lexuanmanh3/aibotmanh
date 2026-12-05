@@ -194,14 +194,22 @@ class OpenClawTests(unittest.TestCase):
         self.assertEqual(self.config().status_code, 200)
         with patch.dict(os.environ, {"OPENCLAW_GATEWAY_TOKEN": "invalid-fixture-only-credential"}):
             response = self.chat()
-            self.assertIn("xác thực", response.text)
-            self.assertNotIn(TOKEN, response.text)
+            self.assertEqual(response.status_code, 502)
+            self.assertIn("xác thực", response.json()["detail"])
+            self.assertNotIn(TOKEN, response.json()["detail"])
         self.fixture.mode = "tools"
-        self.assertIn("chỉ sinh văn bản", self.chat().text)
-        self.assertFalse(self.fixture.sent)
-        self.assertTrue(all(row["state"] == "released" for row in self.get("/api/usage").json()))
+        response = self.chat()
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("chỉ sinh văn bản", response.json()["detail"])
         self.stop_gateway()
-        self.assertIn("Không kết nối được", self.chat().text)
+        response = self.chat()
+        self.assertEqual(response.status_code, 502)
+        detail = response.json()["detail"]
+        # A stopped listener can yield a connection error or a connect timeout, depending on the host.
+        self.assertRegex(detail, "Không kết nối được|Gateway hết thời gian chờ")
+        self.assertNotIn(TOKEN, detail)
+        self.assertFalse(self.fixture.sent)
+        self.assertEqual([row["state"] for row in self.get("/api/usage").json()], ["released"] * 3)
 
     def test_disconnect_reconnect_reconciles_exact_run_without_resending(self):
         self.assertEqual(self.config().status_code, 200)

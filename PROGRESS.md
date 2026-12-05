@@ -1,5 +1,13 @@
 # Tiến độ AIBotManh
 
+## Hồi quy OpenClaw trên Windows CI (2026-12-05)
+
+- Run [47476472327](https://github.com/lexuanmanh3/aibotmanh/actions/runs/47476472327) lỗi một ca
+  khi kết nối lại fixture đã tắt. Windows trả timeout trong khi test chỉ chấp nhận lỗi kết nối.
+- Test chấp nhận hai lỗi transport hợp lệ, kiểm HTTP 502, không phản chiếu token, không dispatch
+  và cả ba khoản dự trữ đều được giải phóng. Trên macOS đã chạy lại 122 regression, 27 HTTP smoke,
+  pip check, repository và diff checks thành công.
+
 ## O03 — OpenClaw cho AI Chat và agent tạo bản nháp (2026-12-05)
 
 - Thêm adapter WebSocket protocol 4, schema v10 và API owner-only. Owner bật OpenClaw theo dự án,

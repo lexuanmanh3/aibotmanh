@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-05 — Sửa kiểm thử OpenClaw trên Windows CI
+
+- Ca Gateway fixture đã tắt chấp nhận lỗi kết nối hoặc timeout. Kiểm thêm HTTP 502, token không bị
+  phản chiếu, không dispatch và giải phóng cả ba khoản dự trữ. Kiểm lại trên macOS với 122 regression
+  và 27 HTTP smoke qua.
+
 ## 2026-12-05 — O03 OpenClaw Gateway
 
 - Thêm adapter WebSocket dùng chung, API quản trị và cấu hình owner theo dự án. Hỗ trợ AI Chat,

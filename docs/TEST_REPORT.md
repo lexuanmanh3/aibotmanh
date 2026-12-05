@@ -2,6 +2,11 @@
 
 ## O03 OpenClaw (2026-12-05)
 
+- Windows [run 47476472327](https://github.com/lexuanmanh3/aibotmanh/actions/runs/47476472327) chạy 122
+  regression và lỗi một ca do fixture đã tắt trả timeout thay vì lỗi kết nối. Đã chỉnh kiểm thử
+  để chấp nhận hai kết quả transport hợp lệ và kiểm đủ ba khoản dự trữ được giải phóng. Bộ
+  regression và HTTP smoke sau chỉnh sửa qua trên macOS với 122/122 và 27/27.
+
 - **122/122 regression** trên Python 3.14.10, macOS ARM64. Tám ca O03 kiểm protocol fixture qua
   WebSocket thật, gồm xác thực, scope, budget, migrate v9→v10 và backup/restore, disconnect sau gửi,
   timeout, ACK bị mất, hủy trên đúng socket và chặn kết quả đến muộn. [Kết quả regression](reports/tests.json)
