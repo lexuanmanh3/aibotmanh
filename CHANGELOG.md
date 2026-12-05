@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — Hợp nhất Agent, AI Connections và OpenClaw
+
+- Đưa Agent workflow, Cấu hình AI/OAuth và Local Bridge vào `main`. OpenClaw và provider trực tiếp
+  dùng chung luồng Chat và tạo bản nháp, với kiểm tra budget và approval hiện có.
+- Nâng schema hợp nhất lên v12, bổ sung lock OAuth cho Mac ARM64 và kiểm thử tương thích dữ liệu cũ.
+  Mac qua 171 regression, 36 HTTP smoke, 38 kiểm tra Chrome và 45 kiểm tra Chrome qua Gateway.
+
 ## 2026-12-05 — Ổn định smoke test trên Mac
 
 - Điều hướng Chrome sau khi kết nối DevTools. Gateway fixture có home riêng, còn Chrome dùng
@@ -32,6 +39,17 @@
 - Bổ sung bộ wheel lock đã review PyPI SHA256/OSV cho macOS ARM64 (Python 3.14): `requirements-macos.lock.txt`, `requirements-dev-macos.lock.txt`, `requirements-macos.txt`, `requirements-dev-macos.txt` cùng báo cáo tại `docs/reports/dependencies-macos-runtime.json` và `docs/reports/dependencies-macos-dev.json`; giữ nguyên hoàn toàn bộ lock và workflow Windows hiện có.
 - Sửa tương thích Windows/macOS: hỗ trợ nhận diện trình duyệt cài sẵn trên macOS/Linux trong `scripts/browser_smoke.cjs`, chọn `.venv/bin/python` và cho phép `TMPDIR` không nhạy cảm trên POSIX trong `scripts/coding_pipeline.py`, dùng font hệ thống phù hợp trong `scripts/start_local.py`, thêm launcher macOS `start-test.command` và thêm kiểm thử hồi quy đa nền tảng/lọc secret trong `tests/test_coding.py`.
 - Cập nhật `README.md`, `docs/LOCAL_TEST.md`, `docs/ENVIRONMENT.md`, `docs/TEST_REPORT.md` và `PROGRESS.md`. Kiểm thử thực tế trên macOS ARM64 (Python 3.14.10): **114/114 regression**, **27/27 HTTP smoke**, **28/28 Google Chrome browser checks** (model/coding interception là fixture có nhãn), CLI worker/auditor/backup, Tkinter launcher và live public HTTPS crawl `https://vimicro.vn/` (HTTP 200); reviewer độc lập không phát hiện P0/P1/P2.
+## 2026-12-03 — Runtime Agent tích hợp
+
+- Gộp cấu hình AI theo dự án và 7 Agent nghiệp vụ vào hàng đợi hiện có. Schema v11 ghi kế hoạch, kết quả theo job, artifact và trạng thái duyệt. QA ràng buộc Content với phiên bản và Knowledge đã xác nhận. Đề xuất Learning lưu riêng, chờ xác nhận của owner.
+- Thêm Local Bridge nhận Issue đã được chọn qua API đọc GitHub. Owner điều khiển pause/stop. Bridge chống nhập trùng và theo dõi trạng thái, phiên bản kết quả của nhiệm vụ đã nhập.
+- Kiểm qua 159 regression, 36 HTTP và 38 Chrome headless với fixture, cùng rà soát độc lập. Điều kiện live và phần còn mở ghi tại [SYSTEM_INTEGRATION](docs/SYSTEM_INTEGRATION.md).
+
+## 2026-12-02 — AI Connections theo dự án
+
+- Bổ sung ChatGPT/Google OAuth local, mã hóa access/refresh token, migration schema v10, callback che query khỏi access log và refresh claim/coi kết quả mơ hồ là cần uỷ quyền lại. OpenAI/Gemini API key giữ lựa chọn hiện có.
+- Thêm adapter Vertex, kiểm hợp đồng SSE ChatGPT, gắn router vào giới hạn ngân sách/dispatch hiện hành. Trạng thái live ghi tại [AI_CONNECTIONS](docs/AI_CONNECTIONS.md). ChatGPT inference còn BLOCKED do preview thiếu giới hạn token đầu ra bắt buộc.
+- Kiểm trên môi trường tạm **129 regression, 31 HTTP và 32 Chrome checks**. Provider/OAuth fixture có nhãn. Rà soát độc lập bảo mật, phân quyền và tách dữ liệu dự án.
 
 ## 2026-11-30 — Coding agent owner và GitHub Draft PR workflow
 

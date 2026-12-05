@@ -1,5 +1,18 @@
 # Tiến độ AIBotManh
 
+## Hợp nhất phát triển trên main (2026-12-06)
+
+- Hợp nhất Agent capabilities, Cấu hình AI/OAuth và workflow/Local Bridge với OpenClaw trên
+  `main`. Owner chọn `main` cho các phiên phát triển trực tiếp. Luồng Content dùng OpenClaw khi
+  dự án đã bật, hoặc provider trực tiếp theo cấu hình dự án. Hàng đợi, ngân sách, hủy và phê duyệt
+  giữ cùng cơ chế, kể cả lượt đang đối soát sau khi workflow bị tạm dừng.
+- Schema v12 hợp nhất các bảng và giữ dữ liệu của OpenClaw v10, AI/OAuth v10 và workflow v11.
+  Lock macOS dùng cùng bộ wheel OAuth đã đối chiếu PyPI, SHA-256, giấy phép và OSV.
+- Mac ARM64 qua **171 regression, 36 HTTP smoke, 38 kiểm tra Chrome và 45 kiểm tra Chrome qua
+  Gateway thật**. Test dùng fixture cho model, OAuth và GitHub Issues. Xem
+  [báo cáo kiểm thử](docs/TEST_REPORT.md). Kết nối provider, OAuth và GitHub Issues live còn cần credential
+  riêng và lần nghiệm thu được duyệt.
+
 ## Kiểm thử lại trên Mac (2026-12-05)
 
 - Chrome smoke mở dashboard bằng `Page.navigate` sau khi kết nối DevTools. Bài kiểm OpenClaw giữ
@@ -59,6 +72,20 @@
 - Sửa các điểm chưa tương thích macOS mà vẫn bảo toàn 100% hành vi Windows: nhận diện Google Chrome/Edge/Chromium/Brave theo nền tảng trong `scripts/browser_smoke.cjs`, chọn `.venv/bin/python` & allowlist `TMPDIR` không lộ secret trong `scripts/coding_pipeline.py`, font tiêu đề tương thích macOS trong `scripts/start_local.py`, bổ sung launcher `start-test.command` (mode `0755`, không tự cài gói hay ghi secret) và thêm regression test trong `tests/test_coding.py`.
 - Kiểm thử thực tế trên macOS: **114/114 regression**, **27/27 HTTP smoke**, **28/28 Google Chrome browser checks** (model & coding 422/retry là fixture có nhãn), `pip check`, `compileall`, `node --check`, `sh -n start-test.command`, `check_repository.py` (0 vấn đề) và `git diff --check` đều qua. Đã chạy thực tế CLI `worker.py --once`, `system_auditor.py --project-id 1 --once`, `backup_database.py`, khởi tạo/đóng Tkinter `LauncherWindow` và live public HTTPS crawl `https://vimicro.vn/` (HTTP 200, 372329 bytes).
 - Reviewer độc lập chỉ đọc xác nhận **không còn P0/P1/P2** và đã xử lý toàn bộ 4 ghi chú P3 (`cd --`, mở rộng assertion test đa nền tảng, bổ sung lệnh test macOS trong `README.md`, cập nhật đầy đủ `PROGRESS.md`/`CHANGELOG.md`/`docs/TEST_REPORT.md`). Live AI model, live coding C01c, GSC/GA4/SERP, publishing ngoài và Docker container vẫn **BLOCKED** do chưa cấu hình credential/dịch vụ tương ứng.
+## Tích hợp runtime Agent — 2026-12-03
+
+- Tích hợp PR #1 `e75ba27` và PR #2 `ccf6d4a` tại `feat/system-integration`, từ remote `main` ở `734edf3`. Git nhập được hai PR trực tiếp. Commit macOS riêng ở local `main` và bản nháp Local Bridge trong worktree khác được giữ riêng.
+- Schema v11 lưu kế hoạch, kết quả từng Agent và biên nhận GitHub Issue. Worker chạy Research/SEO từ báo cáo đã lưu, Content qua cấu hình AI theo dự án, QA xác minh phiên bản và nguồn. Design lưu brief và lý do chặn tạo ảnh. Learning lưu đề xuất, ca đánh giá và xác nhận của owner. Bản nháp cần owner duyệt đúng phiên bản trong workspace.
+- Local Bridge nhận Issue theo owner, tác giả được cấu hình, nhãn và dự án, tạo một task chờ xử lý cho mỗi Issue. Đã kiểm chống trùng đồng thời, pause/stop trong lúc đọc và liên kết tới trạng thái/artifact thật của task. Live GitHub Issues chưa nghiệm thu.
+- **159/159 regression, 36/36 Uvicorn HTTP và 38/38 Chrome headless** qua trên macOS ARM64/Python 3.14. Kiểm dependency, JS syntax, repository scan và diff qua. Reviewer độc lập chạy lại 22 capability, 14 OAuth và 8 integration tests, kiểm các bản sửa QA, Learning, phân quyền và tính nhất quán khi worker hủy hoặc Bridge nhận đồng thời.
+- **Còn mở:** live provider/OAuth, GitHub Issues live, web search/analytics, tạo ảnh, publish, scheduler và áp dụng Learning vào Memory. Chi tiết thao tác và phạm vi tại [SYSTEM_INTEGRATION](docs/SYSTEM_INTEGRATION.md).
+
+## AI Connections — 2026-12-02
+
+- Hoàn thiện uỷ quyền OAuth local theo dự án từ bản bàn giao `edec2b9`, gồm PKCE S256, callback một lần gắn browser/owner/revision, xác minh định danh ChatGPT, Google OAuth và adapter Vertex. Kho token/PKCE dùng AES-256-GCM với khóa ngoài SQLite. Migration additive schema v10 nâng cấp được cả v9 và v10 bản đầu.
+- Router áp dụng cho Chat và 4 agent text draft Content/Research/SEO/QA, gồm task chạy worker. Reviewer độc lập tái hiện và kiểm lại lỗi rò rỉ metadata/credential, đổi cấu hình trước dispatch, log callback và lỗi HTTP upstream. Kiểm metadata xác thực cả tên lẫn response schema.
+- Kiểm thực tế trên macOS ARM64/Python 3.14: **129 regression, 31 HTTP loopback và 32 Chrome headless checks**. OAuth exchange/refresh/revoke và inference trong test dùng fixture. Kiểm migration lặp lại, backup/restore, integrity/FK và scope.
+- **Live BLOCKED:** Vertex cần OAuth client, consent, API/billing, `IAM` và một inference được owner cho phép. ChatGPT cần uỷ quyền thật, còn routing inference BLOCKED theo giới hạn preview về `max_output_tokens`. Thiết lập, bảo mật và giới hạn tại [AI_CONNECTIONS](docs/AI_CONNECTIONS.md).
 
 ## C01 — Coding agent GitHub và lựa chọn Vilao
 

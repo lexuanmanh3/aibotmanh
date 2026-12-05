@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-05T04:17:56.283Z",
-  "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry use test fixtures. Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.",
+  "timestamp_utc": "2026-12-05T18:12:57.256Z",
+  "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures. Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.",
   "browser": "Google Chrome",
-  "passed": 35,
+  "passed": 45,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -21,6 +21,11 @@
     "browser approval binds current version",
     "provider outage is visibly blocked",
     "cancel action updates real task",
+    "browser creates a persisted Manager plan and queue job",
+    "worker displays deterministic QA for structured Content fixture",
+    "browser approves exact workflow artifact after QA",
+    "bridge blocks polling without an Issues credential",
+    "owner changes persisted bridge controls",
     "project switch removes VIMICRO memory",
     "project switch removes system audit reports",
     "project switch clears research policy and inputs",
@@ -29,6 +34,9 @@
     "knowledge candidate is excluded from retrieval",
     "owner confirmed knowledge retrieves actual source excerpt",
     "provided source is never labeled fetched",
+    "saved Vertex configuration does not imply authorization",
+    "OAuth start renders a separate safe Google authorization link without opening it",
+    "disconnect clears OAuth link and leaves project disabled",
     "mobile viewport has no horizontal overflow",
     "OpenClaw rejects a wrong Gateway token and clears the password input",
     "owner UI verifies authenticated stock OpenClaw Gateway WebSocket",
@@ -38,6 +46,8 @@
     "existing Agent queue runs through stock Gateway and renders review draft",
     "stock Gateway confirms abort and the waiting Chat call installs no reply",
     "reader sees one project and owner actions disabled",
+    "reader cannot start workflows or change bridge controls",
+    "reader cannot edit AI connections or start OAuth",
     "revocation clears private UI state"
   ]
 }

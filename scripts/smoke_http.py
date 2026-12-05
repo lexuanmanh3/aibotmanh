@@ -37,7 +37,9 @@ def main():
                 return error.code, error.read()
     checks = []
     with tempfile.TemporaryDirectory() as directory:
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("LLM_", "OPENAI_"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("LLM_", "OPENAI_", "AIBOTMANH_OAUTH_",
+               "AIBOTMANH_GOOGLE_", "AIBOTMANH_CHATGPT_OAUTH_", "AIBOTMANH_OPENAI_", "AIBOTMANH_GEMINI_", "AIBOTMANH_BRIDGE_",
+               "CODING_GITHUB_TOKEN"))}
         env.update(APP_TOKEN=token, DB_PATH=str(Path(directory) / "smoke.db"))
         with tempfile.TemporaryFile() as log:
             server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(port)],
@@ -120,6 +122,31 @@ def main():
                 check('coding is explicitly disabled by default', status == 200 and not json.loads(body)['enabled'])
                 status, body = request(f'/api/coding/tasks?project_id={project}')
                 check('coding list has no fabricated runs', status == 200 and json.loads(body) == [])
+                status, body = request(f'/api/ai-connections?project_id={project}')
+                check('project AI settings preserve missing legacy configuration',
+                      status == 200 and json.loads(body)['mode'] == 'legacy' and json.loads(body)['status'] == 'blocked')
+                status, _ = request(f'/api/ai-connections/oauth/start?project_id={project}', {}, authenticated=False)
+                check('OAuth start requires owner authentication', status == 401)
+                status, body = request('/api/manager/workflows', {'project_id': project, 'request': 'Thiết kế thumbnail'},
+                                       extra_headers={'Idempotency-Key': 'http-smoke-workflow'})
+                check('Manager atomically persists plan and queues a real job',
+                      status == 202 and json.loads(body)['task_status'] == 'queued')
+                workflow_task = json.loads(body)['task_id']
+                status, body = request(f'/api/worker/run-once?project_id={project}', {})
+                check('Worker reports unavailable Design route as blocked', status == 200 and json.loads(body)['status'] == 'blocked')
+                status, body = request(f'/api/tasks/{workflow_task}?project_id={project}')
+                detail = json.loads(body)
+                check('Design brief and unavailable reason are persisted',
+                      status == 200 and detail['workflow']['results']['design']['reason'] == 'image_adapter_unavailable')
+                status, body = request(f'/api/local-bridge?project_id={project}')
+                check('Local Bridge is stopped without credentials', status == 200 and json.loads(body)['mode'] == 'stopped'
+                      and not json.loads(body)['credential_configured'])
+                status, _ = request(f'/api/local-bridge/poll?project_id={project}', {}, authenticated=False)
+                check('Issue poll requires workspace authorization', status == 401)
+                callback_fixture = 'HTTP-SMOKE-FIXTURE-OAUTH-CODE'
+                status, body = request('/api/ai-connections/oauth/callback?code=' + callback_fixture + '&state=invalid',
+                                       authenticated=False)
+                check('OAuth callback scrubs query and redirects to neutral result', status == 200 and callback_fixture.encode() not in body)
             finally:
                 server.terminate()
                 try:
@@ -127,6 +154,8 @@ def main():
                 except subprocess.TimeoutExpired:
                     server.kill()
                     server.wait(timeout=5)
+            log.seek(0)
+            check('actual Uvicorn access logs exclude OAuth callback code', callback_fixture.encode() not in log.read())
     report = {"timestamp_utc": datetime.now(timezone.utc).isoformat(), "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
               "passed": len(checks), "checks": checks}
     destination = ROOT / "docs/reports/http-smoke.json"

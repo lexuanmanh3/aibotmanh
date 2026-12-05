@@ -21,9 +21,9 @@ from aibotmanh.schemas import Budget, ChatMessage, Credential, Dependencies, Enq
 from aibotmanh.chat import ChatService
 from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
 from aibotmanh.queue import DurableQueue, Worker
-from aibotmanh.registry import REGISTRY
+from aibotmanh.registry import REGISTRY, WORKFLOW_MODES
 from aibotmanh.manager import resolve
-from aibotmanh.providers import ConfigurationError, ModelSettings
+from aibotmanh import issue_bridge, workflow
 from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
 from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import connect, initialize
@@ -33,7 +33,7 @@ from aibotmanh.coding import CodingService,settings as coding_settings
 from aibotmanh.schemas import CodingSettings,CodingRequest
 from aibotmanh.research import ResearchService, settings as research_settings, reports as research_reports
 from aibotmanh import openclaw
-from aibotmanh.providers import ProviderError, SAFE_PROVIDER_ERRORS
+from aibotmanh.providers import ConfigurationError, ProviderError, SAFE_PROVIDER_ERRORS
 from aibotmanh.schemas import OpenClawProbe, OpenClawSettings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,8 +57,11 @@ def create_app(db_path: Path | None = None):
 
     app = FastAPI(title="AIBotManh", version="1.2.0", lifespan=lifespan)
     app.state.db_path = path
+    from aibotmanh.ai_connections import OAuthCallbackLogGuard, router as ai_router
+    app.include_router(ai_router)
     app.state.settings = settings
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
+    app.add_middleware(OAuthCallbackLogGuard)
     service = TaskService(path)
     queue = DurableQueue(path, settings.worker_lease_seconds)
     knowledge_service = KnowledgeService(path)
@@ -329,6 +332,7 @@ def create_app(db_path: Path | None = None):
 
     @app.get('/api/settings')
     def settings_status(project_id: ProjectId, principal: Identity):
+        from aibotmanh.ai_connections import status as ai_connection_status
         authorize(principal, project_id)
         with connect(path) as connection:
             project_exists(connection, project_id)
@@ -336,16 +340,14 @@ def create_app(db_path: Path | None = None):
             openclaw_status = {key: gateway[key] for key in ("enabled", "token_configured")}
             if principal.owner:
                 openclaw_status = gateway
-        try:
-            model = ModelSettings.from_env()
-            provider = {'configured': True, 'provider': model.provider, 'model': model.model}
-        except ConfigurationError:
-            provider = {'configured': False, 'reason': 'Provider/model/key configuration is missing or invalid'}
+        ai = ai_connection_status(path, project_id)
+        provider = ({'configured': True, 'provider': ai['provider'], 'model': ai['resolved_model']} if ai['configured']
+                    else {'configured': False, 'reason': ai['reason']})
         return {'provider': provider, 'runtime': {'max_body_bytes': settings.max_body_bytes, 'worker_lease_seconds': settings.worker_lease_seconds,'run_mode':settings.run_mode},
                 'integrations': {name: {'status': 'unavailable', 'reason': 'Adapter not yet implemented/configured'}
                                  for name in ['web_search','gsc','ga4','serp','design','publishing','drive','zalo']},
-                'public_crawl': {'status':'implemented_owner_policy_required','settings_endpoint':'/api/research/settings'},
-                'openclaw': openclaw_status}
+                'ai_connection': ai, 'openclaw': openclaw_status,
+                'public_crawl': {'status':'implemented_owner_policy_required','settings_endpoint':'/api/research/settings'}}
 
     @app.post("/api/projects")
     def add_project(project: Project, principal: Identity):
@@ -399,8 +401,17 @@ def create_app(db_path: Path | None = None):
                             FROM jobs j JOIN tasks t ON t.id=j.task_id AND t.project_id=j.project_id
                             WHERE j.project_id=? AND t.agent=? AND j.status='running' AND j.lease_until>?""", (project_id, definition.id, time.time()))]
                 external=definition.execution_mode=='github_workflow'
-                result.append({**asdict(definition), 'state': 'external' if external else 'running' if active else 'idle', 'active_runs': active,
-                               'model_policy': 'repository_configured_responses_adapter' if external else 'none' if definition.execution_mode=='deterministic_observer' else 'environment_configured_text_adapter', 'available': definition.execution_mode != 'unavailable'})
+                mode = WORKFLOW_MODES.get(definition.id)
+                model_policy = 'none'
+                if external:
+                    model_policy = 'repository_configured_responses_adapter'
+                elif definition.execution_mode == 'text_draft':
+                    model_policy = 'project_ai_connection'
+                result.append({**asdict(definition), 'state': 'external' if external else 'running' if active else 'idle',
+                               'active_runs': active, 'model_policy': model_policy,
+                               'available': mode is not None or definition.execution_mode != 'unavailable',
+                               'workflow_mode': mode,
+                               'workflow_model_policy': 'project_ai_connection' if mode == 'project_model' else 'none'})
             return result
 
     @app.post('/api/manager/tasks')
@@ -415,6 +426,28 @@ def create_app(db_path: Path | None = None):
             task_id = connection.execute('INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?)', (project_id, value.request, agent)).lastrowid
             connection.execute('INSERT INTO logs(task_id,event) VALUES(?,?)', (task_id, 'manager_created'))
             return {**resolution, 'task_id': task_id, 'agent': agent, 'task_status': 'pending', 'message': 'Đã tạo nhiệm vụ. Chưa chạy AI; chưa có thao tác bên ngoài.'}
+
+    @app.post('/api/manager/workflows', status_code=202)
+    def manager_workflow(value: workflow.WorkflowRequest, principal: Identity,
+                         idempotency_key: str | None = Header(default=None)):
+        with connect(path) as connection:
+            connection.execute('BEGIN IMMEDIATE')
+            return workflow.create(connection, queue, principal, value, idempotency_key)
+
+    @app.get('/api/local-bridge')
+    def bridge_settings(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        return issue_bridge.settings(path, principal, project_id)
+
+    @app.put('/api/local-bridge')
+    def bridge_control(project_id: ProjectId, value: issue_bridge.BridgeSettings, principal: Identity):
+        authorize(principal, project_id, write=True)
+        return issue_bridge.settings(path, principal, project_id, value.mode)
+
+    @app.post('/api/local-bridge/poll')
+    def bridge_poll(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        return issue_bridge.poll(path, principal, project_id)
 
     @app.get("/api/tasks")
     def tasks(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
@@ -525,6 +558,7 @@ def create_app(db_path: Path | None = None):
         with connect(path) as connection:
             row = dict(find_task(connection, task_id, project_id))
             row.pop('run_token', None)
+            row['workflow'] = workflow.details(connection, project_id, task_id)
             row['recovery_available']=bool(row['status']=='running' and
                 (row['started_at'] is None or row['started_at']<=time.time()-300) and
                 not connection.execute("SELECT 1 FROM jobs WHERE task_id=? AND project_id=? AND status='running'",(task_id,project_id)).fetchone())

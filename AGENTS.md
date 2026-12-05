@@ -56,6 +56,8 @@ Sau mỗi nhiệm vụ có thay đổi: cập nhật `PROGRESS.md` và `CHANGELO
 
 Repository chính thức: https://github.com/lexuanmanh3/aibotmanh.git.
 
+Owner chọn `main` làm nhánh phát triển duy nhất cho các phiên làm việc trực tiếp trong repo. Chỉ tạo nhánh mới nếu owner yêu cầu lại rõ ràng.
+
 Người dùng đã cho phép tự động commit và push sau mỗi nhiệm vụ hoàn thành có chỉnh sửa mã nguồn, phát triển tính năng, sửa lỗi hoặc cập nhật tài liệu. Quy tắc này áp dụng cho mọi phiên Codex làm việc trong repository, không cần người dùng nhắc lại. Quyền đồng bộ Git này không mở rộng sang deploy, publish nội dung, gửi tin hoặc thay đổi dịch vụ khác.
 
 ### Quy trình sau mỗi nhiệm vụ

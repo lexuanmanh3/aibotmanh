@@ -24,16 +24,27 @@ class AgentDefinition:
 REGISTRY = {
     'developer': AgentDefinition('developer','Lập trình','github_workflow',max_output_tokens=0,
         capability_note='Owner coding qua GitHub runner riêng và Draft PR; cần credential/secret/model, không tự merge/deploy.'),
-    'manager': AgentDefinition('manager', 'Điều phối', 'deterministic_router', capability_note='Giải project/ambiguity và tạo task; chưa LLM DAG planner.'),
-    'content': AgentDefinition('content', 'Nội dung', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Tạo bản nháp, cần người dùng kiểm chứng claim.'),
-    'research': AgentDefinition('research', 'Nghiên cứu', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Task model tạo nháp; public crawl chạy riêng tại Research theo owner policy. Chưa autonomous web search/analytics.'),
-    'seo': AgentDefinition('seo', 'SEO', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Chỉ bản nháp; chưa có số liệu GSC/GA4/SERP.'),
-    'qa': AgentDefinition('qa', 'Kiểm duyệt', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Đề xuất kiểm tra bằng text; chưa QA độc lập cho publish.'),
-    'design': AgentDefinition('design', 'Thiết kế', 'unavailable', capability_note='Chưa cấu hình/triển khai image adapter.'),
-    'learning': AgentDefinition('learning', 'Học từ phản hồi', 'unavailable', capability_note='Chưa có candidate/evaluation pipeline.'),
+    'manager': AgentDefinition('manager', 'Điều phối', 'deterministic_router', capability_note='Giải phạm vi dự án và lập kế hoạch theo quy tắc; lưu kế hoạch trong hàng đợi.'),
+    'content': AgentDefinition('content', 'Nội dung', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Dùng model AI của dự án để viết bản nháp; luồng Agent yêu cầu nguồn đã xác nhận và QA.'),
+    'research': AgentDefinition('research', 'Nghiên cứu', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Luồng Agent tổng hợp trích đoạn từ public crawl đã lưu; lần crawl dùng chính sách riêng của owner.'),
+    'seo': AgentDefinition('seo', 'SEO', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Luồng Agent kiểm tra metadata của những trang đã crawl; chưa kết nối GSC/GA4/SERP.'),
+    'qa': AgentDefinition('qa', 'Kiểm duyệt', 'text_draft', ('draft.generate','knowledge.read'), capability_note='Luồng Agent kiểm nguồn và phiên bản bản nháp trước khi owner duyệt nội bộ.'),
+    'design': AgentDefinition('design', 'Thiết kế', 'unavailable', capability_note='Luồng Agent lưu brief ảnh; tạo ảnh cần image adapter.'),
+    'learning': AgentDefinition('learning', 'Học từ phản hồi', 'unavailable', capability_note='Luồng Agent đánh giá đề xuất từ phản hồi và ca kiểm thử do owner chọn; không tự áp dụng vào Memory.'),
     'system_auditor': AgentDefinition('system_auditor', 'Kiểm tra hệ thống', 'deterministic_observer',
         input_schema='authorized_project_id', output_schema='system_check_report_v1', max_output_tokens=0,
         capability_note='Chạy theo yêu cầu owner tại Kiểm tra hệ thống; đọc snapshot DB, lưu báo cáo, không model/mạng/shell/tự sửa. Không phải pentest hoặc code review tự động.'),
+}
+
+
+WORKFLOW_MODES = {
+    'manager': 'deterministic_plan',
+    'research': 'saved_public_evidence',
+    'seo': 'saved_page_analysis',
+    'content': 'project_model',
+    'design': 'brief_only',
+    'qa': 'deterministic_version_review',
+    'learning': 'owner_linked_candidate_evaluation',
 }
 
 

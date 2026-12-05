@@ -35,6 +35,15 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [ ] O05 Manager orchestration with bounded loops, concurrency and project budget.
 - [ ] O06 ACP integration for Claude Code/Codex after reviewing permission modes; keep C01 GitHub Actions.
 - [ ] O07 Docker/VPS deployment, backup/restore drill, monitoring and runbook.
+## Tích hợp runtime — bằng chứng ngày 2026-12-03
+
+- [x] SI01 Tích hợp PR #1 và #2 trên nhánh phát triển. Cấu hình AI project-scoped được dùng qua queue và Chat. Migration v10 → v11 chạy lại được, backup/restore giữ kế hoạch và kiểm tra integrity/FK qua.
+- [x] SI02 Luồng Manager → kế hoạch → queue → Agent → QA → artifact → owner duyệt nội bộ. Kiểm quyền, Memory/Knowledge cùng dự án, nguồn hết hạn, revision, chặn owner duyệt bản QA yêu cầu sửa và hủy output đến muộn. Research/SEO dùng crawl đã lưu. Design chỉ lưu brief. Learning lưu candidate/evaluation/decision và chưa áp dụng vào Memory.
+- [x] SI03 Local Bridge nhập Issue đã chọn thành task chờ chạy, xác thực owner, lọc tác giả/dự án, chống trùng, pause/stop và lưu kết quả liên kết task. Bằng chứng là fixture API GitHub, HTTP và giao diện local.
+- [ ] SI04 Nghiệm thu live AI và GitHub Issues với credential và destination được cấp. **BLOCKED: chưa chạy live.** ChatGPT OAuth inference còn vướng giới hạn output token của preview.
+- [ ] R03–R05, L01 và U01 đầy đủ. Chưa có nguồn search/GSC/GA4/SERP, image adapter hoặc duyệt áp dụng/rollback Learning. Giữ nguyên các gate R06–R07 về xuất bản và scheduler.
+
+Bằng chứng nhánh tích hợp: **159 regression / 36 HTTP / 38 Chrome** qua, reviewer độc lập đã kiểm lại. [Luồng Agent và Bridge](SYSTEM_INTEGRATION.md) · [Báo cáo kiểm thử](TEST_REPORT.md).
 
 ## Release discipline
 

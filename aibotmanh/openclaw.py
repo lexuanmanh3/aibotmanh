@@ -16,7 +16,7 @@ from websockets.sync.client import connect as websocket_connect
 
 from aibotmanh.policy import require_tool, retire, settle, settle_chat
 from aibotmanh.providers import ConfigurationError, ProviderError, normalized_usage
-from aibotmanh.sensitive import reject_secrets
+from aibotmanh.sensitive import SECRET_NAMES, reject_secrets
 from aibotmanh.storage import connect
 
 DEFAULT_URL = "ws://127.0.0.1:18789"
@@ -55,8 +55,7 @@ def credential(url, override=None):
         raise ConfigurationError("Configure a dedicated OPENCLAW_GATEWAY_TOKEN")
     try:
         # The Gateway may receive only its own credential, never a workspace/provider token.
-        other_tokens = [os.getenv(name, "") for name in
-                        ("APP_TOKEN", "LLM_API_KEY", "OPENAI_API_KEY", "CODING_GITHUB_TOKEN", "CODEX_API_KEY")]
+        other_tokens = [os.getenv(name, "") for name in SECRET_NAMES if name != "OPENCLAW_GATEWAY_TOKEN"]
         reject_secrets(token, configured=other_tokens)
     except HTTPException:
         raise ConfigurationError("Configure a dedicated OPENCLAW_GATEWAY_TOKEN") from None
@@ -280,6 +279,7 @@ class Settings:
     model: str
     max_tokens: int
     provider: str = "openclaw"
+    credentials: tuple[str, ...] = ()
 
 
 class OpenClawProvider:

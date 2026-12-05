@@ -1,0 +1,49 @@
+# Luồng Agent tích hợp
+
+## Tạo và duyệt nhiệm vụ
+
+Chọn dự án trong dashboard, nhập yêu cầu ở **Tổng quan** rồi chọn **Lập kế hoạch Agent & xếp hàng**. Manager chọn vai trò theo yêu cầu và hỏi lại khi thiếu thông tin xác định dự án hoặc đầu ra. API tương ứng là `POST /api/manager/workflows`, nhận `request`, `project_id` tùy chọn và header `Idempotency-Key`. Editor có thể tạo kế hoạch trong dự án được cấp. Reader chỉ xem. API nhiệm vụ đơn và nút **Tạo & chạy ngay** tiếp tục hỗ trợ luồng hiện có.
+
+Manager lưu kế hoạch, nhiệm vụ và một job trong cùng transaction. Worker hiện hành chạy các bước theo thứ tự trong cùng job. Kết quả Research/SEO đã chạy được lưu trước khi gọi Content, nên vẫn có thể đọc khi model bị chặn hoặc trả lỗi. Budget, tool policy, lease và mã lần chạy dùng hàng đợi hiện có. Một lần gọi provider đã gửi có thể cần đối soát usage trước khi thử lại. Chi tiết nhiệm vụ hiển thị kế hoạch, kết quả từng Agent, lý do bị chặn và các phiên bản artifact đã lưu.
+
+| Agent | Đầu ra hiện có |
+|---|---|
+| Manager | Kế hoạch theo quy tắc, bắt buộc xác định phạm vi. Yêu cầu đăng bài xuất hiện trong phần bị chặn. |
+| Research | Trích đoạn liên quan từ báo cáo crawl của chính dự án, kèm URL, thời điểm và SHA-256. Thiếu nguồn phù hợp thì báo bị chặn. |
+| SEO | Metadata trang đã crawl và các trường cần kiểm tra. GSC, GA4 và SERP báo thiếu nguồn. |
+| Content | Bản nháp có cấu trúc qua kết nối AI của dự án, dùng Memory và Knowledge ở đúng phạm vi. Claim cần trích nguyên văn từ phiên bản Knowledge đã xác nhận. |
+| Design | Brief và lý do thiếu image adapter. |
+| QA | Kiểm quy tắc biên tập và nguồn còn hiệu lực trên bản nháp có SHA-256. Yêu cầu sửa khi kiểm tra thất bại. Owner đối chiếu ngữ nghĩa và ghi xác nhận khi bản nháp có claim. |
+| Learning | Đề xuất quy tắc biên tập từ phản hồi, kết quả ca đánh giá và quyết định có xác nhận của owner. Đề xuất được lưu riêng, chưa đưa vào Memory xác minh. |
+
+QA chạy độc lập bằng `qa_artifact_id` trong yêu cầu Manager. Learning qua API cần owner cung cấp đối tượng `learning` với `task_id`, `artifact_id`, `feedback_id`, `rule` (`include_phrase` hoặc `exclude_phrase`), `phrase` và các `examples` (`id`, `applies`, `baseline`, `candidate`). Cần ít nhất một ca thuộc phạm vi và một ca ngoài phạm vi. Nếu tham chiếu mất hiệu lực giữa chừng, worker ghi rõ bước bị chặn. Owner duyệt đề xuất đã đạt kiểm tra bằng xác nhận gắn với hash của đề xuất và đánh giá.
+
+Owner chọn **Yêu cầu sửa** hoặc **Duyệt đúng phiên bản** ở chi tiết nhiệm vụ. Worker chạy lại Content và QA khi xếp hàng bản sửa. Khi duyệt, backend kiểm lại artifact và nguồn Knowledge còn hiệu lực. Quyền của luồng chỉ gồm chấp nhận phiên bản trong workspace. QA xác minh trích dẫn và các quy tắc đã mã hóa. Owner vẫn phải kiểm tra tính đúng của nội dung. Memory thủ công giữ nhãn chưa xác minh và crawl giữ provenance riêng trước khi owner xác nhận qua Knowledge.
+
+Content, Chat và task văn bản đơn dùng [cấu hình AI theo dự án](AI_CONNECTIONS.md). Khi owner bật
+[OpenClaw Gateway](OPENCLAW_INTEGRATION.md), các bước gọi model chạy qua Gateway và giữ sổ ngân
+sách và lease của AIBotManh. Các Agent theo quy tắc chạy local trong phạm vi dữ liệu của dự án.
+
+## Local Bridge
+
+Bridge đọc từ repository chính thức bằng GitHub REST API `2026-03-10`. Đặt `AIBOTMANH_BRIDGE_GITHUB_TOKEN` trong môi trường server với fine-grained token giới hạn repository và quyền **Issues: Read**. Đặt `AIBOTMANH_BRIDGE_AUTHOR_ID` bằng ID số của tài khoản owner GitHub được phép tạo yêu cầu. Kết nối này dùng credential riêng. [GitHub REST — List repository issues](https://docs.github.com/en/rest/issues/issues?apiVersion=2026-03-10#list-repository-issues).
+
+Trong Issue mở của owner, gắn nhãn `aibotmanh-ready` và ghi dòng đầu theo mẫu dưới đây. Thay `1` bằng ID dự án đích. Nội dung sau dòng đầu là yêu cầu nghiệp vụ.
+
+```text
+/aibotmanh project=1
+Nghiên cứu logistics từ nguồn đã lưu và viết nội dung.
+```
+
+Trong **Local Bridge**, owner bật nhận Issue rồi chọn **Kiểm tra Issue**. Bridge chỉ đọc các Issue mở đúng nhãn, ID tác giả và dự án. Issue hợp lệ được nhập một lần theo số Issue, dưới dạng nhiệm vụ `pending`. Mở nhiệm vụ để xem và đưa vào hàng đợi bằng quyền workspace hiện có. Lịch sử Bridge chứa liên kết Issue, trạng thái nhiệm vụ và ID phiên bản kết quả khi có. **Tạm dừng** và **Dừng** chặn poll mới và loại kết quả của poll đang chạy. Các nhiệm vụ đã nhập có điều khiển hủy riêng. API tương ứng là `GET/PUT /api/local-bridge` và `POST /api/local-bridge/poll`, cùng query `project_id` và owner bearer token.
+
+Bridge nhận theo nút bấm hoặc gọi API có xác thực. Credential, phân quyền PAT và nhận Issue thật vẫn cần nghiệm thu live. Các kiểm thử sử dụng fixture GitHub, không gọi CLI, shell, coding workflow hoặc ghi vào GitHub Issues.
+
+## Bằng chứng và phần còn thiếu
+
+Kiểm thử trên macOS ARM64/Python 3.14 dùng SQLite tạm, HTTP loopback và Chrome cài sẵn. Nội dung
+model, báo cáo crawl, OAuth và API GitHub trong regression là fixture. Bộ kiểm thử bao gồm migration
+v10/v11 → v12, backup/restore, phân quyền, nguồn liên dự án, QA revision, budget, hủy và chống trùng.
+Xem [báo cáo kiểm thử](TEST_REPORT.md).
+
+Tìm kiếm tự động, tích hợp analytics, tạo ảnh, xuất bản, scheduler và quy trình áp dụng đề xuất Learning vẫn còn mở. Workflow và Bridge chưa được vận hành với credential thật trong đợt kiểm này.

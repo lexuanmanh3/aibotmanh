@@ -22,9 +22,10 @@ sử Chat, Memory, Knowledge đã xác nhận, hàng đợi, phê duyệt và s�
    nhập một lần. Ô mật khẩu được xóa khi gửi. API không lưu hoặc trả giá trị đã nhập.
 4. Nhập ID agent, model dạng `provider/model`, giới hạn token và đánh dấu xác nhận cấu hình văn
    bản. Bật cho dự án rồi lưu. Quyền này chọn OpenClaw cho AI Chat và tác vụ tạo bản nháp
-   Content, Research, SEO và QA, kể cả job còn chờ khi worker nhận việc. C01 và các agent không có
-   năng lực tạo bản nháp giữ đường xử lý riêng. Tắt tích hợp để chọn lại provider trực tiếp khi
-   bắt đầu lượt mới. Lượt OpenClaw lỗi không tự động gửi sang provider khác.
+   Content, Research, SEO và QA, kể cả job còn chờ khi worker nhận việc. Trong kế hoạch Agent,
+   bước Content gọi Gateway và QA tiếp tục kiểm bản nháp qua workflow hiện có. Tắt tích hợp để dùng
+   [provider trực tiếp của dự án](AI_CONNECTIONS.md) cho lượt mới. Lượt OpenClaw lỗi không tự động
+   gửi sang provider khác.
 
 Owner quản lý cấu hình và API Gateway. Chat thường tiếp tục áp dụng quyền reader/editor theo dự
 án. Tích hợp mặc định tắt. Một agent Gateway đã gán cho dự án giữ nguyên quyền sở hữu, kể cả sau

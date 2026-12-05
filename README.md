@@ -10,6 +10,10 @@ Manager hiện resolve project và tạo task; registry giới hạn capabilitie
 
 Muốn mở nhanh bản test local bằng cửa sổ launcher, database riêng (`data/local-test/workspace.db`) và hướng dẫn thao tác từng bước, dùng `start-test.cmd` trên Windows (hoặc `.\.venv\Scripts\python.exe scripts/start_local.py`) hoặc `start-test.command` trên macOS (hoặc `.venv/bin/python scripts/start_local.py`) và xem [Hướng dẫn bản test local](docs/LOCAL_TEST.md).
 
+Sau khi cập nhật mã nguồn từ `main`, đóng launcher đang chạy rồi mở lại từ thư mục repo. Trong
+dashboard, mở [Cấu hình AI](docs/AI_CONNECTIONS.md), [luồng Agent và Local Bridge](docs/SYSTEM_INTEGRATION.md)
+hoặc [OpenClaw Gateway](docs/OPENCLAW_INTEGRATION.md) để thiết lập theo dự án.
+
 Đã kiểm thử trên **Windows AMD64 (Python 3.14.0)** và **macOS ARM64 / Apple Silicon (Python 3.14.10)**. Lock có wheel `pydantic_core` theo từng nền tảng: `requirements.txt` / `requirements-dev.txt` cho Windows AMD64, `requirements-macos.txt` / `requirements-dev-macos.txt` cho macOS ARM64, và `requirements-linux.lock.txt` cho Linux x86_64; môi trường khác phải tạo và kiểm tra lock tương ứng trước khi cài. Không cần kích hoạt virtualenv hay đổi ExecutionPolicy.
 
 ### Windows (PowerShell)

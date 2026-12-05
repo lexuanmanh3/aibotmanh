@@ -33,12 +33,17 @@ async function clickDetail(label){await evaluate(`[...document.querySelectorAll(
 async function tick(){await click('[data-view="office"]');await click('#worker-tick');await waitDOM(`!document.getElementById('worker-tick').disabled`,'worker completion');}
 async function main(){
   if(!browserPath)throw Error('No installed test browser. Set AIBOTMANH_TEST_BROWSER; no browser will be installed automatically.');
-  modelServer=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{res.setHeader('Content-Type','application/json');if(failModel){res.statusCode=503;res.end(JSON.stringify({error:'TEST FIXTURE outage'}));}else{modelCount++;res.end(JSON.stringify({choices:[{message:{content:'BROWSER TEST FIXTURE ONLY — version '+modelCount}}],usage:{prompt_tokens:10,completion_tokens:10}}));}});});
+  modelServer=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{res.setHeader('Content-Type','application/json');if(failModel){res.statusCode=503;res.end(JSON.stringify({error:'TEST FIXTURE outage'}));}else{modelCount++;const text='BROWSER TEST FIXTURE ONLY — version '+modelCount;
+    const structured=JSON.parse(body).messages?.[0]?.content.includes('Chỉ trả JSON');
+    const content=structured?JSON.stringify({parts:[{kind:'copy',text}]}):text;
+    res.end(JSON.stringify({choices:[{message:{content}}],usage:{prompt_tokens:10,completion_tokens:10}}));}});});
   const modelPort=await listen(modelServer);
   const probe=http.createServer();const port=await listen(probe);await new Promise(resolve=>probe.close(resolve));
   const base='http://127.0.0.1:'+port;
-  const env={...process.env};for(const key of Object.keys(env))if(key.startsWith('LLM_')||key.startsWith('OPENAI_'))delete env[key];
+  const env={...process.env};for(const key of Object.keys(env))if(/^(LLM_|OPENAI_|CODING_GITHUB_TOKEN$|AIBOTMANH_(OAUTH_|GOOGLE_|CHATGPT_OAUTH_|OPENAI_|GEMINI_|BRIDGE_))/.test(key))delete env[key];
   Object.assign(env,{APP_TOKEN:token,DB_PATH:path.join(temp,'browser.db'),LLM_PROVIDER:'openai-compatible',LLM_BASE_URL:'http://127.0.0.1:'+modelPort+'/v1',LLM_MODEL:'explicit-browser-test-fixture'});
+  Object.assign(env,{AIBOTMANH_OAUTH_ORIGIN:base,AIBOTMANH_OAUTH_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),
+    AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com'});
   server=spawn(python,['-m','uvicorn','app:app','--host','127.0.0.1','--port',String(port)],{cwd:root,env,stdio:'ignore',windowsHide:true});
   await waitUntil(async()=>{if(server.exitCode!==null)throw Error('Server exited');return(await fetch(base+'/ready')).ok;},'server ready');
   browser=spawn(browserPath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--no-proxy-server','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+path.join(temp,'profile'),'about:blank'],{stdio:'ignore',windowsHide:true});
@@ -97,6 +102,24 @@ async function main(){
   await click('[data-view="overview"]');await fill('request','BROWSER TEST ONLY: outage');await submit('task-form');await waitDOM(`document.querySelectorAll('#tasks .task-card').length===2`,'second task');await taskDetail();await clickDetail('Đưa vào hàng đợi');await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'second queued');failModel=true;await tick();await click('[data-view="tasks"]');await taskDetail();
   await waitDOM(`document.querySelector('#task-detail [data-state="blocked"]')!==null`,'blocked provider');check('provider outage is visibly blocked',true);
   await clickDetail('Hủy nhiệm vụ');await waitDOM(`document.querySelector('#task-detail [data-state="cancelled"]')!==null`,'cancel state');check('cancel action updates real task',true);
+  failModel=false;
+  await click('[data-view="overview"]');await fill('request','Viết nội dung logistics BROWSER WORKFLOW FIXTURE');
+  await click('#start-workflow');
+  await waitDOM(`document.getElementById('task-detail').textContent.includes('Kế hoạch Agent')&&
+    document.querySelector('#task-detail [data-state="queued"]')!==null`,'manager plan and queue');
+  check('browser creates a persisted Manager plan and queue job',true);
+  await tick();await click('[data-view="tasks"]');await taskDetail();
+  await waitDOM(`document.getElementById('task-detail').textContent.includes('ready_for_owner_review')`,'version QA report');
+  check('worker displays deterministic QA for structured Content fixture',true);
+  await clickDetail('Duyệt đúng phiên bản');
+  await waitDOM(`document.querySelector('#task-detail [data-state="approved"]')!==null`,'workflow approved');
+  check('browser approves exact workflow artifact after QA',true);
+  await click('[data-view="bridge"]');await click('#bridge-start');
+  await waitDOM(`document.getElementById('bridge-status').textContent.includes('Đang nhận Issue')`,'bridge mode running');
+  check('bridge blocks polling without an Issues credential',await evaluate(`document.getElementById('bridge-poll').disabled`));
+  await click('#bridge-pause');await waitDOM(`document.getElementById('bridge-status').textContent.includes('Tạm dừng')`,'bridge paused');
+  await click('#bridge-stop');await waitDOM(`document.getElementById('bridge-status').textContent.includes('Đã dừng')`,'bridge stopped');
+  check('owner changes persisted bridge controls',true);
   await click('[data-view="projects"]');await fill('name','BROWSER ISOLATION TEST');await fill('description','TEST FIXTURE ONLY');await submit('project-form');await waitDOM(`document.getElementById('project').selectedOptions[0].textContent==='BROWSER ISOLATION TEST'&&document.getElementById('workspace').dataset.projectId===document.getElementById('project').value&&document.getElementById('workspace').getAttribute('aria-busy')==='false'`,'new project');
   await click('[data-view="memory"]');check('project switch removes VIMICRO memory',await evaluate(`document.getElementById('mem').textContent.includes('Dự án chưa có Memory.')`));
   check('project switch removes system audit reports',await evaluate(`!document.querySelector('#system-check-reports [data-check-id]')`));
@@ -108,6 +131,17 @@ async function main(){
   await click('#knowledge-list button');await waitDOM(`!!document.getElementById('knowledge-attestation')`,'knowledge review');await fill('knowledge-attestation','OWNER BROWSER TEST FIXTURE: checked supplied document');await submit('knowledge-review-form');await waitDOM(`document.querySelector('#knowledge-list [data-state="confirmed"]')!==null`,'knowledge confirmed');
   await submit('knowledge-search-form');await waitDOM(`document.getElementById('knowledge-results').textContent.includes('Browser policy TEST FIXTURE ONLY')`,'confirmed retrieval');check('owner confirmed knowledge retrieves actual source excerpt',true);
   check('provided source is never labeled fetched',await evaluate(`document.getElementById('knowledge-results').textContent.includes('provided_not_fetched')&&document.getElementById('knowledge-results').textContent.includes('owner_attestation')`));
+  await click('[data-view="ai-connections"]');
+  await evaluate(`document.getElementById('ai-mode').value='vertex_oauth';document.getElementById('ai-mode').dispatchEvent(new Event('change'))`);
+  await fill('ai-model','vertex-browser-fixture');await fill('ai-cloud-project','browser-cloud-fixture');await fill('ai-location','global');
+  await submit('ai-connection-form');
+  await waitDOM(`!document.getElementById('start-ai-oauth').hidden&&document.getElementById('ai-connection-status').textContent.includes('blocked')`,'Vertex OAuth selection persists and is blocked');
+  check('saved Vertex configuration does not imply authorization',true);
+  await click('#start-ai-oauth');await waitDOM(`!document.getElementById('open-ai-oauth').hidden`,'local PKCE link');
+  check('OAuth start renders a separate safe Google authorization link without opening it',await evaluate(`(()=>{const a=document.getElementById('open-ai-oauth');const url=new URL(a.href);return url.origin==='https://accounts.google.com'&&url.searchParams.get('code_challenge_method')==='S256'&&a.target==='_blank'&&a.rel.includes('noreferrer');})()`));
+  await click('#disconnect-ai-connection');
+  await waitDOM(`document.getElementById('ai-connection-status').textContent.includes('disconnected')`,'disconnect OAuth configuration');
+  check('disconnect clears OAuth link and leaves project disabled',await evaluate(`!document.getElementById('open-ai-oauth').hasAttribute('href')&&document.getElementById('ai-mode').value==='disabled'`));
   await cdp('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true},session);check('mobile viewport has no horizontal overflow',await evaluate(`document.documentElement.scrollWidth<=window.innerWidth`));
   const newProject=await evaluate(`Number(document.getElementById('project').value)`);
   if(openClawFixture){
@@ -158,8 +192,10 @@ async function main(){
   const credential=await(await fetch(base+`/api/projects/${newProject}/credentials`,{method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER TEST ONLY',role:'reader'})})).json();
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
+  check('reader cannot start workflows or change bridge controls',await evaluate(`document.getElementById('start-workflow').disabled&&document.getElementById('bridge-start').disabled`));
+  check('reader cannot edit AI connections or start OAuth',await evaluate(`document.getElementById('ai-mode').disabled&&document.getElementById('start-ai-oauth').hidden&&document.getElementById('disconnect-ai-connection').disabled`));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
-  const scope='Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry use test fixtures.'+
+  const scope='Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures.'+
     (openClawFixture?' Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.':'');
   const report={timestamp_utc:new Date().toISOString(),scope,browser:path.basename(browserPath),passed:checks.length,checks};
   const reportName=openClawFixture?'openclaw-o03-browser.json':'browser-smoke.json';

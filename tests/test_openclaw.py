@@ -34,9 +34,11 @@ class WireFixture:
         self.mode = "ok"
         self.sent = []
         self.active = threading.Event()
+        self.complete = threading.Event()
         self.abort = []
         self.targets = {}
         self.connected = 0
+        self.reply = REPLY
 
     def handle(self, ws):
         try:
@@ -96,7 +98,7 @@ class WireFixture:
                 run_id = params["inputRunIds"][0]
                 result = {"sessionId": self.targets[params["sessionKey"]], "messages": [
                     {"role": "user", "idempotencyKey": run_id + ":user"},
-                    {**REPLY, "__openclaw": {"runId": run_id}},
+                    {**self.reply, "__openclaw": {"runId": run_id}},
                 ]}
             else:
                 rejected = True
@@ -114,9 +116,11 @@ class WireFixture:
             elif self.mode in ("cancel", "cancel_no_ack"):
                 pending = params
                 continue
+            elif self.mode == "hold":
+                self.complete.wait(5)
             ws.send(json.dumps({"type": "event", "event": "chat", "payload": {
                 "sessionKey": params["sessionKey"], "runId": params["idempotencyKey"],
-                "state": "final", "message": REPLY, "usage": USAGE,
+                "state": "final", "message": self.reply, "usage": USAGE,
             }}))
 
 
@@ -179,6 +183,15 @@ class OpenClawTests(unittest.TestCase):
         self.assertEqual(self.chat(key=KEY).status_code, 409)
         self.assertEqual(len(self.fixture.sent), 1)
         run = self.get("/api/openclaw/sessions").json()[0]["id"]
+        with connect(self.path) as db:
+            for table in ("issue_bridge_receipts", "issue_bridge_controls", "agent_workflow_results",
+                          "agent_workflows", "ai_oauth_attempts", "ai_oauth_tokens", "ai_project_settings"):
+                db.execute("DROP TABLE " + table)
+            db.execute("PRAGMA user_version=10")
+        initialize(self.path)
+        initialize(self.path)
+        self.assertTrue(self.get("/api/openclaw/settings").json()["enabled"])
+        self.assertEqual(self.get("/api/openclaw/sessions").json()[0]["id"], run)
         for method in ("history", "tools"):
             self.assertEqual(self.get(f"/api/openclaw/sessions/{run}/{method}", self.project).status_code, 404)
         self.assertEqual(self.get(f"/api/openclaw/sessions/{run}/tools").json(), {"effective_tool_count": 0})
@@ -317,3 +330,49 @@ class OpenClawTests(unittest.TestCase):
         self.assertEqual(self.client.post(base + "/enqueue" + self.query, headers=headers,
                                          json={"acknowledge_ambiguous_cost": True}).status_code, 202)
         self.assertEqual(len(self.fixture.sent), 1)
+
+    def test_workflow_content_uses_gateway_with_direct_ai_disconnected(self):
+        self.assertEqual(self.config().status_code, 200)
+        self.assertEqual(self.client.put("/api/ai-connections" + self.query, headers=self.owner,
+                                         json={"mode": "disabled"}).status_code, 200)
+        self.fixture.reply = {**REPLY, "content": [{"type": "text", "text": json.dumps({
+            "parts": [{"kind": "copy", "text": "A review draft from the OpenClaw protocol fixture."}],
+        })}]}
+        planned = self.client.post("/api/manager/workflows", headers={**self.owner, "Idempotency-Key": KEY},
+                                   json={"project_id": 1, "request": "Viết bài nội dung logistics."})
+        self.assertEqual(planned.status_code, 202, planned.text)
+        task = planned.json()["task_id"]
+        result = self.client.post("/api/worker/run-once" + self.query, headers=self.owner)
+        self.assertEqual(result.json()["status"], "review", result.text)
+        detail = self.get(f"/api/tasks/{task}").json()
+        self.assertEqual(detail["workflow"]["results"]["qa"]["status"], "ready_for_owner_review")
+        self.assertIn("OpenClaw protocol fixture", self.get(f"/api/tasks/{task}/artifacts").json()[0]["content"])
+        self.assertEqual(len(self.fixture.sent), 1)
+        self.assertEqual([(row["provider"], row["actual_output_tokens"]) for row in self.get("/api/usage").json()],
+                         [("openclaw", 7)])
+
+    def test_paused_workflow_keeps_gateway_run_available_to_reconcile(self):
+        self.assertEqual(self.config().status_code, 200)
+        self.fixture.mode = "hold"
+        self.fixture.reply = {**REPLY, "content": [{"type": "text", "text": json.dumps({
+            "parts": [{"kind": "copy", "text": "Paused OpenClaw protocol fixture."}],
+        })}]}
+        planned = self.client.post("/api/manager/workflows", headers={**self.owner, "Idempotency-Key": KEY},
+                                   json={"project_id": 1, "request": "Viết bài nội dung logistics."})
+        self.assertEqual(planned.status_code, 202, planned.text)
+        task = planned.json()["task_id"]
+        with ThreadPoolExecutor() as pool:
+            worker = pool.submit(self.client.post, "/api/worker/run-once" + self.query, headers=self.owner)
+            try:
+                self.assertTrue(self.fixture.active.wait(5))
+                self.assertEqual(self.client.put("/api/projects/1/pause", headers=self.owner,
+                                                 json={"paused": True}).status_code, 200)
+            finally:
+                self.fixture.complete.set()
+            self.assertEqual(worker.result(timeout=10).json()["status"], "blocked")
+        self.assertEqual(self.get(f"/api/tasks/{task}/artifacts").json(), [])
+        run = self.get("/api/openclaw/sessions").json()[0]
+        self.assertEqual(run["status"], "unknown")
+        receipt = self.client.post(f"/api/openclaw/sessions/{run['id']}/reconcile" + self.query, headers=self.owner)
+        self.assertEqual(receipt.json()["run"]["status"], "reconciled")
+        self.assertEqual(receipt.json()["usage"]["completion_tokens"], 7)

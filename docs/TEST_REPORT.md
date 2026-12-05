@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Hợp nhất main trên macOS (2026-12-06)
+
+- **171/171 regression**, gồm schema v10/v11 → v12, backup/restore, retention phiên OpenClaw v10,
+  chọn model theo dự án, Content qua OpenClaw và đối soát lượt Content sau khi tạm dừng workflow.
+  [Regression](reports/tests.json)
+- **36/36 HTTP smoke**, **38/38 kiểm tra Chrome thường**, **45/45 kiểm tra Chrome qua Gateway
+  OpenClaw 2026.12.2**. Test dùng DB tạm, Uvicorn thật và model fixture. OAuth và GitHub Issues dùng
+  fixture, chưa nghiệm thu credential thật.
+  [HTTP](reports/http-smoke.json) · [Chrome](reports/browser-smoke.json) · [Chrome và OpenClaw](reports/openclaw-o03-browser.json)
+- Đối chiếu bốn wheel OAuth trên Mac với PyPI và OSV trước khi cài. Pip, cú pháp Python/Node/Shell,
+  repository và whitespace checks đều qua.
+
 ## O03 OpenClaw (2026-12-05)
 
 - Kiểm lại trên macOS 26.5.2 ARM64 và Python 3.14.10. Chrome từng dừng ở trang trắng trước khi mở
@@ -29,6 +41,9 @@
 - Vilao live, Docker/VPS, ACP và thực thi công cụ vẫn BLOCKED.
 
 Triển khai và kiểm thử trên macOS ARM64 (Apple M1, macOS 26.5.2, Python 3.14.10), 2026-12-02: **114/114 regression, 27/27 HTTP và 28/28 installed Google Chrome checks qua**, cùng `pip check`, `compileall`, `node --check` (`web/app.js`, `scripts/browser_smoke.cjs`), `sh -n start-test.command`, `check_repository.py` (0 vấn đề) và `git diff --check`. Bổ sung bộ lock wheel macOS ARM64 đã kiểm PyPI SHA256 và OSV (`requirements-macos.lock.txt`, `requirements-dev-macos.lock.txt`), launcher [start-test.command](../start-test.command), nhận diện trình duyệt đa nền tảng cho `scripts/browser_smoke.cjs`, đường dẫn `.venv`/biến `TMPDIR` đa nền tảng cho `scripts/coding_pipeline.py` (giữ nguyên hành vi Windows) và kiểm thử hồi quy mới trong `tests/test_coding.py`. Đã kiểm tra thực tế trên macOS các CLI `scripts/worker.py --once`, `scripts/system_auditor.py --project-id 1 --once`, `scripts/backup_database.py`, khởi tạo/đóng Tkinter `LauncherWindow` và live public HTTPS crawl `https://vimicro.vn/` (HTTP 200, 372329 bytes, robots.txt kiểm chứng; GSC/GA4/SERP vẫn `blocked`). Reviewer độc lập chỉ đọc xác nhận **không có P0/P1/P2** và đã xử lý toàn bộ 4 ghi chú P3. Live AI model, live coding workflow/Draft PR, GSC/GA4/SERP, publishing ngoài và Docker container vẫn **BLOCKED** khi chưa cấu hình credential/dịch vụ tương ứng.
+Tích hợp runtime, 2026-12-03: **159/159 regression, 36/36 HTTP Uvicorn, 38/38 Chrome headless** qua trên macOS ARM64/Python 3.14.10. DB, profile và credential test tách riêng. Browser dùng model loopback fixture; regression dùng fixture crawl, OAuth và GitHub Issues. Có kiểm migration chạy lặp, backup/restore, integrity/FK, project/role scope, model router, QA theo SHA-256 và nguồn đã xác nhận, kiểm soát pause/hủy, chống trùng và xử lý cấu hình thiếu. Reviewer độc lập chạy lại 22 capability, 14 OAuth, 8 integration tests và kiểm race cancellation/Issue intake. `pip check`, JS syntax, repository scan và `git diff --check` qua. Live chưa nghiệm thu. [Luồng Agent và Bridge](SYSTEM_INTEGRATION.md).
+
+AI Connections, 2026-12-02: **129 regression, 31 Uvicorn/HTTP và 32 Chrome headless checks qua** trên macOS ARM64/Python 3.14. Handoff `edec2b9` được kiểm lại về OAuth PKCE, nonce/JWKS/consent, encrypted-at-rest, backup/restore v9 và v10, refresh đồng thời/mơ hồ, callback–disconnect race, project/role scope, budget route và usage. HTTP smoke dùng access log mặc định để kiểm query callback đã được loại. Browser tạo PKCE link fixture và kiểm UI/quyền bằng Uvicorn thật, không mở link provider ngoài. Các trao đổi OAuth/routing Vertex và SSE ChatGPT là fixture trong regression. Reviewer độc lập xác nhận luồng và các bản sửa. Live vẫn BLOCKED theo [AI_CONNECTIONS](AI_CONNECTIONS.md).
 
 Coding C01, 2026-11-30: **113/113 regression, 27/27 HTTP và 28/28 installed Edge checks qua**. API owner/project/default-off/pause/quota/idempotency/ambiguous dispatch, migration v8→v9 giữ Chat/FK/integrity, exact edit/hash/scope/Windows aliases, Git snapshot loại credential/config/instruction, nested/casefold env, source tamper và create-only Draft PR được kiểm bằng temporary DB/Git/REST/controller fixture. Browser chạy Uvicorn/Edge thật; model và coding submit422/retry là interception fixture, không phải model hay GitHub thật. Initial full run fail do test_manager còn mặc định mọi agent idle; đã cập nhật kiểm developer external, local agent idle/lease đúng và chạy lại pass.
 

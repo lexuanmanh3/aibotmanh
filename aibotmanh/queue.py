@@ -56,34 +56,39 @@ class DurableQueue:
         self.path, self.lease_seconds = path, lease_seconds
 
     def enqueue(self, task_id, project_id, key, max_attempts=3, acknowledge_ambiguous_cost=False):
+        with connect(self.path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            return self.enqueue_in_transaction(connection, task_id, project_id, key, max_attempts,
+                                               acknowledge_ambiguous_cost)
+
+    def enqueue_in_transaction(self, connection, task_id, project_id, key, max_attempts=3,
+                               acknowledge_ambiguous_cost=False):
         if not key or not 1 <= len(key) <= 128:
             raise HTTPException(422, "Idempotency-Key of 1-128 characters is required")
         payload_hash = hashlib.sha256(json.dumps([task_id, max_attempts, acknowledge_ambiguous_cost]).encode()).hexdigest()
-        with connect(self.path) as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            task = find_task(connection, task_id, project_id)
-            existing = connection.execute("SELECT id,task_id,status,payload_hash FROM jobs WHERE project_id=? AND idempotency_key=?", (project_id, key)).fetchone()
-            if existing:
-                if existing["payload_hash"] != payload_hash:
-                    raise HTTPException(409, "Idempotency key reused with a different payload")
-                return {"job_id": existing["id"], "task_id": task_id, "status": existing["status"], "deduplicated": True}
-            if is_paused(connection, project_id):
-                raise HTTPException(409, "Project is paused")
-            if task["status"] not in ("pending", "revision", "failed", "blocked"):
-                raise HTTPException(409, "Task cannot be enqueued in its current state")
-            if task["status"] == "blocked" and not acknowledge_ambiguous_cost:
-                previous_dispatch = connection.execute("SELECT external_started_at FROM jobs WHERE task_id=? ORDER BY rowid DESC LIMIT 1", (task_id,)).fetchone()
-                uncertain = connection.execute("""SELECT 1 FROM openclaw_runs WHERE project_id=? AND task_id=?
-                                                   AND status IN ('dispatched','unknown','cancel_requested')""",
-                                               (project_id, task_id)).fetchone()
-                if (previous_dispatch and previous_dispatch[0] is not None) or uncertain:
-                    raise HTTPException(409, "Review the blocked run and acknowledge possible prior usage before retry")
-            job_id = secrets.token_hex(16)
-            connection.execute("INSERT INTO jobs(id,project_id,task_id,status,idempotency_key,payload_hash,max_attempts,available_at) VALUES(?,?,?,'queued',?,?,?,?)",
-                               (job_id, project_id, task_id, key, payload_hash, max_attempts, time.time()))
-            connection.execute("UPDATE tasks SET status='queued',run_token=NULL WHERE id=?", (task_id,))
-            event(connection, task_id, "queued")
-            return {"job_id": job_id, "task_id": task_id, "status": "queued", "deduplicated": False}
+        task = find_task(connection, task_id, project_id)
+        existing = connection.execute("SELECT id,task_id,status,payload_hash FROM jobs WHERE project_id=? AND idempotency_key=?", (project_id, key)).fetchone()
+        if existing:
+            if existing["payload_hash"] != payload_hash:
+                raise HTTPException(409, "Idempotency key reused with a different payload")
+            return {"job_id": existing["id"], "task_id": task_id, "status": existing["status"], "deduplicated": True}
+        if is_paused(connection, project_id):
+            raise HTTPException(409, "Project is paused")
+        if task["status"] not in ("pending", "revision", "failed", "blocked"):
+            raise HTTPException(409, "Task cannot be enqueued in its current state")
+        if task["status"] == "blocked" and not acknowledge_ambiguous_cost:
+            previous_dispatch = connection.execute("SELECT external_started_at FROM jobs WHERE task_id=? ORDER BY rowid DESC LIMIT 1", (task_id,)).fetchone()
+            uncertain = connection.execute("""SELECT 1 FROM openclaw_runs WHERE project_id=? AND task_id=?
+                                               AND status IN ('dispatched','unknown','cancel_requested')""",
+                                           (project_id, task_id)).fetchone()
+            if (previous_dispatch and previous_dispatch[0] is not None) or uncertain:
+                raise HTTPException(409, "Review the blocked run and acknowledge possible prior usage before retry")
+        job_id = secrets.token_hex(16)
+        connection.execute("INSERT INTO jobs(id,project_id,task_id,status,idempotency_key,payload_hash,max_attempts,available_at) VALUES(?,?,?,'queued',?,?,?,?)",
+                           (job_id, project_id, task_id, key, payload_hash, max_attempts, time.time()))
+        connection.execute("UPDATE tasks SET status='queued',run_token=NULL WHERE id=?", (task_id,))
+        event(connection, task_id, "queued")
+        return {"job_id": job_id, "task_id": task_id, "status": "queued", "deduplicated": False}
 
     def dependencies(self, task_id, project_id, dependencies):
         with connect(self.path) as connection:
@@ -196,10 +201,11 @@ class DurableQueue:
                        AND attempt_token=? AND lease_until>?""", (time.time(), job["id"], job["attempt_token"], time.time())).rowcount != 1:
             raise HTTPException(409, "Worker lease is stale")
 
-    def complete(self, connection, job):
-        if connection.execute("""UPDATE jobs SET status='succeeded',attempt_token=NULL,lease_until=NULL
+    def complete(self, connection, job, blocked_reason=None):
+        if connection.execute("""UPDATE jobs SET status=?,error_code=?,attempt_token=NULL,lease_until=NULL
                     WHERE id=? AND status='running' AND attempt_token=? AND lease_until>?""",
-                              (job["id"], job["attempt_token"], time.time())).rowcount != 1:
+                              ("blocked" if blocked_reason else "succeeded", blocked_reason, job["id"],
+                        job["attempt_token"], time.time())).rowcount != 1:
             raise HTTPException(409, "Worker lease expired; late result discarded")
 
     def fail(self, job, error_code):
@@ -210,6 +216,7 @@ class DurableQueue:
             if not current:
                 return
             retire(connection, job['attempt_token'])
+            retire_run(connection, job['attempt_token'])
             connection.execute("UPDATE jobs SET status='blocked',attempt_token=NULL,lease_until=NULL,error_code=? WHERE id=?", (error_code, job["id"]))
             connection.execute("UPDATE tasks SET status='blocked',run_token=NULL WHERE id=? AND status IN ('running','failed')", (job["task_id"],))
             event(connection, job["task_id"], error_code)
@@ -237,7 +244,7 @@ class Worker:
         thread.start()
         try:
             result = TaskService(self.path).run(job["task_id"], job["project_id"], job=job, queue=self.queue)
-            return {"status": "review", "job_id": job["id"], "task_id": job["task_id"]}
+            return {"status": result["status"], "job_id": job["id"], "task_id": job["task_id"]}
         except HTTPException as error:
             code = "capability_unavailable" if error.status_code == 503 and error.detail == 'Agent capability is not implemented/configured' else "provider_configuration_missing" if error.status_code == 503 else "run_failed_review_usage" if error.status_code == 502 else "budget_exhausted" if error.status_code == 402 else "tool_permission_denied" if error.status_code == 403 else "run_interrupted"
             self.queue.fail(job, code)
