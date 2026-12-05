@@ -13,7 +13,7 @@ import threading
 import time
 import urllib.request
 
-from aibotmanh.providers import ConfigurationError, ModelSettings, NoRedirect
+from aibotmanh.providers import ConfigurationError, ModelSettings, NoRedirect, VILAO_CHAT_KEY
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -48,13 +48,17 @@ def prepare_environment(options,base=None):
         raise LaunchError('APP_TOKEN đang có phải là secret ASCII 32–512 ký tự, không khoảng trắng/control; sửa shell trước khi mở launcher.')
     env.update(APP_TOKEN=owner,DB_PATH=str(Path(options.db_path).resolve()),
                AIBOTMANH_RUN_MODE='local-test',AIBOTMANH_INSTANCE_ID=secrets.token_hex(16))
-    if options.model_mode not in ('inherit','disabled','openai','openai-compatible'):
+    if options.model_mode not in ('inherit','disabled','openai','openai-compatible','vilao'):
         raise LaunchError('Chế độ model không hợp lệ.')
     if options.model_mode!='inherit':
         for key in tuple(env):
             if key.startswith(('LLM_','OPENAI_')):
                 del env[key]
-        if options.model_mode!='disabled':
+        if options.model_mode=='vilao':
+            env.update(LLM_PROVIDER='vilao', LLM_MODEL=options.model.strip())
+            if options.api_key.strip():
+                env[VILAO_CHAT_KEY]=options.api_key.strip()
+        elif options.model_mode!='disabled':
             env.update(LLM_PROVIDER=options.model_mode,LLM_MODEL=options.model.strip(),
                        LLM_BASE_URL=options.base_url.strip(),LLM_API_KEY=options.api_key.strip())
     if options.model_mode!='disabled':
@@ -64,6 +68,9 @@ def prepare_environment(options,base=None):
                 'LLM_BASE_URL must be HTTPS, or HTTP on literal loopback/localhost; no credentials/query/fragment':'Endpoint phải là HTTPS (hoặc HTTP trên 127.0.0.1/localhost), không có khoảng trắng, ?query hoặc #fragment.',
                 'Configure LLM_MODEL (or OPENAI_MODEL for openai)':'Thiếu Model ID.',
                 'Configure model API key for remote provider':'Thiếu API key cho nhà cung cấp từ xa.',
+                'Configure a Vilao Chat API key':'Thiếu khóa Vilao cho AI Chat.',
+                'Use a dedicated API key for Chat; the Vilao Coding key is separate':'Nhập khóa Vilao dành riêng cho Chat.',
+                'Use a dedicated API key for Vilao Chat':'Khóa API của provider khác không dùng cho Vilao Chat.',
                 'Invalid model configuration text':'Model ID, Endpoint hoặc API key chứa ký tự điều khiển/xuống dòng hoặc quá dài.',
                 'Sensitive credential detected in model identifier or endpoint':'Phát hiện chuỗi giống secret/key nằm nhầm trong ô Model ID hoặc Endpoint.',
                 'Workspace owner token cannot be used as a provider credential':'Không thể dùng owner token của AIBotManh làm API key AI.',

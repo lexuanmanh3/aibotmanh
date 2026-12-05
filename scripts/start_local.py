@@ -13,6 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 
 from aibotmanh.local_test import LaunchError, LaunchOptions, LocalTestServer
+from aibotmanh.providers import VILAO_BASE_URL
 
 
 def main():
@@ -34,6 +35,7 @@ class LauncherWindow:
         self.db_path=Path(db_path) if db_path else ROOT/'data/local-test/workspace.db'
         self.state_path=Path(state_path) if state_path else ROOT/'data/local-test/launcher-state.json'
         self.port=tk.StringVar(value=str(port));self.mode=tk.StringVar(value='disabled')
+        self.previous_mode=self.mode.get()
         self.model=tk.StringVar();self.endpoint=tk.StringVar();self.key=tk.StringVar()
         self.coding_key=tk.StringVar()
         self.sources=tk.BooleanVar(value=True);self.audit=tk.BooleanVar(value=True);self.worker=tk.BooleanVar(value=True)
@@ -51,10 +53,12 @@ class LauncherWindow:
             ttk.Label(frame,text=label).grid(row=row,column=0,sticky='w',pady=7)
             field=ttk.Entry(frame,textvariable=value,show='*' if row==6 else '')
             field.grid(row=row,column=1,sticky='ew',pady=7);self.inputs.append(field)
+            if row==5:self.endpoint_input=field
         ttk.Label(frame,text='Chế độ AI').grid(row=3,column=0,sticky='w')
-        modes=ttk.Combobox(frame,textvariable=self.mode,values=('disabled','inherit','openai','openai-compatible'),state='readonly')
+        modes=ttk.Combobox(frame,textvariable=self.mode,values=('disabled','inherit','openai','openai-compatible','vilao'),state='readonly')
         modes.grid(row=3,column=1,sticky='ew');self.inputs.append(modes)
-        ttk.Label(frame,text='disabled: thử Research/Knowledge/diagnostics không cần key. inherit: dùng cấu hình shell có sẵn. Nhập key thật chỉ khi muốn thử AI; không có model giả.',wraplength=610).grid(row=7,column=0,columnspan=2,sticky='w',pady=10)
+        modes.bind('<<ComboboxSelected>>',self.change_mode)
+        ttk.Label(frame,text='vilao: dùng endpoint Vilao có sẵn và khóa Chat riêng. disabled: thử chức năng local không cần model. inherit: dùng cấu hình từ shell.',wraplength=610).grid(row=7,column=0,columnspan=2,sticky='w',pady=10)
         self.source_box=ttk.Checkbutton(frame,text='Bật nguồn công khai vimicro.vn nếu workspace chưa có nguồn',variable=self.sources)
         self.source_box.grid(row=8,column=0,columnspan=2,sticky='w',pady=5);self.inputs.append(self.source_box)
         self.audit_box=ttk.Checkbutton(frame,text='Chạy System Auditor mỗi 5 phút cho VIMICRO',variable=self.audit)
@@ -70,6 +74,21 @@ class LauncherWindow:
         ttk.Label(frame,text='GitHub token cho Coding (tùy chọn, chỉ trong phiên)').grid(row=16,column=0,columnspan=2,sticky='w')
         coding_entry=ttk.Entry(frame,textvariable=self.coding_key,show='*');coding_entry.grid(row=17,column=0,columnspan=2,sticky='ew');self.inputs.append(coding_entry)
         root.after(150,self.poll)
+
+    def change_mode(self,_event):
+        mode=self.mode.get()
+        previous=self.previous_mode
+        if mode==previous:return
+        self.previous_mode=mode
+        self.key.set('')
+        if mode=='vilao':
+            self.endpoint.set(VILAO_BASE_URL)
+            self.endpoint_input.configure(state='readonly')
+            self.model.set('claude-opus-5')
+        else:
+            if previous=='vilao':
+                self.endpoint.set('')
+            self.endpoint_input.configure(state='normal')
 
     def start(self):
         if self.closing or self.thread and self.thread.is_alive() or self.server and self.server.alive():return
@@ -110,6 +129,7 @@ class LauncherWindow:
     def reset_controls(self):
         self.start_button.configure(state='normal');self.copy_button.configure(state='disabled');self.open_button.configure(state='disabled')
         for field in self.inputs:field.configure(state='readonly' if field.winfo_class()=='TCombobox' else 'normal')
+        if self.mode.get()=='vilao':self.endpoint_input.configure(state='readonly')
 
     def copy_token(self):
         if not self.server or not self.server.ready:return

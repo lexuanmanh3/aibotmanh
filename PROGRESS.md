@@ -1,5 +1,15 @@
 # Tiến độ AIBotManh
 
+## Cấu hình Vilao cho AI Chat (2026-12-06)
+
+- Launcher có chế độ `vilao` với endpoint cố định và gợi ý Model ID `claude-opus-5`. Owner có
+  thể lưu phương thức và Model ID theo dự án trong Cấu hình AI. Server và worker dùng khóa
+  `AIBOTMANH_VILAO_API_KEY` riêng cho Chat và tác vụ bản nháp.
+- Kiểm launcher Tk, quyền theo dự án, endpoint cố định, metadata, Chat và usage bằng fixture.
+  Mac qua 174 regression, 36 HTTP smoke, 39 kiểm tra Chrome và 46 kiểm tra Chrome qua OpenClaw.
+  Vilao thật vẫn chờ API key và
+  lần kiểm tra được owner cấp quyền. [Hướng dẫn](docs/AI_CONNECTIONS.md)
+
 ## Hợp nhất phát triển trên main (2026-12-06)
 
 - Hợp nhất Agent capabilities, Cấu hình AI/OAuth và workflow/Local Bridge với OpenClaw trên

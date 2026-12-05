@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — Cấu hình Vilao cho Chat và bản nháp
+
+- Thêm Vilao vào launcher và Cấu hình AI. Endpoint có sẵn, Model ID có thể chỉnh theo dự án
+  và khóa Chat riêng có thể cấp qua launcher hoặc môi trường server. Dùng giao thức Chat Completions
+  và sổ ngân sách hiện có.
+- Kiểm lại trên Mac với 174 regression, 36 HTTP smoke và 39 kiểm tra Chrome. Model dùng fixture.
+
 ## 2026-12-06 — Hợp nhất Agent, AI Connections và OpenClaw
 
 - Đưa Agent workflow, Cấu hình AI/OAuth và Local Bridge vào `main`. OpenClaw và provider trực tiếp

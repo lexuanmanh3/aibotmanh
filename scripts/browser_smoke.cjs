@@ -40,7 +40,7 @@ async function main(){
   const modelPort=await listen(modelServer);
   const probe=http.createServer();const port=await listen(probe);await new Promise(resolve=>probe.close(resolve));
   const base='http://127.0.0.1:'+port;
-  const env={...process.env};for(const key of Object.keys(env))if(/^(LLM_|OPENAI_|CODING_GITHUB_TOKEN$|AIBOTMANH_(OAUTH_|GOOGLE_|CHATGPT_OAUTH_|OPENAI_|GEMINI_|BRIDGE_))/.test(key))delete env[key];
+  const env={...process.env};for(const key of Object.keys(env))if(/^(LLM_|OPENAI_|VILAO_API_KEY$|CODING_GITHUB_TOKEN$|AIBOTMANH_(OAUTH_|GOOGLE_|CHATGPT_OAUTH_|OPENAI_|GEMINI_|VILAO_|BRIDGE_))/.test(key))delete env[key];
   Object.assign(env,{APP_TOKEN:token,DB_PATH:path.join(temp,'browser.db'),LLM_PROVIDER:'openai-compatible',LLM_BASE_URL:'http://127.0.0.1:'+modelPort+'/v1',LLM_MODEL:'explicit-browser-test-fixture'});
   Object.assign(env,{AIBOTMANH_OAUTH_ORIGIN:base,AIBOTMANH_OAUTH_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),
     AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com'});
@@ -132,6 +132,11 @@ async function main(){
   await submit('knowledge-search-form');await waitDOM(`document.getElementById('knowledge-results').textContent.includes('Browser policy TEST FIXTURE ONLY')`,'confirmed retrieval');check('owner confirmed knowledge retrieves actual source excerpt',true);
   check('provided source is never labeled fetched',await evaluate(`document.getElementById('knowledge-results').textContent.includes('provided_not_fetched')&&document.getElementById('knowledge-results').textContent.includes('owner_attestation')`));
   await click('[data-view="ai-connections"]');
+  await evaluate(`document.getElementById('ai-mode').value='vilao_key';document.getElementById('ai-mode').dispatchEvent(new Event('change'))`);
+  await fill('ai-model','claude-opus-5');await submit('ai-connection-form');
+  await waitDOM(`document.getElementById('ai-connection-status').textContent.includes('blocked')&&
+    document.getElementById('send-chat').disabled&&!document.getElementById('vilao-key-hint').hidden`,'Vilao configuration without key');
+  check('owner can save Vilao model and Chat is blocked without a key',true);
   await evaluate(`document.getElementById('ai-mode').value='vertex_oauth';document.getElementById('ai-mode').dispatchEvent(new Event('change'))`);
   await fill('ai-model','vertex-browser-fixture');await fill('ai-cloud-project','browser-cloud-fixture');await fill('ai-location','global');
   await submit('ai-connection-form');

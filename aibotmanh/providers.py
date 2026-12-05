@@ -11,6 +11,10 @@ import urllib.error
 import urllib.request
 
 
+VILAO_BASE_URL = "https://api.vilao.ai/v1"
+VILAO_CHAT_KEY = "AIBOTMANH_VILAO_API_KEY"
+
+
 class ConfigurationError(ValueError):
     pass
 
@@ -89,12 +93,18 @@ class ModelSettings:
     def from_env(cls, environ=None):
         environ=os.environ if environ is None else environ
         provider = environ.get("LLM_PROVIDER", "openai").strip()
-        if provider not in {"openai", "openai-compatible"}:
+        if provider not in {"openai", "openai-compatible", "vilao"}:
             raise ConfigurationError("Unsupported LLM_PROVIDER")
         if provider == "openai":
             base_url = "https://api.openai.com/v1"
             key = environ.get("LLM_API_KEY") or environ.get("OPENAI_API_KEY", "")
             model = environ.get("LLM_MODEL") or environ.get("OPENAI_MODEL", "")
+        elif provider == "vilao":
+            base_url = VILAO_BASE_URL
+            key = environ.get(VILAO_CHAT_KEY, "")
+            model = environ.get("LLM_MODEL", "")
+            if not key or key != key.strip():
+                raise ConfigurationError("Configure a Vilao Chat API key")
         else:
             base_url = environ.get("LLM_BASE_URL", "")
             key = environ.get("LLM_API_KEY", "")
@@ -137,6 +147,17 @@ class ModelSettings:
         gateway_key = environ.get('OPENCLAW_GATEWAY_TOKEN', '')
         if len(gateway_key) >= 16 and gateway_key in key:
             raise ConfigurationError('OpenClaw Gateway token cannot be used as a provider credential')
+        coding_vilao_key = environ.get("VILAO_API_KEY", "")
+        if coding_vilao_key and coding_vilao_key in key:
+            raise ConfigurationError("Use a dedicated API key for Chat; the Vilao Coding key is separate")
+        vilao_chat_key = environ.get(VILAO_CHAT_KEY, "")
+        if provider != "vilao" and vilao_chat_key and vilao_chat_key in key:
+            raise ConfigurationError("The Vilao Chat key requires the fixed Vilao provider")
+        if provider == "vilao":
+            other_keys = (environ.get(name, "") for name in
+                          ("OPENAI_API_KEY", "AIBOTMANH_OPENAI_API_KEY", "AIBOTMANH_GEMINI_API_KEY"))
+            if any(other_key and other_key in key for other_key in other_keys):
+                raise ConfigurationError("Use a dedicated API key for Vilao Chat")
         if not key and not is_loopback:
             raise ConfigurationError("Configure model API key for remote provider")
         timeout, max_tokens = read_limits(environ)

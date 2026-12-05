@@ -85,6 +85,8 @@
       $(id).disabled=!state.me?.owner||!ai||$(id).dataset.busy==='true';
     }
     $('ai-model').disabled||=mode==='legacy'||mode==='disabled';
+    $('ai-model').placeholder=mode==='vilao_key'?'Ví dụ: claude-opus-5':'';
+    $('vilao-key-hint').hidden=mode!=='vilao_key';
     $('ai-vertex-settings').hidden=mode!=='vertex_oauth';
     $('start-ai-oauth').hidden=!state.me?.owner||!['chatgpt_oauth','vertex_oauth'].includes(ai?.mode);
     $('start-ai-oauth').disabled||=ai?.mode!==mode;

@@ -80,6 +80,7 @@
               <option value="legacy">Cấu hình launcher hiện tại</option>
               <option value="openai_key">OpenAI API key</option>
               <option value="gemini_key">Gemini AI Studio API key</option>
+              <option value="vilao_key">Vilao API key</option>
               <option value="chatgpt_oauth">ChatGPT OAuth</option>
               <option value="vertex_oauth">Google Vertex OAuth</option>
               <option value="disabled">Ngắt kết nối</option>
@@ -101,6 +102,7 @@
             <button id="disconnect-ai-connection">Ngắt kết nối dự án</button>
           </div>
           <p class="muted">Owner cấu hình API key trong môi trường server. Với OAuth, giữ tab này mở khi uỷ quyền ở tab mới.</p>
+          <p id="vilao-key-hint" class="muted" hidden>Nhập khóa Chat trong launcher ở chế độ vilao hoặc đặt AIBOTMANH_VILAO_API_KEY cho server và worker.</p>
         </section>
       </section>
       <section id="view-settings" data-page hidden><div class="split"><section class="panel"><h2>Cấu hình hiện tại</h2><div id="settings-summary"></div><button id="pause-project">Tạm dừng dự án</button></section><section class="panel"><h2>Ngân sách project</h2><p class="muted">Giới hạn request và output token trên vòng đời project; chưa là ngân sách tiền tệ.</p><form id="budget-form"><label for="request-limit">Request limit</label><input id="request-limit" type="number" min="0" max="1000000" required><label for="token-limit">Output token limit</label><input id="token-limit" type="number" min="0" max="1000000000" required><div class="actions"><button id="save-budget" class="primary">Lưu giới hạn</button></div></form><div class="actions"><button id="toggle-generation">Tắt tạo draft</button></div></section></div>

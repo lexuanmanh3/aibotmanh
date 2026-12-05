@@ -4,6 +4,12 @@ Tài liệu này hướng dẫn cách tự mở và kiểm thử AIBotManh trự
 
 Tab **Lập trình** mới chạy theo [hướng dẫn Coding agent](CODING_AGENT.md). Có thể xem trạng thái default-off mà chưa có key; để bot lập trình thật cần GitHub coding token riêng trong launcher và secret Vilao/Model ID tại GitHub. Chọn model Chat `disabled` không vô hiệu coding đã bật riêng; hãy tắt coding/pause để chặn dispatch mới. Bot không chạy code sinh ra trên máy này.
 
+Để thử AI Chat với Vilao, chọn **`vilao`** ở mục **Chế độ AI**. Launcher điền endpoint cố định và
+gợi ý Model ID `claude-opus-5`. Kiểm tra Model ID trong tài khoản Vilao, nhập khóa Chat vào ô
+**API key** rồi khởi động. Khóa nhập qua launcher cần nhập lại sau khi đóng phiên. Nếu dùng
+**Cấu hình AI → Vilao API key** trên dashboard, hệ thống lưu phương thức và Model ID theo dự án.
+[Kết nối AI theo dự án](AI_CONNECTIONS.md)
+
 ## Phạm vi và nguyên tắc an toàn
 
 - **Chỉ chạy nội bộ (`127.0.0.1`)**: launcher không mở truy cập mạng ngoài và không triển khai production.

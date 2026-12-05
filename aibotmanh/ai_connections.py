@@ -15,7 +15,8 @@ from aibotmanh import oauth_connections as oauth
 from aibotmanh.oauth_http import json_response
 from aibotmanh.oauth_protocol import CALLBACK, CHATGPT, OAUTH_MODES, VERTEX, new_pkce as new_pkce, revoke_chatgpt
 from aibotmanh.oauth_vault import Vault
-from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS, SensitiveConfigurationError, read_limits
+from aibotmanh.providers import (ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS,
+                                SensitiveConfigurationError, VILAO_BASE_URL, VILAO_CHAT_KEY, read_limits)
 from aibotmanh.schemas import Input
 from aibotmanh.sensitive import reject_context
 from aibotmanh.storage import connect
@@ -23,8 +24,9 @@ from aibotmanh.storage import connect
 router = APIRouter(prefix='/api/ai-connections')
 Identity = Annotated[Principal, Depends(authenticate)]
 ProjectId = Annotated[int, Query(gt=0, le=2**63-1)]
-Modes = Literal['legacy', 'openai_key', 'gemini_key', 'chatgpt_oauth', 'vertex_oauth', 'disabled']
-KEYS = {'openai_key': 'AIBOTMANH_OPENAI_API_KEY', 'gemini_key': 'AIBOTMANH_GEMINI_API_KEY'}
+Modes = Literal['legacy', 'openai_key', 'gemini_key', 'vilao_key', 'chatgpt_oauth', 'vertex_oauth', 'disabled']
+KEYS = {'openai_key': 'AIBOTMANH_OPENAI_API_KEY', 'gemini_key': 'AIBOTMANH_GEMINI_API_KEY',
+        'vilao_key': VILAO_CHAT_KEY}
 MODEL = r'[A-Za-z0-9][A-Za-z0-9._:-]{0,119}'
 VERTEX_MODEL = r'[A-Za-z0-9][A-Za-z0-9._-]{0,119}'
 CLOUD_PROJECT = r'(?:[a-z][a-z0-9-]{4,28}[a-z0-9]|[1-9][0-9]{5,19})'
@@ -119,6 +121,9 @@ def _resolve(path, project_id, selection, *, inference, refresh):
         if not key or key != key.strip():
             raise ConfigurationError('BLOCKED: provider API key is not configured')
         env = dict(os.environ)
+        if mode == 'vilao_key':
+            env.update(LLM_PROVIDER='vilao', LLM_MODEL=model)
+            return replace(ModelSettings.from_env(env), route_revision=revision)
         env.update(LLM_PROVIDER='openai' if mode == 'openai_key' else 'openai-compatible', LLM_API_KEY=key, LLM_MODEL=model)
         if mode == 'gemini_key':
             env['LLM_BASE_URL'] = 'https://generativelanguage.googleapis.com/v1beta/openai'
@@ -192,6 +197,8 @@ def probe(settings):
     elif provider == 'gemini':
         url = 'https://generativelanguage.googleapis.com/v1beta/models/' + quote(model, safe='')
         headers = {'x-goog-api-key': settings.api_key}
+    elif provider == 'vilao' and settings.base_url == VILAO_BASE_URL:
+        url = VILAO_BASE_URL + '/models'
     elif provider == 'chatgpt':
         url = 'https://api.openai.com/v1/models'
     elif provider == 'vertex':
@@ -207,6 +214,9 @@ def probe(settings):
     elif provider == 'gemini':
         methods = body.get('supportedGenerationMethods')
         accepted = body.get('name') == 'models/' + model and isinstance(methods, list) and 'generateContent' in methods
+    elif provider == 'vilao':
+        models = body.get('data')
+        accepted = isinstance(models, list) and any(isinstance(info, dict) and info.get('id') == model for info in models)
     else:
         models = body.get('models')
         accepted = isinstance(models, list) and any(isinstance(info, dict) and info.get('slug') == model

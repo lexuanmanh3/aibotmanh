@@ -1,5 +1,13 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Vilao cho AI Chat (2026-12-06)
+
+- Mac qua 174 regression, 36 HTTP smoke và 39 kiểm tra Chrome. Fixture xác minh owner lưu cấu hình,
+  model vẫn bị chặn khi thiếu khóa, catalog cần khớp Model ID và Chat dùng endpoint cố định, đúng
+  khoản ngân sách. Kiểm Tk xác nhận endpoint ở chế độ chỉ đọc, gợi ý Model ID và xóa khóa khi đổi chế độ.
+- Chrome qua Gateway OpenClaw 2026.12.2 vẫn qua 46/46, dùng model fixture.
+- Vilao live chưa được gọi bằng API key trong đợt kiểm này.
+
 ## Hợp nhất main trên macOS (2026-12-06)
 
 - **171/171 regression**, gồm schema v10/v11 → v12, backup/restore, retention phiên OpenClaw v10,

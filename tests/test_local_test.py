@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 from aibotmanh.api import create_app
 from aibotmanh.local_test import LaunchError, LaunchOptions, LocalTestServer, prepare_environment
+from aibotmanh.providers import ModelSettings, VILAO_BASE_URL, VILAO_CHAT_KEY
 
 
 def free_port():
@@ -56,6 +57,22 @@ class LocalTestTests(unittest.TestCase):
         option.model='';option.api_key='SYNTHETIC SECRET TEST'
         with self.assertRaises(LaunchError) as caught:prepare_environment(option,self.base)
         self.assertNotIn(option.api_key,str(caught.exception))
+
+    def test_vilao_launcher_uses_fixed_endpoint_and_session_key(self):
+        key = "vilao-launcher-fixture-key-only"
+        option = self.options(model_mode="vilao", model=" claude-opus-5 ",
+                              base_url="https://ignored.example/v1", api_key=" " + key + " ")
+        original = {"LLM_API_KEY": "generic-fixture", "VILAO_API_KEY": "coding-fixture-key"}
+        environment = prepare_environment(option, original)
+        self.assertNotIn("LLM_API_KEY", environment)
+        self.assertNotIn(VILAO_CHAT_KEY, original)
+        settings = ModelSettings.from_env(environment)
+        self.assertEqual((settings.provider, settings.base_url, settings.model), ("vilao", VILAO_BASE_URL, "claude-opus-5"))
+        self.assertEqual(settings.api_key, key)
+        option.api_key = ""
+        with self.assertRaisesRegex(LaunchError, "Thiếu khóa Vilao"):
+            prepare_environment(option, original)
+        self.assertEqual(ModelSettings.from_env(prepare_environment(option, {VILAO_CHAT_KEY: key})).api_key, key)
 
     def test_actual_child_identity_shutdown_persistence_and_no_secret_files(self):
         server=LocalTestServer(self.options(),self.base);self.addCleanup(server.stop)

@@ -29,7 +29,14 @@ Nguồn chính thức: [Google OAuth Desktop apps](https://developers.google.com
 
 Nguồn chính thức: [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [quản lý phiên/token](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions), [models và inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), [preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 
-### OpenAI và Gemini API key
+### Vilao, OpenAI và Gemini API key
+
+Chọn **Vilao API key** và lưu Model ID cho dự án. Vilao dùng endpoint cố định
+`https://api.vilao.ai/v1` qua Chat Completions. Đặt `AIBOTMANH_VILAO_API_KEY` cho server và worker,
+hoặc chọn `vilao` trong launcher và nhập khóa Chat vào ô mật khẩu. Launcher gợi ý `claude-opus-5`.
+Bạn có thể thay bằng Model ID được tài khoản cấp quyền. Nút kiểm tra đọc danh sách model từ
+`GET /v1/models` và đối chiếu ID. Khóa Vilao Chat và secret `VILAO_API_KEY` của Coding được cấp
+riêng. [Tài liệu API Vilao](https://vilao.ai/docs/api-reference)
 
 `AIBOTMANH_OPENAI_API_KEY` và `AIBOTMANH_GEMINI_API_KEY` chỉ đọc server-side từ môi trường. Dự án chọn phương thức API key và Model ID tương ứng. Kiểm tra metadata dùng endpoint cố định và xác thực đối tượng model trong response. Gemini AI Studio tiếp tục dùng endpoint OpenAI-compatible hiện có. Dự án tắt, chưa có credential hoặc lỗi OAuth sẽ giữ nguyên phương thức và báo trạng thái hiện tại. Legacy là chế độ riêng, mặc định cho dự án chưa lưu lựa chọn. Khi ngắt dự án, key trong môi trường và quyền upstream của key vẫn do owner quản lý.
 

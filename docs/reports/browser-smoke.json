@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-05T18:12:20.759Z",
+  "timestamp_utc": "2026-12-05T19:16:56.426Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 38,
+  "passed": 39,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -34,6 +34,7 @@
     "knowledge candidate is excluded from retrieval",
     "owner confirmed knowledge retrieves actual source excerpt",
     "provided source is never labeled fetched",
+    "owner can save Vilao model and Chat is blocked without a key",
     "saved Vertex configuration does not imply authorization",
     "OAuth start renders a separate safe Google authorization link without opening it",
     "disconnect clears OAuth link and leaves project disabled",
