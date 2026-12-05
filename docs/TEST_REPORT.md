@@ -2,6 +2,13 @@
 
 ## O03 OpenClaw (2026-12-05)
 
+- Kiểm lại trên macOS 26.5.2 ARM64 và Python 3.14.10. Chrome từng dừng ở trang trắng trước khi mở
+  dashboard. Sau khi điều hướng bằng `Page.navigate` và tách môi trường tài khoản của Chrome khỏi
+  home tạm của Gateway, Chrome thường qua 28/28 và Chrome qua Gateway thật với model fixture qua
+  35/35. Regression qua 122/122 và HTTP smoke qua 27/27. Kiểm cú pháp Python, Node và launcher
+  macOS, pip check, repository và diff checks đều qua.
+  [Chrome thường](reports/browser-smoke.json) · [Chrome qua OpenClaw](reports/openclaw-o03-browser.json)
+
 - Windows [run 47476472327](https://github.com/lexuanmanh3/aibotmanh/actions/runs/47476472327) chạy 122
   regression và lỗi một ca do fixture đã tắt trả timeout thay vì lỗi kết nối. Đã chỉnh kiểm thử
   để chấp nhận hai kết quả transport hợp lệ và kiểm đủ ba khoản dự trữ được giải phóng. Bộ

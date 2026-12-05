@@ -1,5 +1,13 @@
 # Tiến độ AIBotManh
 
+## Kiểm thử lại trên Mac (2026-12-05)
+
+- Chrome smoke mở dashboard bằng `Page.navigate` sau khi kết nối DevTools. Bài kiểm OpenClaw giữ
+  home tạm cho Gateway và cho Chrome dùng môi trường tài khoản hệ điều hành với profile tạm.
+- Trên macOS ARM64, 122 regression, 27 HTTP smoke, 28 kiểm tra Chrome thường và 35 kiểm tra
+  Chrome với OpenClaw 2026.12.2 qua. OpenClaw chạy thật trên loopback với model fixture.
+  [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+
 ## Hồi quy OpenClaw trên Windows CI (2026-12-05)
 
 - Run [47476472327](https://github.com/lexuanmanh3/aibotmanh/actions/runs/47476472327) lỗi một ca

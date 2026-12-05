@@ -47,7 +47,10 @@ async function main(){
   socket=new WebSocket('ws://127.0.0.1:'+debugPort+debugPath);
   await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
   socket.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.id&&pending.has(message.id)){const item=pending.get(message.id);pending.delete(message.id);clearTimeout(item.timer);message.error?item.reject(Error(message.error.message)):item.resolve(message.result);}});
-  const target=await cdp('Target.createTarget',{url:base});session=(await cdp('Target.attachToTarget',{targetId:target.targetId,flatten:true})).sessionId;
+  const target=await cdp('Target.createTarget',{url:'about:blank'});
+  session=(await cdp('Target.attachToTarget',{targetId:target.targetId,flatten:true})).sessionId;
+  const navigation=await cdp('Page.navigate',{url:base},session);
+  if(navigation.errorText)throw Error('Dashboard navigation failed: '+navigation.errorText);
   await waitDOM(`document.readyState==='complete'&&!!document.getElementById('connect')`,'dashboard loaded');
   check('login gates private workspace',await evaluate(`!document.getElementById('login').hidden&&document.getElementById('workspace').hidden`));
   await fill('token',token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'owner login');

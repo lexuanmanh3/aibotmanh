@@ -116,16 +116,20 @@ def main():
         state.mkdir()
         config = state / "openclaw.json"
         config.write_text(json.dumps(fixture_config(port, model.server_port, base / "workspace")), encoding="utf-8")
-        env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR", "TMPDIR", "TMP", "TEMP")
-               if key in os.environ}
-        env.update(HOME=temp, USERPROFILE=temp, OPENCLAW_STATE_DIR=str(state), OPENCLAW_CONFIG_PATH=str(config),
-                   OPENCLAW_GATEWAY_TOKEN=secrets.token_hex(24), OPENCLAW_GATEWAY_URL=f"ws://127.0.0.1:{port}",
-                   NODE_ENV="production")
-        gateway = subprocess.Popen([node, str(entry), "gateway", "run"], env=env, cwd=temp,
+        common_env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR", "TMPDIR", "TMP", "TEMP")
+                      if key in os.environ}
+        connection = dict(OPENCLAW_GATEWAY_TOKEN=secrets.token_hex(24),
+                          OPENCLAW_GATEWAY_URL=f"ws://127.0.0.1:{port}")
+        gateway_env = dict(common_env, **connection, HOME=temp, USERPROFILE=temp,
+                           OPENCLAW_STATE_DIR=str(state), OPENCLAW_CONFIG_PATH=str(config), NODE_ENV="production")
+        gateway = subprocess.Popen([node, str(entry), "gateway", "run"], env=gateway_env, cwd=temp,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_ready(gateway, port)
-            browser_env = {**env, "AIBOTMANH_OPENCLAW_SMOKE": "1", "OPENCLAW_TIMEOUT_SECONDS": "20"}
+            # Chrome keeps the current OS user context and uses a temporary browser profile.
+            user_home = {key: os.environ[key] for key in ("HOME", "USERPROFILE") if key in os.environ}
+            browser_env = dict(common_env, **connection, **user_home, AIBOTMANH_OPENCLAW_SMOKE="1",
+                               OPENCLAW_TIMEOUT_SECONDS="20")
             if browser := os.getenv("AIBOTMANH_TEST_BROWSER"):
                 browser_env["AIBOTMANH_TEST_BROWSER"] = browser
             subprocess.run([node, "scripts/browser_smoke.cjs"], cwd=ROOT, env=browser_env, check=True)

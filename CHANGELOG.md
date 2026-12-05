@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-05 — Ổn định smoke test trên Mac
+
+- Điều hướng Chrome sau khi kết nối DevTools. Gateway fixture có home riêng, còn Chrome dùng
+  profile tạm trong môi trường tài khoản hệ điều hành. Chạy lại 122 regression, 27 HTTP smoke,
+  28 kiểm tra Chrome và 35 kiểm tra Chrome với Gateway và model fixture.
+
 ## 2026-12-05 — Sửa kiểm thử OpenClaw trên Windows CI
 
 - Ca Gateway fixture đã tắt chấp nhận lỗi kết nối hoặc timeout. Kiểm thêm HTTP 502, token không bị

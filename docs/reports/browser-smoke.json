@@ -1,6 +1,6 @@
 {
-  "timestamp_utc": "2026-12-02T15:07:35.342Z",
-  "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry are explicitly intercepted TEST FIXTURES, not live AI/coding/GitHub execution.",
+  "timestamp_utc": "2026-12-05T04:15:55.516Z",
+  "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry use test fixtures.",
   "browser": "Google Chrome",
   "passed": 28,
   "checks": [

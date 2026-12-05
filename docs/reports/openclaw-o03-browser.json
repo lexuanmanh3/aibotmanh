@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-05T03:40:14.257Z",
+  "timestamp_utc": "2026-12-05T04:17:56.283Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry use test fixtures. Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.",
   "browser": "Google Chrome",
   "passed": 35,
