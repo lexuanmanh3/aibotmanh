@@ -30,7 +30,7 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 
 - [x] O01 Audit AIBotManh modules and research OpenClaw official docs (Gateway WS, auth, models, agents, skills, Docker, ACP); acceptance: verified facts with sources, version/license/advisory pin. Evidence: `docs/OPENCLAW_RESEARCH.md`, `docs/reports/openclaw-poc.json`.
 - [x] O02 PoC: isolated install of `openclaw@2026.12.2`, loopback token gateway, agent/session/chat/abort RPC, labeled local fixture provider. Acceptance: health/auth/dispatch evidence. **Vilao live BLOCKED** (no credentials); tool-execution roundtrip and Docker BLOCKED/unverified.
-- [ ] O03 Adapter `aibotmanh/openclaw.py` + owner-only API + regression tests + Chat/Agent dispatch; acceptance: real gateway dispatch with idempotency, cancel, usage reconciliation, no secret exposure.
+- [x] O03 Adapter WebSocket `aibotmanh/openclaw.py`, owner-only API và cấu hình theo dự án, Chat và agent tạo bản nháp dùng hàng đợi/ngân sách hiện có. Gateway 2026.12.2 thật với model fixture trên loopback đã dispatch, hủy đúng lượt và đối soát usage. Regression kiểm không gửi trùng, lỗi kết nối/timeout, quyền theo dự án và không lộ secret. [Bằng chứng trình duyệt](reports/openclaw-o03-browser.json) và [hướng dẫn](OPENCLAW_INTEGRATION.md). Vilao, Docker/VPS, ACP và thực thi công cụ vẫn BLOCKED.
 - [ ] O04 AI employee management (agents CRUD/admin scope) and UI with real state.
 - [ ] O05 Manager orchestration with bounded loops, concurrency and project budget.
 - [ ] O06 ACP integration for Claude Code/Codex after reviewing permission modes; keep C01 GitHub Actions.

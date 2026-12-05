@@ -59,7 +59,34 @@
       <section id="view-approvals" data-page hidden><section class="panel"><h2>Approval có version binding</h2><p class="muted">Approval không phải receipt đã xuất bản. Đọc bản nháp và duyệt ở chi tiết nhiệm vụ.</p><div id="approvals"></div></section></section>
       <section id="view-costs" data-page hidden><div id="budget-stats" class="cards"></div><section class="panel"><h2>Usage thực / chưa biết</h2><p class="muted">Không có bảng giá đã xác minh. Chi phí tiền tệ hiển thị “chưa tính”, không ghi 0 giả.</p><div id="usage" class="table-scroll"></div></section></section>
       <section id="view-logs" data-page hidden><section class="panel"><h2>Timeline của dự án</h2><div id="logs" class="timeline"></div><div class="pager"><button id="logs-prev">Trang trước</button><button id="logs-next">Trang sau</button></div></section></section>
-      <section id="view-settings" data-page hidden><div class="split"><section class="panel"><h2>Cấu hình hiện tại</h2><div id="settings-summary"></div><button id="pause-project">Tạm dừng dự án</button></section><section class="panel"><h2>Ngân sách project</h2><p class="muted">Giới hạn request và output token trên vòng đời project; chưa là ngân sách tiền tệ.</p><form id="budget-form"><label for="request-limit">Request limit</label><input id="request-limit" type="number" min="0" max="1000000" required><label for="token-limit">Output token limit</label><input id="token-limit" type="number" min="0" max="1000000000" required><div class="actions"><button id="save-budget" class="primary">Lưu giới hạn</button></div></form><div class="actions"><button id="toggle-generation">Tắt tạo draft</button></div></section></div></section>
+      <section id="view-settings" data-page hidden><div class="split"><section class="panel"><h2>Cấu hình hiện tại</h2><div id="settings-summary"></div><button id="pause-project">Tạm dừng dự án</button></section><section class="panel"><h2>Ngân sách project</h2><p class="muted">Giới hạn request và output token trên vòng đời project; chưa là ngân sách tiền tệ.</p><form id="budget-form"><label for="request-limit">Request limit</label><input id="request-limit" type="number" min="0" max="1000000" required><label for="token-limit">Output token limit</label><input id="token-limit" type="number" min="0" max="1000000000" required><div class="actions"><button id="save-budget" class="primary">Lưu giới hạn</button></div></form><div class="actions"><button id="toggle-generation">Tắt tạo draft</button></div></section></div>
+      <section id="openclaw-admin" class="panel" hidden>
+        <h2>OpenClaw Gateway</h2>
+        <p id="openclaw-status" class="muted" role="status"></p>
+        <form id="openclaw-form" autocomplete="off">
+          <label for="openclaw-url">Gateway URL trên máy chủ AIBotManh</label>
+          <input id="openclaw-url" maxlength="100" placeholder="ws://127.0.0.1:18789" required>
+          <label for="openclaw-agent">ID agent dành riêng cho dự án</label>
+          <input id="openclaw-agent" maxlength="64">
+          <label for="openclaw-model">Model đã cấu hình trên Gateway (provider/model)</label>
+          <input id="openclaw-model" maxlength="150">
+          <label for="openclaw-cap">Giới hạn output token của model trên Gateway</label>
+          <input id="openclaw-cap" type="number" min="1" max="2000" required>
+          <label><input id="openclaw-attest" type="checkbox"> Tôi đã tắt công cụ, plugin, skill, agent phụ và model dự phòng cho agent này, đồng thời xác nhận model và giới hạn ở trên.</label>
+          <label><input id="openclaw-enabled" type="checkbox"> Dùng OpenClaw cho AI Chat và các agent tạo bản nháp trong dự án này</label>
+          <button id="save-openclaw" class="primary">Lưu cấu hình OpenClaw</button>
+        </form>
+        <form id="openclaw-probe-form" autocomplete="off">
+          <label for="openclaw-token">Token Gateway để thử kết nối một lần (tùy chọn)</label>
+          <input id="openclaw-token" type="password" maxlength="512" autocomplete="new-password">
+          <p class="muted">Đặt OPENCLAW_GATEWAY_TOKEN và OPENCLAW_GATEWAY_URL trong môi trường của API và worker để chạy dự án.</p>
+          <button id="probe-openclaw">Kiểm tra kết nối</button>
+          <span id="openclaw-probe-result" role="status"></span>
+        </form>
+        <h3>Lượt chạy của dự án</h3>
+        <button id="refresh-openclaw">Tải lượt chạy</button>
+        <div id="openclaw-runs"></div>
+      </section></section>
       <section id="view-diagnostics" data-page hidden><section class="panel"><h2>Agent kiểm tra hệ thống</h2><p class="muted">Đọc trạng thái thực trong snapshot database, kiểm tra lease, ngân sách, integrity và secret patterns. Không gọi AI, không tự sửa dữ liệu. Tối đa một lần mỗi 30 giây/project.</p><button id="run-system-check" class="primary">Chạy kiểm tra</button><div id="system-check-reports"></div></section></section>
       <section id="view-research" data-page hidden>
         <div class="split"><section class="panel"><h2>Nguồn web được phép đọc</h2><p id="research-status" class="muted"></p><form id="research-settings-form"><label for="research-hosts">Domain chính xác, phân cách bằng dấu phẩy</label><input id="research-hosts" maxlength="2540" placeholder="domain.vn, www.domain.vn" required><label for="research-attestation">Xác nhận phạm vi được phép đọc công khai</label><textarea id="research-attestation" maxlength="2000" required></textarea><label><input id="research-enabled" type="checkbox"> Cho phép crawl công khai các domain trên</label><button id="save-research" class="primary">Lưu phạm vi</button></form></section>

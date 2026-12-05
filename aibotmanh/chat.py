@@ -8,6 +8,7 @@ import time
 
 from fastapi import HTTPException
 
+from aibotmanh.openclaw import OpenClawProvider, configuration, request_key
 from aibotmanh.policy import dispatch_chat_reservation, reserve_chat, settle_chat
 from aibotmanh.providers import ConfigurationError, ModelSettings, ProviderError, SAFE_PROVIDER_ERRORS, create_provider, normalized_usage
 from aibotmanh.queue import is_paused
@@ -42,16 +43,25 @@ class ChatService:
             ).fetchall()
             return [dict(row) for row in rows]
 
-    def send(self, project_id: int, message: str, actor_role: str):
+    def send(self, project_id: int, message: str, actor_role: str, idempotency_key=None, *, expected_runtime=None):
         reject_secrets(message)
         with connect(self.path) as db:
             project_exists(db, project_id)
             if is_paused(db, project_id):
                 raise HTTPException(409, "Project is paused")
+            gateway = configuration(db, project_id)
+        openclaw = bool(gateway["enabled"])
+        if expected_runtime is not None and expected_runtime != ("openclaw" if openclaw else "direct"):
+            raise HTTPException(409, "Chat runtime changed; refresh the project before sending")
         try:
-            settings = ModelSettings.from_env()
-            settings = replace(settings, max_tokens=min(settings.max_tokens, MAX_CHAT_OUTPUT_TOKENS))
-            provider = create_provider(settings)
+            if openclaw:
+                key = request_key(idempotency_key)
+                provider = OpenClawProvider(self.path, project_id, gateway, MAX_CHAT_OUTPUT_TOKENS)
+                settings = provider.settings
+            else:
+                settings = ModelSettings.from_env()
+                settings = replace(settings, max_tokens=min(settings.max_tokens, MAX_CHAT_OUTPUT_TOKENS))
+                provider = create_provider(settings)
         except ConfigurationError as error:
             raise HTTPException(503, str(error)) from None
 
@@ -62,7 +72,11 @@ class ChatService:
             project_exists(db, project_id)
             if is_paused(db, project_id):
                 raise HTTPException(409, "Project is paused")
+            if configuration(db, project_id)["revision"] != gateway["revision"]:
+                raise HTTPException(409, "OpenClaw settings changed before chat claim")
             reserve_chat(db, run_token, project_id, settings)
+            if openclaw:
+                provider.claim(db, run_token, request_key=key)
             context = build_context(db, project_id, {"request": message})
             recent = db.execute(
                 """SELECT id,role,content,created_at FROM chat_messages
@@ -100,6 +114,14 @@ class ChatService:
                 (project_id, message, actor_role, now),
             ).lastrowid
             user_row = dict(db.execute("SELECT * FROM chat_messages WHERE id=?", (user_id,)).fetchone())
+            if not openclaw:
+                dispatch_chat_reservation(db, run_token)
+
+        def dispatch(db):
+            if is_paused(db, project_id) or not db.execute(
+                "SELECT 1 FROM chat_messages WHERE project_id=? AND id=?", (project_id, user_id),
+            ).fetchone():
+                raise HTTPException(409, "Project paused or chat cleared before dispatch")
             dispatch_chat_reservation(db, run_token)
 
         messages = [
@@ -107,22 +129,22 @@ class ChatService:
             {"role": "user", "content": payload},
         ]
         try:
-            reply = provider.generate(messages)
+            reply = provider.generate(messages, dispatch) if openclaw else provider.generate(messages)
             try:
                 reject_secrets(reply)
             except HTTPException:
                 raise ProviderError("Unsafe model output rejected", "unsafe_output") from None
-        except ProviderError as error:
+        except BaseException as error:
             with connect(self.path) as db:
-                settle_chat(db, run_token, getattr(provider, "last_usage", None))
-            reason = f" ({SAFE_PROVIDER_ERRORS[error.code]})" if error.code in SAFE_PROVIDER_ERRORS else ""
-            raise HTTPException(502, f"Model request failed{reason}; check configuration and quota") from None
-        except BaseException:
-            try:
-                with connect(self.path) as db:
+                if openclaw:
+                    provider.finish(db, error)
+                if openclaw and not provider.dispatched:
+                    db.execute("UPDATE chat_usage SET state='released' WHERE id=? AND state='reserved'", (run_token,))
+                else:
                     settle_chat(db, run_token, getattr(provider, "last_usage", None))
-            except Exception:
-                pass
+            if isinstance(error, ProviderError):
+                reason = f" ({SAFE_PROVIDER_ERRORS[error.code]})" if error.code in SAFE_PROVIDER_ERRORS else ""
+                raise HTTPException(502, f"Model request failed{reason}; check configuration and quota") from None
             raise
 
         reply_time = time.time()
@@ -131,16 +153,19 @@ class ChatService:
             still_present = db.execute(
                 "SELECT 1 FROM chat_messages WHERE id=? AND project_id=?", (user_id, project_id)
             ).fetchone()
-            if not still_present:
+            accepted = not openclaw or provider.finish(db)
+            if not still_present or not accepted:
                 settle_chat(db, run_token, getattr(provider, "last_usage", None))
-                raise HTTPException(409, "Chat history was cleared while waiting for reply")
-            assistant_id = db.execute(
-                """INSERT INTO chat_messages(project_id,role,content,model,actor_role,created_at)
-                   VALUES(?, 'assistant', ?, ?, 'assistant', ?)""",
-                (project_id, reply, settings.model, reply_time),
-            ).lastrowid
-            settle_chat(db, run_token, getattr(provider, "last_usage", None), assistant_id)
-            assistant_row = dict(db.execute("SELECT * FROM chat_messages WHERE id=?", (assistant_id,)).fetchone())
+            else:
+                assistant_id = db.execute(
+                    """INSERT INTO chat_messages(project_id,role,content,model,actor_role,created_at)
+                       VALUES(?, 'assistant', ?, ?, 'assistant', ?)""",
+                    (project_id, reply, settings.model, reply_time),
+                ).lastrowid
+                settle_chat(db, run_token, getattr(provider, "last_usage", None), assistant_id)
+                assistant_row = dict(db.execute("SELECT * FROM chat_messages WHERE id=?", (assistant_id,)).fetchone())
+        if not still_present or not accepted:
+            raise HTTPException(409, "Chat history was cleared or the run was cancelled")
         return {
             "user_message": user_row,
             "assistant_message": assistant_row,
@@ -152,6 +177,7 @@ class ChatService:
             db.execute("BEGIN IMMEDIATE")
             project_exists(db, project_id)
             # Keep chat_usage rows intact so clearing chat cannot reset budget accounting.
+            db.execute("UPDATE openclaw_runs SET history_cleared=1 WHERE project_id=? AND task_id IS NULL", (project_id,))
             db.execute("UPDATE chat_usage SET message_id=NULL WHERE project_id=?", (project_id,))
             deleted = db.execute("DELETE FROM chat_messages WHERE project_id=?", (project_id,)).rowcount
         return {"status": "cleared", "deleted": deleted}

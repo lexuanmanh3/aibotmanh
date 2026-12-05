@@ -12,6 +12,7 @@ import threading
 import time
 
 from fastapi import HTTPException
+from aibotmanh.openclaw import retire_run
 
 from aibotmanh.storage import connect
 from aibotmanh.tasks import find_task, project_exists
@@ -70,9 +71,13 @@ class DurableQueue:
                 raise HTTPException(409, "Project is paused")
             if task["status"] not in ("pending", "revision", "failed", "blocked"):
                 raise HTTPException(409, "Task cannot be enqueued in its current state")
-            previous_dispatch = connection.execute("SELECT external_started_at FROM jobs WHERE task_id=? ORDER BY rowid DESC LIMIT 1", (task_id,)).fetchone()
-            if task["status"] == "blocked" and previous_dispatch and previous_dispatch[0] is not None and not acknowledge_ambiguous_cost:
-                raise HTTPException(409, "Review the blocked run and acknowledge possible prior usage before retry")
+            if task["status"] == "blocked" and not acknowledge_ambiguous_cost:
+                previous_dispatch = connection.execute("SELECT external_started_at FROM jobs WHERE task_id=? ORDER BY rowid DESC LIMIT 1", (task_id,)).fetchone()
+                uncertain = connection.execute("""SELECT 1 FROM openclaw_runs WHERE project_id=? AND task_id=?
+                                                   AND status IN ('dispatched','unknown','cancel_requested')""",
+                                               (project_id, task_id)).fetchone()
+                if (previous_dispatch and previous_dispatch[0] is not None) or uncertain:
+                    raise HTTPException(409, "Review the blocked run and acknowledge possible prior usage before retry")
             job_id = secrets.token_hex(16)
             connection.execute("INSERT INTO jobs(id,project_id,task_id,status,idempotency_key,payload_hash,max_attempts,available_at) VALUES(?,?,?,'queued',?,?,?,?)",
                                (job_id, project_id, task_id, key, payload_hash, max_attempts, time.time()))
@@ -115,6 +120,9 @@ class DurableQueue:
             if task["status"] in ("approved", "succeeded", "executing"):
                 raise HTTPException(409, "Cannot cancel a completed or externally executing task")
             retire(connection, task['run_token'])
+            connection.execute("""UPDATE openclaw_runs SET status=CASE WHEN status='preparing' THEN 'cancelled'
+                               ELSE 'cancel_requested' END WHERE project_id=? AND task_id=?
+                               AND status IN ('preparing','dispatched','unknown')""", (project_id, task_id))
             connection.execute("UPDATE tasks SET status='cancelled',run_token=NULL WHERE id=?", (task_id,))
             connection.execute("UPDATE jobs SET status='cancelled',attempt_token=NULL,lease_until=NULL WHERE task_id=? AND status IN ('queued','retry_wait','running','blocked')", (task_id,))
             event(connection, task_id, "cancelled")
@@ -129,6 +137,7 @@ class DurableQueue:
             params.append(project_id)
         for job in connection.execute(query, params).fetchall():
             retire(connection, job['attempt_token'])
+            retire_run(connection, job['attempt_token'])
             if job["external_started_at"] is not None:
                 status, task_status, code = "blocked", "blocked", "lease_expired_after_dispatch_review_usage"
             elif job["attempts"] >= job["max_attempts"]:

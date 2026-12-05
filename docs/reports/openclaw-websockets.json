@@ -1,0 +1,23 @@
+{
+  "timestamp_utc": "2026-12-05T03:20:13.711347+00:00",
+  "scope": "PyPI provenance, selected wheel SHA256, known OSV/PyPI advisories; not a full source audit",
+  "python": "3.14.10",
+  "packages": [
+    {
+      "name": "websockets",
+      "version": "17.4",
+      "sha256": "c6bd2c9781915592b209160d0f017d4c7c82ad53075e6b0c24d2a89299e7f9e9",
+      "artifact": "https://files.pythonhosted.org/packages/eb/27/9db924cb0dbf22eade78d98fbae77790f9bf6bc729e6ab29aef9d68e4156/websockets-17.4-py3-none-any.whl",
+      "license": "BSD-3-Clause",
+      "project_urls": {
+        "Changelog": "https://websockets.readthedocs.io/en/stable/project/changelog.html",
+        "Documentation": "https://websockets.readthedocs.io/",
+        "Funding": "https://tidelift.com/subscription/pkg/pypi-websockets?utm_source=pypi-websockets&utm_medium=referral&utm_campaign=readme",
+        "Homepage": "https://github.com/python-websockets/websockets",
+        "Tracker": "https://github.com/python-websockets/websockets/issues"
+      },
+      "osv_advisories": [],
+      "pypi_advisories": []
+    }
+  ]
+}

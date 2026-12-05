@@ -1,5 +1,21 @@
 # Báo cáo kiểm thử AIBotManh
 
+## O03 OpenClaw (2026-12-05)
+
+- **122/122 regression** trên Python 3.14.10, macOS ARM64. Tám ca O03 kiểm protocol fixture qua
+  WebSocket thật, gồm xác thực, scope, budget, migrate v9→v10 và backup/restore, disconnect sau gửi,
+  timeout, ACK bị mất, hủy trên đúng socket và chặn kết quả đến muộn. [Kết quả regression](reports/tests.json)
+- **27/27 HTTP smoke** với Uvicorn. [Kết quả HTTP](reports/http-smoke.json)
+- **35/35 kiểm tra Chrome** với Uvicorn và OpenClaw Gateway 2026.12.2 đã pin. Các bước OpenClaw kiểm
+  token sai, handshake đúng, Chat, job qua worker, đối soát đúng lượt (7 output token từ fixture),
+  từ chối lịch sử sai dự án và Gateway xác nhận hủy. Model OpenClaw là HTTP fixture có nhãn và
+  từ chối request có khai báo công cụ. Model trực tiếp và coding UI trong regression browser cũng
+  dùng fixture. [Kết quả Chrome](reports/openclaw-o03-browser.json)
+- Reviewer độc lập kiểm tra quyền, cấu hình, trạng thái sau lỗi và hủy, đồng thời xác minh HTTP 307
+  bị chặn trước khi gửi token và hủy vẫn ghi nhận khi ACK mất nhưng sự kiện khớp lượt đã đến.
+  Chạy `pip check`, Python compile, JavaScript syntax, repository/link/secret patterns và diff check.
+- Vilao live, Docker/VPS, ACP và thực thi công cụ vẫn BLOCKED.
+
 Triển khai và kiểm thử trên macOS ARM64 (Apple M1, macOS 26.5.2, Python 3.14.10), 2026-12-02: **114/114 regression, 27/27 HTTP và 28/28 installed Google Chrome checks qua**, cùng `pip check`, `compileall`, `node --check` (`web/app.js`, `scripts/browser_smoke.cjs`), `sh -n start-test.command`, `check_repository.py` (0 vấn đề) và `git diff --check`. Bổ sung bộ lock wheel macOS ARM64 đã kiểm PyPI SHA256 và OSV (`requirements-macos.lock.txt`, `requirements-dev-macos.lock.txt`), launcher [start-test.command](../start-test.command), nhận diện trình duyệt đa nền tảng cho `scripts/browser_smoke.cjs`, đường dẫn `.venv`/biến `TMPDIR` đa nền tảng cho `scripts/coding_pipeline.py` (giữ nguyên hành vi Windows) và kiểm thử hồi quy mới trong `tests/test_coding.py`. Đã kiểm tra thực tế trên macOS các CLI `scripts/worker.py --once`, `scripts/system_auditor.py --project-id 1 --once`, `scripts/backup_database.py`, khởi tạo/đóng Tkinter `LauncherWindow` và live public HTTPS crawl `https://vimicro.vn/` (HTTP 200, 372329 bytes, robots.txt kiểm chứng; GSC/GA4/SERP vẫn `blocked`). Reviewer độc lập chỉ đọc xác nhận **không có P0/P1/P2** và đã xử lý toàn bộ 4 ghi chú P3. Live AI model, live coding workflow/Draft PR, GSC/GA4/SERP, publishing ngoài và Docker container vẫn **BLOCKED** khi chưa cấu hình credential/dịch vụ tương ứng.
 
 Coding C01, 2026-11-30: **113/113 regression, 27/27 HTTP và 28/28 installed Edge checks qua**. API owner/project/default-off/pause/quota/idempotency/ambiguous dispatch, migration v8→v9 giữ Chat/FK/integrity, exact edit/hash/scope/Windows aliases, Git snapshot loại credential/config/instruction, nested/casefold env, source tamper và create-only Draft PR được kiểm bằng temporary DB/Git/REST/controller fixture. Browser chạy Uvicorn/Edge thật; model và coding submit422/retry là interception fixture, không phải model hay GitHub thật. Initial full run fail do test_manager còn mặc định mọi agent idle; đã cập nhật kiểm developer external, local agent idle/lease đúng và chạy lại pass.

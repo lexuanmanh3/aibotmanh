@@ -1,8 +1,8 @@
 # OPENCLAW_RESEARCH — Nghiên cứu OpenClaw cho AIBotManh (Milestone 1)
 
-Trạng thái: **review tài liệu chính thức hoàn tất; chưa cài đặt, chưa PoC.** Tất cả dữ kiện dưới đây
-được đọc từ `docs.openclaw.ai` và npm registry trong phiên 2026-12-05. Không endpoint, method hay
-cấu hình nào được suy đoán ngoài những gì đã trích dẫn. Nghiên cứu pin trước đó ở
+Phần 1–9 ghi lại nghiên cứu trước khi thử nghiệm. Phần 10 ghi bằng chứng PoC O02. Luồng O03
+hiện hành được mô tả ở [tài liệu tích hợp](OPENCLAW_INTEGRATION.md). Dữ kiện nghiên cứu được đọc
+từ `docs.openclaw.ai` và npm registry trong phiên 2026-12-05. Nghiên cứu pin trước đó ở
 [ADAPTER_CONTRACTS](ADAPTER_CONTRACTS.md) và [reports/upstream-review.json](reports/upstream-review.json).
 
 ## 1. Phiên bản, license, runtime

@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 @contextmanager
@@ -105,6 +105,16 @@ def initialize(path: Path):
                message_id INTEGER REFERENCES chat_messages(id) ON DELETE SET NULL,max_output_tokens INTEGER NOT NULL,
                state TEXT NOT NULL,dispatched_at REAL,actual_input_tokens INTEGER,actual_output_tokens INTEGER,
                model TEXT NOT NULL,provider TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            """CREATE TABLE IF NOT EXISTS openclaw_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+               revision TEXT NOT NULL,enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),gateway_url TEXT NOT NULL,
+               agent_id TEXT NOT NULL,model TEXT NOT NULL,max_tokens INTEGER NOT NULL CHECK(max_tokens BETWEEN 1 AND 2000))""",
+            """CREATE TABLE IF NOT EXISTS openclaw_agent_owners(gateway_url TEXT NOT NULL,agent_id TEXT NOT NULL,
+               project_id INTEGER NOT NULL REFERENCES projects(id),PRIMARY KEY(gateway_url,agent_id))""",
+            """CREATE TABLE IF NOT EXISTS openclaw_runs(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
+               task_id INTEGER REFERENCES tasks(id),reservation_id TEXT NOT NULL UNIQUE,request_key TEXT,
+               gateway_url TEXT NOT NULL,session_key TEXT NOT NULL UNIQUE,session_id TEXT,
+               status TEXT NOT NULL,created_at REAL NOT NULL,history_cleared INTEGER NOT NULL DEFAULT 0,
+               UNIQUE(project_id,request_key))""",
         ]
         for statement in statements:
             connection.execute(statement)
@@ -144,4 +154,5 @@ def initialize(path: Path):
         connection.execute('CREATE INDEX IF NOT EXISTS research_requests_budget ON research_requests(project_id,dispatched_at)')
         connection.execute('CREATE INDEX IF NOT EXISTS chat_messages_project ON chat_messages(project_id,id)')
         connection.execute('CREATE INDEX IF NOT EXISTS chat_usage_project ON chat_usage(project_id,state)')
+        connection.execute('CREATE INDEX IF NOT EXISTS openclaw_runs_scope ON openclaw_runs(project_id,created_at)')
         connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")

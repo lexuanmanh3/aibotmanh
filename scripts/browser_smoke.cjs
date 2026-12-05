@@ -14,6 +14,7 @@ const browserCandidates=process.platform==='win32'
 const browserPath=process.env.AIBOTMANH_TEST_BROWSER||browserCandidates.find(p=>fs.existsSync(p));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let server,browser,socket,modelServer,modelCount=0,failModel=false;
+const openClawFixture=process.env.AIBOTMANH_OPENCLAW_SMOKE==='1';
 const checks=[];
 const token=crypto.randomBytes(32).toString('base64url');
 async function waitUntil(fn,label,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await fn())return;}catch{}await delay(100);}throw Error('Timeout: '+label);}
@@ -106,12 +107,60 @@ async function main(){
   check('provided source is never labeled fetched',await evaluate(`document.getElementById('knowledge-results').textContent.includes('provided_not_fetched')&&document.getElementById('knowledge-results').textContent.includes('owner_attestation')`));
   await cdp('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true},session);check('mobile viewport has no horizontal overflow',await evaluate(`document.documentElement.scrollWidth<=window.innerWidth`));
   const newProject=await evaluate(`Number(document.getElementById('project').value)`);
+  if(openClawFixture){
+    const gatewayUrl=env.OPENCLAW_GATEWAY_URL;
+    await click('[data-view="settings"]');
+    await fill('openclaw-url',gatewayUrl);
+    await fill('openclaw-token','wrong-openclaw-browser-fixture-token');
+    await submit('openclaw-probe-form');
+    await waitDOM(`document.getElementById('openclaw-probe-result').textContent==='Chưa kết nối được Gateway.'`,'wrong Gateway token');
+    check('OpenClaw rejects a wrong Gateway token and clears the password input',await evaluate(`document.getElementById('openclaw-token').value===''`));
+    await submit('openclaw-probe-form');
+    await waitDOM(`document.getElementById('openclaw-probe-result').textContent.includes('giao thức 4')`,'authenticated Gateway probe');
+    check('owner UI verifies authenticated stock OpenClaw Gateway WebSocket',true);
+    await fill('openclaw-agent','main');await fill('openclaw-model','fixture/o03');await fill('openclaw-cap',64);
+    await click('#openclaw-attest');await click('#openclaw-enabled');await submit('openclaw-form');
+    await waitDOM(`document.getElementById('openclaw-status').textContent.includes('Đang bật')`,'OpenClaw owner opt-in');
+    await click('[data-view="chat"]');await fill('chat-input','O03 BROWSER FIXTURE CHAT');await submit('chat-form');
+    await waitDOM(`document.getElementById('chat-messages').textContent.includes('OPENCLAW O03 MODEL FIXTURE')`,'OpenClaw fixture response rendered');
+    check('browser Chat uses stock Gateway and renders labeled local model fixture',true);
+    const scoped='?project_id='+newProject;
+    const sessions=await(await fetch(base+'/api/openclaw/sessions'+scoped,{headers:auth})).json();
+    const run=sessions[0].id;
+    const checked=await(await fetch(base+'/api/openclaw/sessions/'+run+'/reconcile'+scoped,{method:'POST',headers:auth})).json();
+    check('stock Gateway exact-run receipt reconciles real fixture token counters',checked.gateway_completed===true&&checked.usage.completion_tokens===7);
+    const wrongProject=await fetch(base+'/api/openclaw/sessions/'+run+'/history?project_id='+project,{headers:auth});
+    check('OpenClaw history rejects the wrong project before Gateway access',wrongProject.status===404);
+    await click('[data-view="overview"]');await fill('request','O03 BROWSER FIXTURE draft');
+    await submit('task-form');await waitDOM(`document.querySelector('#tasks .task-card')!==null`,'OpenClaw draft task');
+    await taskDetail();await clickDetail('Đưa vào hàng đợi');
+    await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'OpenClaw queued job');
+    await tick();await click('[data-view="tasks"]');await taskDetail();
+    await waitDOM(`document.getElementById('task-detail').textContent.includes('OPENCLAW O03 MODEL FIXTURE')`,'OpenClaw queued draft rendered');
+    check('existing Agent queue runs through stock Gateway and renders review draft',true);
+    const slow=fetch(base+'/api/openclaw/chat'+scoped,{method:'POST',headers:{...auth,'Idempotency-Key':crypto.randomUUID()},
+      body:JSON.stringify({message:'SLOW O03 FIXTURE'})});
+    let active;
+    await waitUntil(async()=>{
+      const runs=await(await fetch(base+'/api/openclaw/sessions'+scoped,{headers:auth})).json();
+      active=runs.find(row=>row.task_id===null&&row.status==='dispatched');
+      return !!active;
+    },'cancellable real Gateway run');
+    await waitUntil(async()=>{
+      const result=await fetch(base+'/api/openclaw/sessions/'+active.id+'/cancel'+scoped,{method:'POST',headers:auth});
+      return (await result.json()).status==='cancelled';
+    },'Gateway confirmed chat abort');
+    check('stock Gateway confirms abort and the waiting Chat call installs no reply',(await slow).status!==200);
+  }
   const credential=await(await fetch(base+`/api/projects/${newProject}/credentials`,{method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER TEST ONLY',role:'reader'})})).json();
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
-  const report={timestamp_utc:new Date().toISOString(),scope:'Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry are explicitly intercepted TEST FIXTURES, not live AI/coding/GitHub execution.',browser:path.basename(browserPath),passed:checks.length,checks};
-  fs.writeFileSync(path.join(root,'docs','reports','browser-smoke.json'),JSON.stringify(report,null,2)+'\n');console.log('PASS: '+checks.length+' actual browser checks; model explicitly a fixture');
+  const scope='Actual installed browser/Uvicorn with isolated databases. Model responses and coding submission422/retry use test fixtures.'+
+    (openClawFixture?' Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.':'');
+  const report={timestamp_utc:new Date().toISOString(),scope,browser:path.basename(browserPath),passed:checks.length,checks};
+  const reportName=openClawFixture?'openclaw-o03-browser.json':'browser-smoke.json';
+  fs.writeFileSync(path.join(root,'docs','reports',reportName),JSON.stringify(report,null,2)+'\n');console.log('PASS: '+checks.length+' actual browser checks; model explicitly a fixture');
 }
 async function cleanup(){
   if(socket?.readyState===WebSocket.OPEN){try{await cdp('Browser.close');}catch{}socket.close();}

@@ -1,5 +1,20 @@
 # Tiến độ AIBotManh
 
+## O03 — OpenClaw cho AI Chat và agent tạo bản nháp (2026-12-05)
+
+- Thêm adapter WebSocket protocol 4, schema v10 và API owner-only. Owner bật OpenClaw theo dự án,
+  kiểm tra Gateway trong Cài đặt và chọn một agent chỉ sinh văn bản. AI Chat và worker dùng chung
+  adapter, quyền dự án, Memory, Knowledge, các bước duyệt và ngân sách sẵn có.
+- Lưu tham chiếu phiên và lượt trước khi gửi. Kết nối lại chỉ để đọc đối soát. Hủy gửi qua WebSocket
+  khởi tạo lượt và ghi riêng xác nhận của Gateway. Usage chưa xác định giữ mức dự trữ, kết quả
+  đến muộn sau hủy không được lưu. Gateway token dùng môi trường hoặc ô kiểm tra một lần.
+- **122 regression, 27 HTTP smoke và 35 kiểm tra Chrome** qua. Có Gateway OpenClaw 2026.12.2 thật
+  trên loopback với model fixture, bao gồm phản hồi Chat, tác vụ qua worker, hủy và đối soát token.
+  Fixture giao thức kiểm sai token, mất kết nối/mất ACK, timeout, không gửi trùng, quyền theo dự án
+  và hủy đến muộn. Migration v9→v10, kiểm integrity/FK và backup/restore DB tạm đều qua.
+- Vilao live, Docker/VPS, ACP và thực thi công cụ vẫn **BLOCKED**. Hướng dẫn [OpenClaw](docs/OPENCLAW_INTEGRATION.md)
+  và [báo cáo kiểm thử](docs/TEST_REPORT.md) ghi cách tái hiện.
+
 ## OpenClaw integration — Milestone 1 (research) và Milestone 2 (PoC) (2026-12-05)
 
 - Nghiên cứu nguồn chính thức (docs.openclaw.ai, npm registry, OSV): Gateway WS protocol v4

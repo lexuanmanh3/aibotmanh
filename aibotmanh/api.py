@@ -7,7 +7,7 @@ from pathlib import Path
 import secrets
 import sqlite3
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Path as ApiPath
 from fastapi.responses import FileResponse
@@ -32,6 +32,9 @@ from aibotmanh.system_checks import SystemCheckService, reports as system_report
 from aibotmanh.coding import CodingService,settings as coding_settings
 from aibotmanh.schemas import CodingSettings,CodingRequest
 from aibotmanh.research import ResearchService, settings as research_settings, reports as research_reports
+from aibotmanh import openclaw
+from aibotmanh.providers import ProviderError, SAFE_PROVIDER_ERRORS
+from aibotmanh.schemas import OpenClawProbe, OpenClawSettings
 
 ROOT = Path(__file__).resolve().parents[1]
 Identity = Annotated[Principal, Depends(authenticate)]
@@ -60,6 +63,15 @@ def create_app(db_path: Path | None = None):
     queue = DurableQueue(path, settings.worker_lease_seconds)
     knowledge_service = KnowledgeService(path)
     chat_service = ChatService(path)
+
+    def gateway_call(operation, *args, **kwargs):
+        try:
+            return operation(*args, **kwargs)
+        except ConfigurationError as error:
+            raise HTTPException(503, str(error)) from None
+        except ProviderError as error:
+            reason = SAFE_PROVIDER_ERRORS.get(error.code, "OpenClaw Gateway request failed")
+            raise HTTPException(502, reason) from None
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, error):
@@ -178,10 +190,104 @@ def create_app(db_path: Path | None = None):
         return chat_service.history(project_id, limit, offset)
 
     @app.post('/api/chat')
-    def send_chat(project_id: ProjectId, value: ChatMessage, principal: Identity):
+    def send_chat(project_id: ProjectId, value: ChatMessage, principal: Identity,
+                  idempotency_key: str | None = Header(default=None),
+                  x_chat_runtime: Literal["openclaw", "direct"] | None = Header(default=None)):
         authorize(principal, project_id, write=True)
         actor = 'owner' if principal.owner else principal.role
-        return chat_service.send(project_id, value.message, actor)
+        return chat_service.send(project_id, value.message, actor, idempotency_key, expected_runtime=x_chat_runtime)
+
+    @app.get('/api/openclaw/settings')
+    def openclaw_settings(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        with connect(path) as db:
+            project_exists(db, project_id)
+            return openclaw.status_settings(db, project_id)
+
+    @app.put('/api/openclaw/settings')
+    def update_openclaw_settings(project_id: ProjectId, value: OpenClawSettings, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return openclaw.configure(path, project_id, value)
+
+    @app.post('/api/openclaw/probe')
+    def probe_openclaw(project_id: ProjectId, value: OpenClawProbe, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        with connect(path) as db:
+            project_exists(db, project_id)
+        return gateway_call(openclaw.probe, value.gateway_url, value.token)
+
+    @app.get('/api/openclaw/agents')
+    def openclaw_agents(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        with connect(path) as db:
+            project_exists(db, project_id)
+            config = openclaw.configuration(db, project_id)
+        if not config["agent_id"]:
+            return []
+        gateway = gateway_call(lambda: openclaw.Gateway(
+            config["gateway_url"], openclaw.credential(config["gateway_url"])))
+        result = gateway_call(gateway.read, "agents.list", {})
+        agents = result.get("agents")
+        if not isinstance(agents, list):
+            raise HTTPException(502, "Invalid OpenClaw agent list")
+        return [{"id": config["agent_id"], "model": config["model"]}] if any(
+            isinstance(agent, dict) and agent.get("id") == config["agent_id"] for agent in agents
+        ) else []
+
+    @app.get('/api/openclaw/sessions')
+    def openclaw_sessions(project_id: ProjectId, principal: Identity, limit: Limit = 20):
+        authorize(principal, project_id)
+        owner_only(principal)
+        with connect(path) as db:
+            project_exists(db, project_id)
+            return [openclaw.public_run(row) for row in db.execute(
+                "SELECT * FROM openclaw_runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?", (project_id, limit),
+            )]
+
+    @app.post('/api/openclaw/chat')
+    def openclaw_chat(project_id: ProjectId, value: ChatMessage, principal: Identity,
+                      idempotency_key: str | None = Header(default=None)):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return chat_service.send(project_id, value.message, 'owner', idempotency_key, expected_runtime="openclaw")
+
+    @app.get('/api/openclaw/sessions/{run_id}/history')
+    def openclaw_history(run_id: str, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        return gateway_call(openclaw.run_history, path, project_id, run_id)
+
+    @app.post('/api/openclaw/sessions/{run_id}/reconcile')
+    def reconcile_openclaw(run_id: str, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return gateway_call(openclaw.run_history, path, project_id, run_id, settle_usage=True)
+
+    @app.get('/api/openclaw/sessions/{run_id}/tools')
+    def openclaw_tools(run_id: str, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        with connect(path) as db:
+            row = openclaw.find_run(db, project_id, run_id)
+        if not row["session_id"]:
+            raise HTTPException(409, "OpenClaw run has no dispatched session")
+        gateway = gateway_call(openclaw.gateway_for_row, row)
+        result = gateway_call(gateway.read, "tools.effective", {"sessionKey": row["session_key"]})
+        return {"effective_tool_count": gateway_call(openclaw.tool_count, result)}
+
+    @app.post('/api/openclaw/sessions/{run_id}/cancel')
+    def cancel_openclaw_chat(run_id: str, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        with connect(path) as db:
+            row = openclaw.find_run(db, project_id, run_id)
+        if row["task_id"] is not None:
+            raise HTTPException(409, "Use task cancellation for this OpenClaw run")
+        return openclaw.cancel_run(path, project_id, run_id)
 
     @app.delete('/api/chat')
     def clear_chat(project_id: ProjectId, principal: Identity):
@@ -226,6 +332,10 @@ def create_app(db_path: Path | None = None):
         authorize(principal, project_id)
         with connect(path) as connection:
             project_exists(connection, project_id)
+            gateway = openclaw.status_settings(connection, project_id)
+            openclaw_status = {key: gateway[key] for key in ("enabled", "token_configured")}
+            if principal.owner:
+                openclaw_status = gateway
         try:
             model = ModelSettings.from_env()
             provider = {'configured': True, 'provider': model.provider, 'model': model.model}
@@ -234,7 +344,8 @@ def create_app(db_path: Path | None = None):
         return {'provider': provider, 'runtime': {'max_body_bytes': settings.max_body_bytes, 'worker_lease_seconds': settings.worker_lease_seconds,'run_mode':settings.run_mode},
                 'integrations': {name: {'status': 'unavailable', 'reason': 'Adapter not yet implemented/configured'}
                                  for name in ['web_search','gsc','ga4','serp','design','publishing','drive','zalo']},
-                'public_crawl': {'status':'implemented_owner_policy_required','settings_endpoint':'/api/research/settings'}}
+                'public_crawl': {'status':'implemented_owner_policy_required','settings_endpoint':'/api/research/settings'},
+                'openclaw': openclaw_status}
 
     @app.post("/api/projects")
     def add_project(project: Project, principal: Identity):
@@ -438,7 +549,14 @@ def create_app(db_path: Path | None = None):
     @app.post("/api/tasks/{task_id}/cancel")
     def cancel(task_id: RecordId, project_id: ProjectId, principal: Identity):
         authorize(principal, project_id, write=True)
-        return queue.cancel(task_id, project_id)
+        result = queue.cancel(task_id, project_id)
+        with connect(path) as db:
+            pending = db.execute("""SELECT id FROM openclaw_runs WHERE project_id=? AND task_id=?
+                                  AND status IN ('cancel_requested','cancelled') ORDER BY created_at DESC LIMIT 1""",
+                                 (project_id, task_id)).fetchone()
+        if pending:
+            result["openclaw"] = openclaw.cancel_run(path, project_id, pending["id"])
+        return result
 
     @app.put("/api/projects/{project_id}/pause")
     def pause(project_id: RecordId, value: Pause, principal: Identity):

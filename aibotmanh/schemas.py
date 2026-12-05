@@ -22,6 +22,20 @@ class CodingRequest(Input):
     paths: list[Annotated[str,Field(min_length=1,max_length=180)]] = Field(min_length=1,max_length=8)
 
 
+class OpenClawSettings(Input):
+    enabled: bool
+    gateway_url: str = Field(min_length=1, max_length=100)
+    agent_id: str = Field(default="", pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$|^$")
+    model: str = Field(default="", max_length=150, pattern=r"^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_./:-]+$|^$")
+    max_tokens: int = Field(default=2000, ge=1, le=2000)
+    attested_text_only: bool = False
+
+
+class OpenClawProbe(Input):
+    gateway_url: str = Field(min_length=1, max_length=100)
+    token: str | None = Field(default=None, min_length=24, max_length=512, repr=False)
+
+
 class Project(Input):
     name: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=4000)

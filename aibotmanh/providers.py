@@ -36,6 +36,14 @@ SAFE_PROVIDER_ERRORS = {
     "invalid_response": "Phản hồi JSON từ provider không đúng chuẩn Chat Completions",
     "empty_response": "Provider trả về nội dung rỗng",
     "unsafe_output": "Phản hồi model bị chặn vì chứa mẫu dữ liệu nhạy cảm",
+    "gateway_auth": "OpenClaw từ chối xác thực hoặc quyền Gateway",
+    "gateway_unavailable": "Không kết nối được OpenClaw Gateway",
+    "gateway_timeout": "OpenClaw Gateway hết thời gian chờ",
+    "gateway_protocol": "Gateway trả về dữ liệu hoặc phiên bản không tương thích",
+    "gateway_policy": "OpenClaw agent chưa đạt kiểm tra chỉ sinh văn bản",
+    "gateway_failed": "OpenClaw báo lượt chạy thất bại",
+    "gateway_cancelled": "Lượt chạy OpenClaw đã bị hủy",
+    "gateway_unknown": "Chưa xác định kết quả OpenClaw sau khi gửi. Kiểm tra lượt chạy trước khi thử lại",
 }
 
 

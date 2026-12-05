@@ -1,5 +1,14 @@
 # Changelog — AIBotManh
 
+## 2026-12-05 — O03 OpenClaw Gateway
+
+- Thêm adapter WebSocket dùng chung, API quản trị và cấu hình owner theo dự án. Hỗ trợ AI Chat,
+  tác vụ bản nháp, lịch sử Gateway đã lọc, bản xem trước danh sách tool, hủy và đối soát usage.
+- Schema v10 lưu quyền bật, chủ sở hữu agent và tham chiếu lượt/session. Tích hợp mặc định tắt,
+  giữ phân quyền, cơ chế kiểm duyệt, hàng đợi, token budget, Memory và Knowledge hiện có.
+- 122 regression, 27 HTTP smoke và 35 kiểm tra Chrome qua. Gateway OpenClaw 2026.12.2 chạy thật
+  trên loopback với model fixture. Vilao, Docker/VPS, ACP và thực thi công cụ vẫn BLOCKED.
+
 ## 2026-12-05 — OpenClaw Milestone 1 + 2: nghiên cứu và PoC
 
 - Thêm `docs/OPENCLAW_RESEARCH.md` (dữ kiện đã xác minh từ docs chính thức: Gateway WS protocol v4, auth, RPC session/chat, custom provider openai-completions, multi-agent, skills, Docker, ACP, rủi ro) và `docs/OPENCLAW_INTEGRATION.md` (kiến trúc tích hợp, mapping module, hợp đồng adapter, điều kiện production). Cập nhật `docs/SYSTEM_BLUEPRINT.md` và O-series trong `docs/MASTER_TASKS.md`.
