@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-05T19:17:53.034Z",
+  "timestamp_utc": "2026-12-05T19:52:00.422Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures. Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.",
   "browser": "Google Chrome",
-  "passed": 46,
+  "passed": 52,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -46,9 +46,15 @@
     "OpenClaw history rejects the wrong project before Gateway access",
     "existing Agent queue runs through stock Gateway and renders review draft",
     "stock Gateway confirms abort and the waiting Chat call installs no reply",
+    "owner creates a managed agent and reads its live config via the stock Gateway",
+    "managed Gateway agent stays isolated to its owning project",
+    "owner updates the Gateway agent name and verifies actual Gateway state",
+    "owner explicitly binds a managed agent to existing Chat and gets the stock Gateway fixture reply",
+    "owner deletes an unused managed Gateway agent and the roster refreshes",
     "reader sees one project and owner actions disabled",
     "reader cannot start workflows or change bridge controls",
     "reader cannot edit AI connections or start OAuth",
+    "reader cannot view managed Gateway agents",
     "revocation clears private UI state"
   ]
 }

@@ -36,6 +36,21 @@ class OpenClawProbe(Input):
     token: str | None = Field(default=None, min_length=24, max_length=512, repr=False)
 
 
+class OpenClawAgentSpec(Input):
+    name: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f\x7f]+$")
+    model: str = Field(max_length=150, pattern=r"^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_./:-]+$")
+    attested_text_only: Literal[True]
+
+
+class OpenClawAgentUpdate(OpenClawAgentSpec):
+    revision: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class OpenClawAgentDelete(Input):
+    revision: str = Field(pattern=r"^[a-f0-9]{32}$")
+    confirm_agent_id: str = Field(pattern=r"^abm-p[0-9]{1,19}-[a-f0-9]{20}$")
+
+
 class Project(Input):
     name: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=4000)

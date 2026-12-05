@@ -129,7 +129,7 @@ def main():
             # Chrome keeps the current OS user context and uses a temporary browser profile.
             user_home = {key: os.environ[key] for key in ("HOME", "USERPROFILE") if key in os.environ}
             browser_env = dict(common_env, **connection, **user_home, AIBOTMANH_OPENCLAW_SMOKE="1",
-                               OPENCLAW_TIMEOUT_SECONDS="20")
+                               OPENCLAW_TIMEOUT_SECONDS="20", OPENCLAW_AGENT_ADMIN_ENABLED="1")
             if browser := os.getenv("AIBOTMANH_TEST_BROWSER"):
                 browser_env["AIBOTMANH_TEST_BROWSER"] = browser
             subprocess.run([node, "scripts/browser_smoke.cjs"], cwd=ROOT, env=browser_env, check=True)

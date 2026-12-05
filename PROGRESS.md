@@ -1,5 +1,15 @@
 # Tiến độ AIBotManh
 
+## O04 Quản lý agent OpenClaw (2026-12-06)
+
+- Owner có thể tạo, đọc trạng thái Gateway, sửa và xóa agent của từng dự án trong **Cài đặt**.
+  Quyền ghi Gateway mặc định tắt. Lưu quyền sở hữu và revision trong SQLite v13, chặn xóa agent
+  có lượt chạy và đối chiếu theo ID khi Gateway mất xác nhận. Việc chọn agent cho Chat và bản
+  nháp vẫn cần owner lưu cấu hình.
+- Mac qua 178 regression, 36 HTTP smoke, 40 kiểm tra Chrome và 52 kiểm tra Chrome với Gateway
+  OpenClaw 2026.12.2 thật chạy tạm. Model dùng fixture. Vilao live, Docker/VPS, ACP và thực thi
+  công cụ vẫn **BLOCKED**. [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+
 ## Cấu hình Vilao cho AI Chat (2026-12-06)
 
 - Launcher có chế độ `vilao` với endpoint cố định và gợi ý Model ID `claude-opus-5`. Owner có

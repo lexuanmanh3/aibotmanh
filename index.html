@@ -129,6 +129,21 @@
           <button id="probe-openclaw">Kiểm tra kết nối</button>
           <span id="openclaw-probe-result" role="status"></span>
         </form>
+        <h3>Agent OpenClaw của dự án</h3>
+        <p id="openclaw-agents-status" class="muted" role="status"></p>
+        <form id="openclaw-agent-form" hidden>
+          <label for="managed-agent-name">Tên agent</label>
+          <input id="managed-agent-name" maxlength="80" required>
+          <label for="managed-agent-model">Model trên Gateway (provider/model)</label>
+          <input id="managed-agent-model" maxlength="150" required>
+          <label><input id="managed-agent-attest" type="checkbox" required> Tôi xác nhận Gateway dành riêng cho sinh văn bản và đã tắt công cụ, plugin, skill, agent phụ và model dự phòng.</label>
+          <div class="actions">
+            <button id="save-managed-agent" class="primary">Tạo agent</button>
+            <button id="cancel-agent-edit" type="button" hidden>Hủy sửa</button>
+          </div>
+        </form>
+        <button id="refresh-openclaw-agents">Tải danh sách agent</button>
+        <div id="openclaw-agents"></div>
         <h3>Lượt chạy của dự án</h3>
         <button id="refresh-openclaw">Tải lượt chạy</button>
         <div id="openclaw-runs"></div>

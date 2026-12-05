@@ -40,6 +40,9 @@ Tất cả các đường dẫn sau dùng `project_id` và xác thực riêng th
 | GET, PUT `/api/openclaw/settings` | Đọc hoặc lưu quyền bật tích hợp và cấu hình công khai theo dự án |
 | POST `/api/openclaw/probe` | Kiểm tra bắt tay token, protocol và các RPC cần thiết |
 | GET `/api/openclaw/agents` | Xác minh agent đã gán có trong Gateway, lược bỏ thông tin máy chủ và agent khác |
+| GET, POST `/api/openclaw/managed-agents` | Liệt kê agent do AIBotManh quản lý trong dự án, hoặc tạo agent với `Idempotency-Key` |
+| GET, PUT, DELETE `/api/openclaw/managed-agents/{agent_id}` | Kiểm tra id/tên/model trên Gateway, cập nhật hoặc xóa agent do AIBotManh tạo |
+| POST `/api/openclaw/managed-agents/{agent_id}/reconcile` | Đối chiếu thao tác quản trị chưa có kết quả chắc chắn |
 | GET `/api/openclaw/sessions` | Liệt kê lượt Chat hoặc task đã gắn với phiên Gateway trong dự án |
 | POST `/api/openclaw/chat` | Gửi qua cùng luồng Chat; bắt buộc `Idempotency-Key` |
 | GET `/api/openclaw/sessions/{run_id}/history` | Đọc phản hồi văn bản và usage đã khớp lượt |
@@ -48,18 +51,44 @@ Tất cả các đường dẫn sau dùng `project_id` và xác thực riêng th
 | POST `/api/openclaw/sessions/{run_id}/cancel` | Xin Gateway hủy lượt Chat theo đúng ID |
 
 Các phiên tạo tự động khi Chat hoặc task cần dispatch. Task dùng endpoint hủy hiện có
-`POST /api/tasks/{task_id}/cancel`. Tạo/sửa/xóa agent Gateway thuộc O04. API Tools chỉ đọc.
+`POST /api/tasks/{task_id}/cancel`. API Tools chỉ đọc.
 Chat thường qua `POST /api/chat`. Khi dự án dùng OpenClaw, client gửi kèm `Idempotency-Key`. Client
 có thể khóa runtime mà mình định gọi bằng `X-Chat-Runtime: openclaw` hoặc `X-Chat-Runtime: direct`
 để nhận 409 nếu quyền cấu hình đã đổi. Cùng khóa OpenClaw sau dispatch không tạo lượt thứ hai.
+
+## Quản lý agent theo dự án (O04)
+
+1. Đặt `OPENCLAW_AGENT_ADMIN_ENABLED=1` trong môi trường khởi chạy API dành riêng cho Gateway
+   đã cấu hình chỉ sinh văn bản. Mặc định mục quản lý chỉ đọc. Token loopback vẫn dùng
+   `OPENCLAW_GATEWAY_TOKEN`. Gateway phải cấp `operator.admin` trên kết nối quản trị.
+2. Trong **Cài đặt → Agent OpenClaw của dự án**, tạo agent với tên và model chính xác. Backend
+   cấp ID và dùng workspace riêng do Gateway cấp. Agent mới được tạo với `onboarding:false`.
+3. Chọn **Kiểm tra agent trên Gateway** để xác minh tên và model hiện tại. Để dùng với AI Chat
+   hoặc bản nháp, chọn **Điền vào cấu hình**, xác nhận điều kiện sinh văn bản và lưu quyền bật
+   cho project. Tạo agent không tự bật tích hợp.
+4. Tắt liên kết dự án trước khi sửa hoặc xóa agent đang dùng. Cập nhật và xóa cần revision của
+   bản đang lưu. Xóa cần xác nhận đúng ID. Gateway xóa cấu hình và dọn mục phiên với
+   `deleteFiles:false`, giữ thư mục agent. Agent từng có lượt chạy trong AIBotManh được giữ
+   để bảo vệ lịch sử. Agent được cấu hình bên ngoài AIBotManh vẫn dùng được qua liên kết O03.
+
+Nếu đã gửi RPC ghi nhưng mất xác nhận, chọn **Đối chiếu Gateway**. Adapter chỉ đọc roster trên
+Gateway chuyên dụng bằng credential đã cấu hình, đối chiếu đúng ID và tên/model, hoặc quan sát ID
+vắng mặt đối với thao tác xóa. ID vắng mặt chưa xác nhận việc dọn session store. Nếu kết quả
+còn khác, owner kiểm tra Gateway sau khi thao tác trước đã kết thúc. Sau khi sửa trạng thái
+Gateway theo đúng cấu hình yêu cầu, chạy đối chiếu lại. Adapter giữ lịch sử quyền sở hữu và
+không tự phát lại thao tác ghi.
+
+Giao thức sử dụng ba RPC quản trị có sẵn trên Gateway. Kết nối quản trị chỉ mở sau thao tác của
+owner. [RPC Agent của Gateway](https://docs.openclaw.ai/gateway/protocol/rpc-talk-config-and-agents)
+· [Quyền operator của Gateway](https://docs.openclaw.ai/gateway/operator-scopes)
 
 ## Dispatch, hủy và ngân sách
 
 - Mỗi lượt dùng một phiên riêng, do backend chọn key. Gateway phải xác nhận đúng model đã duyệt,
   và bản xem trước của phiên phải có danh sách công cụ rỗng. Bản xem trước chỉ là kiểm tra bổ sung.
   Cấu hình Gateway đã được owner xác nhận mới là nơi chặn công cụ, fallback, plugin và agent phụ.
-  Adapter chỉ yêu cầu scope `operator.read` và `operator.write`. Không có endpoint RPC tùy ý hoặc
-  đường cấp quyền thực thi.
+  Kết nối dispatch dùng scope `operator.read` và `operator.write`. Không có endpoint RPC tùy ý
+  hoặc đường cấp quyền thực thi.
 - Dùng chung reservation hiện có và ghi ID đối chiếu trước `chat.send`. Kiểm lại pause, cấu hình,
   quyền tạo draft, session và lease trước khi gửi. Gửi trong phiên riêng với `deliver: false`.
   AIBotManh lưu phản hồi hoặc artifact đúng project sau khi kiểm tra kết quả đến muộn và credential.
@@ -87,7 +116,7 @@ Python dùng [websockets 17.4](https://pypi.org/project/websockets/17.4/) theo B
 Wheel universal được pin SHA256 trong các lock. PyPI/OSV không trả advisory áp dụng khi review
 artifact; xem [bằng chứng dependency](reports/openclaw-websockets.json).
 
-Vilao live, Docker/VPS, ACP và tool-execution roundtrip vẫn **BLOCKED**. O04–O07 giữ theo
+Vilao live, Docker/VPS, ACP và tool-execution roundtrip vẫn **BLOCKED**. O05–O07 giữ theo
 [checklist](MASTER_TASKS.md). Trước khi triển khai thật cần kiểm lại Node theo [nghiên cứu
 OpenClaw](OPENCLAW_RESEARCH.md), kiểm thử runtime/provider và diễn tập backup/restore
 Gateway trong môi trường được duyệt.

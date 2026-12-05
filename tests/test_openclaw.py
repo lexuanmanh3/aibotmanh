@@ -16,8 +16,8 @@ from websockets.exceptions import ConnectionClosed
 from websockets.sync.server import serve
 
 from aibotmanh.api import create_app
-from aibotmanh.openclaw import REQUIRED_METHODS
-from aibotmanh.storage import connect, initialize
+from aibotmanh.openclaw import AGENT_MUTATIONS, REQUIRED_METHODS
+from aibotmanh.storage import SCHEMA_VERSION, connect, initialize
 from scripts.backup_database import backup
 
 OWNER = "workspace-owner-fixture-only-credential"
@@ -39,6 +39,10 @@ class WireFixture:
         self.targets = {}
         self.connected = 0
         self.reply = REPLY
+        self.agents = {}
+        self.agent_calls = []
+        self.agent_mode = "ok"
+        self.agent_ack = threading.Event()
 
     def handle(self, ws):
         try:
@@ -50,17 +54,37 @@ class WireFixture:
         self.connected += 1
         ws.send(json.dumps({"type": "event", "event": "connect.challenge"}))
         pending = None
+        scopes = []
         for raw in ws:
             req = json.loads(raw)
             params, method = req["params"], req["method"]
             result = {}
             rejected = False
             if method == "connect":
+                scopes = params["scopes"]
                 rejected = (params["auth"]["token"] != TOKEN
-                            or params["scopes"] != ["operator.read", "operator.write"])
-                result = {"type": "hello-ok", "protocol": 4, "features": {"methods": sorted(REQUIRED_METHODS)}}
+                            or scopes not in (["operator.read", "operator.write"], ["operator.admin"]))
+                result = {"type": "hello-ok", "protocol": 4,
+                          "features": {"methods": sorted(REQUIRED_METHODS | AGENT_MUTATIONS)},
+                          "auth": {"scopes": [] if self.agent_mode == "refuse_scope" else scopes}}
             elif method == "agents.list":
-                result = {"agents": [{"id": "main", "workspace": TOKEN}, {"id": "hidden-agent"}]}
+                result = {"agents": [{"id": "main", "workspace": TOKEN}, {"id": "hidden-agent"},
+                                     *self.agents.values()]}
+            elif method in AGENT_MUTATIONS:
+                self.agent_calls.append((scopes, method, params))
+                agent_id = params["agentId"]
+                if method == "agents.delete":
+                    self.agents.pop(agent_id)
+                else:
+                    self.agents[agent_id] = {"id": agent_id, "name": params["name"],
+                                             "model": {"primary": params["model"]}, "workspace": TOKEN}
+                self.agent_ack.set()
+                if self.agent_mode == "drop_ack":
+                    ws.close()
+                    return
+                if self.agent_mode == "hold":
+                    self.complete.wait(5)
+                result = {"ok": True, "agentId": agent_id, "agentDir": TOKEN}
             elif method == "sessions.create":
                 self.targets[params["key"]] = "physical-" + params["idempotencyKey"]
                 result = {"key": params["key"], "sessionId": self.targets[params["key"]],
@@ -136,7 +160,8 @@ class OpenClawTests(unittest.TestCase):
         self.addCleanup(self.stop_gateway)
         self.url = f"ws://127.0.0.1:{self.server.socket.getsockname()[1]}"
         env = patch.dict(os.environ, {"APP_TOKEN": OWNER, "OPENCLAW_GATEWAY_TOKEN": TOKEN,
-                                      "OPENCLAW_GATEWAY_URL": self.url, "OPENCLAW_TIMEOUT_SECONDS": "1"})
+                                      "OPENCLAW_GATEWAY_URL": self.url, "OPENCLAW_TIMEOUT_SECONDS": "1",
+                                      "OPENCLAW_AGENT_ADMIN_ENABLED": "0"})
         env.start()
         self.addCleanup(env.stop)
         window = patch("aibotmanh.openclaw.CONNECT_TIMEOUT", 0.5)
@@ -164,6 +189,132 @@ class OpenClawTests(unittest.TestCase):
 
     def get(self, path, project=1):
         return self.client.get(f"{path}?project_id={project}", headers=self.owner)
+
+    def create_agent(self, key=KEY, **changes):
+        return self.client.post("/api/openclaw/managed-agents" + self.query,
+                                headers={**self.owner, "Idempotency-Key": key},
+                                json={"name": "Agent thử nghiệm", "model": MODEL,
+                                      "attested_text_only": True, **changes})
+
+    def test_managed_agent_crud_is_owner_only_with_exact_project_and_gateway_scope(self):
+        base = "/api/openclaw/managed-agents"
+        self.assertEqual(self.create_agent().status_code, 503)
+        self.assertEqual(self.fixture.connected, 0)
+        with patch.dict(os.environ, {"OPENCLAW_AGENT_ADMIN_ENABLED": "1"}):
+            self.assertEqual(self.create_agent(workspace="/tmp/fixture-only").status_code, 422)
+            self.assertEqual(self.create_agent(attested_text_only=False).status_code, 422)
+            created = self.create_agent()
+            self.assertEqual(created.status_code, 201, created.text)
+            agent = created.json()
+            agent_id = agent["id"]
+            self.assertEqual(agent["status"], "ready")
+            self.assertNotIn(TOKEN, created.text)
+            self.assertEqual(self.fixture.agent_calls, [
+                (["operator.admin"], "agents.create",
+                 {"name": "Agent thử nghiệm", "model": MODEL, "agentId": agent_id, "onboarding": False}),
+            ])
+            self.assertEqual(self.create_agent().status_code, 409)
+            self.assertEqual(self.get(base, self.project).json()["agents"], [])
+            self.assertEqual(self.get(f"{base}/{agent_id}", self.project).status_code, 404)
+            live = self.get(f"{base}/{agent_id}")
+            self.assertEqual(live.json()["observed"], "matched")
+            self.assertNotIn(TOKEN, live.text)
+            for role in ("reader", "editor"):
+                user = self.client.post("/api/projects/1/credentials", headers=self.owner,
+                                        json={"label": "Agent scope fixture", "role": role}).json()
+                request = self.client.get(base + self.query, headers={"Authorization": "Bearer " + user["token"]})
+                self.assertEqual(request.status_code, 403)
+            path = f"{base}/{agent_id}{self.query}"
+            edit = {"name": "Updated Fixture Agent", "model": MODEL, "attested_text_only": True,
+                    "revision": agent["revision"]}
+            self.assertEqual(self.config(self.project, agent_id=agent_id).status_code, 409)
+            self.assertEqual(self.config(agent_id=agent_id, model="fixture/wrong").status_code, 409)
+            self.assertEqual(self.config(agent_id=agent_id).status_code, 200)
+            self.assertEqual(self.client.put(path, headers=self.owner, json=edit).status_code, 409)
+            self.assertEqual(self.config(enabled=False, agent_id=agent_id).status_code, 200)
+            with patch.dict(os.environ, {"OPENCLAW_GATEWAY_TOKEN": "invalid-gateway-fixture-token"}):
+                self.assertEqual(self.client.put(path, headers=self.owner, json=edit).status_code, 502)
+            agent = self.get(base).json()["agents"][0]
+            self.assertEqual((agent["status"], agent["name"]), ("ready", "Agent thử nghiệm"))
+            self.assertEqual(self.client.put(path, headers=self.owner, json=edit).status_code, 409)
+            edit["revision"] = agent["revision"]
+            changed = self.client.put(path, headers=self.owner, json=edit)
+            self.assertEqual(changed.status_code, 200, changed.text)
+            deletion = {"revision": changed.json()["revision"], "confirm_agent_id": agent_id}
+            self.assertEqual(self.client.request("DELETE", base + "/main" + self.query,
+                                                 headers=self.owner, json=deletion).status_code, 404)
+            deleted = self.client.request("DELETE", path, headers=self.owner, json=deletion)
+            self.assertEqual(deleted.status_code, 200, deleted.text)
+            self.assertEqual(deleted.json()["status"], "removed")
+            self.assertEqual(self.fixture.agent_calls[-1],
+                             (["operator.admin"], "agents.delete", {"agentId": agent_id, "deleteFiles": False}))
+            self.assertEqual(self.config(agent_id=agent_id).status_code, 409)
+            self.assertEqual(self.get(base).json()["agents"], [])
+
+    def test_managed_agent_lost_ack_requires_exact_read_back_and_no_rpc_replay(self):
+        base = "/api/openclaw/managed-agents"
+        with patch.dict(os.environ, {"OPENCLAW_AGENT_ADMIN_ENABLED": "1"}):
+            self.fixture.agent_mode = "refuse_scope"
+            self.assertEqual(self.create_agent().status_code, 502)
+            self.assertEqual(self.fixture.agent_calls, [])
+            self.assertEqual(self.get(base).json()["agents"], [])
+            self.fixture.agent_mode = "drop_ack"
+            self.assertEqual(self.create_agent(key=KEY + "-other").status_code, 502)
+        agent = self.get(base).json()["agents"][0]
+        self.assertEqual(agent["status"], "unknown")
+        self.assertEqual(self.config(agent_id=agent["id"]).status_code, 409)
+        path = f"{base}/{agent['id']}/reconcile{self.query}"
+        self.fixture.agents[agent["id"]]["model"] = {"primary": "fixture/wrong"}
+        self.assertEqual(self.client.post(path, headers=self.owner).json()["observed"], "different")
+        self.fixture.agents[agent["id"]]["model"] = {"primary": MODEL}
+        self.assertEqual(self.client.post(path, headers=self.owner).json()["status"], "ready")
+        self.assertEqual(len(self.fixture.agent_calls), 1)
+
+    def test_managed_agent_timeout_does_not_allow_concurrent_binding_or_delete_with_run_history(self):
+        base = "/api/openclaw/managed-agents"
+        with patch.dict(os.environ, {"OPENCLAW_AGENT_ADMIN_ENABLED": "1"}):
+            self.fixture.agent_mode = "hold"
+            with patch("aibotmanh.openclaw_agents.RPC_TIMEOUT", 1):
+                with ThreadPoolExecutor() as pool:
+                    future = pool.submit(self.create_agent)
+                    try:
+                        self.assertTrue(self.fixture.agent_ack.wait(5))
+                        agent = self.get(base).json()["agents"][0]
+                        self.assertEqual(agent["status"], "pending")
+                        self.assertEqual(self.config(agent_id=agent["id"]).status_code, 409)
+                        self.assertEqual(future.result(timeout=5).status_code, 502)
+                    finally:
+                        self.fixture.complete.set()
+            agent_id = agent["id"]
+            reconciled = self.client.post(f"{base}/{agent_id}/reconcile{self.query}", headers=self.owner).json()
+            self.assertEqual(reconciled["status"], "ready")
+            self.assertEqual(len(self.fixture.agent_calls), 1)
+            with connect(self.path) as db:
+                db.execute("""INSERT INTO openclaw_runs(id,project_id,reservation_id,gateway_url,session_key,status,created_at)
+                              VALUES('fixture-history',1,'fixture-reservation',?,?,'succeeded',?)""",
+                           (self.url, f"agent:{agent_id}:fixture-history", time.time()))
+            response = self.client.request("DELETE", f"{base}/{agent_id}{self.query}", headers=self.owner,
+                                           json={"revision": reconciled["revision"], "confirm_agent_id": agent_id})
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(len(self.fixture.agent_calls), 1)
+        self.assertEqual(self.get("/api/openclaw/sessions").json()[0]["id"], "fixture-history")
+
+    def test_schema_12_migrates_managed_agents_and_preserves_gateway_binding_in_backup(self):
+        self.assertEqual(self.config().status_code, 200)
+        with connect(self.path) as db:
+            db.execute("DROP TABLE openclaw_managed_agents")
+            db.execute("PRAGMA user_version=12")
+        initialize(self.path)
+        initialize(self.path)
+        snapshot = self.path.with_name("migration-backup.db")
+        backup(self.path, snapshot)
+        for path in (self.path, snapshot):
+            with connect(path) as db:
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+                self.assertEqual(db.execute("SELECT count(*) FROM openclaw_managed_agents").fetchone()[0], 0)
+                self.assertEqual(db.execute("SELECT agent_id FROM openclaw_settings").fetchone()[0], "main")
 
     def test_live_protocol_fixture_chat_context_usage_key_and_private_routes(self):
         self.assertFalse(self.get("/api/openclaw/settings").json()["enabled"])

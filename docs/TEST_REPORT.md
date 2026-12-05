@@ -1,5 +1,18 @@
 # Báo cáo kiểm thử AIBotManh
 
+## O04 Quản lý agent OpenClaw (2026-12-06)
+
+- **178/178 regression** và **36/36 HTTP smoke** trên Mac. Kiểm quyền owner, cách ly project,
+  scope Gateway bị từ chối, sai token, mất ACK, timeout, chặn gán trong lúc tạo và chặn xóa khi
+  có lịch sử. Kiểm nâng schema v12 lên v13, chạy lại khởi tạo, mở bản sao SQLite và kiểm integrity
+  cùng foreign keys.
+  [Regression](reports/tests.json) · [HTTP](reports/http-smoke.json)
+- **40/40 Chrome thường** và **52/52 Chrome qua OpenClaw 2026.12.2**. Browser tạo, đọc lại tên/model,
+  sửa và xóa agent thử nghiệm trên Gateway chạy tạm. Owner gán agent đã tạo cho AI Chat và
+  đọc được phản hồi model fixture. Kiểm thử dùng API Uvicorn và DB tạm. Kết nối Vilao live,
+  Docker/VPS, ACP và thực thi công cụ chưa được nghiệm thu.
+  [Chrome](reports/browser-smoke.json) · [Chrome và Gateway](reports/openclaw-o03-browser.json)
+
 ## Vilao cho AI Chat (2026-12-06)
 
 - Mac qua 174 regression, 36 HTTP smoke và 39 kiểm tra Chrome. Fixture xác minh owner lưu cấu hình,

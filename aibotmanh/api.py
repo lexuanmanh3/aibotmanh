@@ -33,8 +33,9 @@ from aibotmanh.coding import CodingService,settings as coding_settings
 from aibotmanh.schemas import CodingSettings,CodingRequest
 from aibotmanh.research import ResearchService, settings as research_settings, reports as research_reports
 from aibotmanh import openclaw
+from aibotmanh import openclaw_agents as openclaw_agent_admin
 from aibotmanh.providers import ConfigurationError, ProviderError, SAFE_PROVIDER_ERRORS
-from aibotmanh.schemas import OpenClawProbe, OpenClawSettings
+from aibotmanh.schemas import OpenClawAgentDelete, OpenClawAgentSpec, OpenClawAgentUpdate, OpenClawProbe, OpenClawSettings
 
 ROOT = Path(__file__).resolve().parents[1]
 Identity = Annotated[Principal, Depends(authenticate)]
@@ -240,6 +241,43 @@ def create_app(db_path: Path | None = None):
         return [{"id": config["agent_id"], "model": config["model"]}] if any(
             isinstance(agent, dict) and agent.get("id") == config["agent_id"] for agent in agents
         ) else []
+
+    @app.get('/api/openclaw/managed-agents')
+    def managed_openclaw_agents(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        return openclaw_agent_admin.roster(path, project_id)
+
+    @app.post('/api/openclaw/managed-agents', status_code=201)
+    def create_openclaw_agent(project_id: ProjectId, value: OpenClawAgentSpec, principal: Identity,
+                             idempotency_key: str | None = Header(default=None)):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return gateway_call(openclaw_agent_admin.mutate, path, project_id, "create", value, key=idempotency_key)
+
+    @app.get('/api/openclaw/managed-agents/{agent_id}')
+    def inspect_openclaw_agent(agent_id: str, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        return gateway_call(openclaw_agent_admin.inspect_agent, path, project_id, agent_id)
+
+    @app.put('/api/openclaw/managed-agents/{agent_id}')
+    def update_openclaw_agent(agent_id: str, project_id: ProjectId, value: OpenClawAgentUpdate, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return gateway_call(openclaw_agent_admin.mutate, path, project_id, "update", value, agent_id)
+
+    @app.delete('/api/openclaw/managed-agents/{agent_id}')
+    def delete_openclaw_agent(agent_id: str, project_id: ProjectId, value: OpenClawAgentDelete, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return gateway_call(openclaw_agent_admin.mutate, path, project_id, "delete", value, agent_id)
+
+    @app.post('/api/openclaw/managed-agents/{agent_id}/reconcile')
+    def reconcile_openclaw_agent(agent_id: str, project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return gateway_call(openclaw_agent_admin.reconcile, path, project_id, agent_id)
 
     @app.get('/api/openclaw/sessions')
     def openclaw_sessions(project_id: ProjectId, principal: Identity, limit: Limit = 20):

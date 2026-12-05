@@ -41,6 +41,7 @@ async function main(){
   const probe=http.createServer();const port=await listen(probe);await new Promise(resolve=>probe.close(resolve));
   const base='http://127.0.0.1:'+port;
   const env={...process.env};for(const key of Object.keys(env))if(/^(LLM_|OPENAI_|VILAO_API_KEY$|CODING_GITHUB_TOKEN$|AIBOTMANH_(OAUTH_|GOOGLE_|CHATGPT_OAUTH_|OPENAI_|GEMINI_|VILAO_|BRIDGE_))/.test(key))delete env[key];
+  if(!openClawFixture)for(const key of Object.keys(env))if(key.startsWith('OPENCLAW_'))delete env[key];
   Object.assign(env,{APP_TOKEN:token,DB_PATH:path.join(temp,'browser.db'),LLM_PROVIDER:'openai-compatible',LLM_BASE_URL:'http://127.0.0.1:'+modelPort+'/v1',LLM_MODEL:'explicit-browser-test-fixture'});
   Object.assign(env,{AIBOTMANH_OAUTH_ORIGIN:base,AIBOTMANH_OAUTH_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),
     AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com'});
@@ -193,12 +194,57 @@ async function main(){
       return (await result.json()).status==='cancelled';
     },'Gateway confirmed chat abort');
     check('stock Gateway confirms abort and the waiting Chat call installs no reply',(await slow).status!==200);
+    await click('[data-view="settings"]');
+    await waitDOM("!document.getElementById('openclaw-agent-form').hidden",'owner Gateway agent management');
+    const createAgent=async name=>{
+      await fill('managed-agent-name',name);await fill('managed-agent-model','fixture/o03');
+      await click('#managed-agent-attest');await submit('openclaw-agent-form');
+      await waitDOM(`[...document.querySelectorAll('#openclaw-agents [data-agent-id]')].
+        some(card=>card.querySelector('strong').textContent===${JSON.stringify(name)}&&
+          card.textContent.includes('Gateway đã xác nhận'))&&
+        !document.getElementById('save-managed-agent').disabled`,'managed Gateway agent confirmed');
+    };
+    const agentButton=async (name,label)=>{
+      await evaluate(`[...document.querySelectorAll('#openclaw-agents [data-agent-id]')].
+        find(card=>card.querySelector('strong').textContent===${JSON.stringify(name)})?.
+        querySelectorAll('button').forEach(button=>{if(button.textContent===${JSON.stringify(label)})button.click();})`);
+    };
+    await createAgent('O04 Gateway Agent Fixture');
+    await agentButton('O04 Gateway Agent Fixture','Kiểm tra agent trên Gateway');
+    await waitDOM("document.getElementById('openclaw-agents').textContent.includes('Tên và model khớp trên Gateway.')",'stock Gateway list confirms managed agent');
+    check('owner creates a managed agent and reads its live config via the stock Gateway',true);
+    const managedId=await evaluate("document.querySelector('#openclaw-agents [data-agent-id]').dataset.agentId");
+    const outside=await fetch(base+'/api/openclaw/managed-agents/'+managedId+'?project_id='+project,{headers:auth});
+    check('managed Gateway agent stays isolated to its owning project',outside.status===404);
+    await agentButton('O04 Gateway Agent Fixture','Sửa agent');
+    await fill('managed-agent-name','O04 Updated Agent Fixture');await click('#managed-agent-attest');
+    await submit('openclaw-agent-form');
+    await waitDOM("document.getElementById('openclaw-agents').textContent.includes('O04 Updated Agent Fixture')",'managed Gateway agent edited');
+    await agentButton('O04 Updated Agent Fixture','Kiểm tra agent trên Gateway');
+    await waitDOM("document.getElementById('openclaw-agents').textContent.includes('Tên và model khớp trên Gateway.')",'stock Gateway confirms agent update');
+    check('owner updates the Gateway agent name and verifies actual Gateway state',true);
+    await agentButton('O04 Updated Agent Fixture','Điền vào cấu hình');
+    await click('#openclaw-attest');await submit('openclaw-form');
+    await waitDOM("document.getElementById('openclaw-agents').textContent.includes('Đang cấp cho Chat và bản nháp')",'explicit managed agent binding');
+    await click('[data-view="chat"]');await fill('chat-input','O04 MANAGED AGENT CHAT FIXTURE');await submit('chat-form');
+    await waitDOM(`document.getElementById('chat-messages').textContent.split('OPENCLAW O03 MODEL FIXTURE').length>=3`,'stock managed agent answers Chat');
+    check('owner explicitly binds a managed agent to existing Chat and gets the stock Gateway fixture reply',true);
+    await click('[data-view="settings"]');
+    await createAgent('O04 Deletable Agent Fixture');
+    await evaluate('window.confirm=()=>true');
+    await agentButton('O04 Deletable Agent Fixture','Xóa agent');
+    await waitDOM("!document.getElementById('openclaw-agents').textContent.includes('O04 Deletable Agent Fixture')",'stock Gateway agent deletion confirmed');
+    check('owner deletes an unused managed Gateway agent and the roster refreshes',true);
   }
   const credential=await(await fetch(base+`/api/projects/${newProject}/credentials`,{method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER TEST ONLY',role:'reader'})})).json();
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
   check('reader cannot start workflows or change bridge controls',await evaluate(`document.getElementById('start-workflow').disabled&&document.getElementById('bridge-start').disabled`));
   check('reader cannot edit AI connections or start OAuth',await evaluate(`document.getElementById('ai-mode').disabled&&document.getElementById('start-ai-oauth').hidden&&document.getElementById('disconnect-ai-connection').disabled`));
+  check('reader cannot view managed Gateway agents',await evaluate("document.getElementById('openclaw-admin').hidden")&&
+    (await fetch(base+'/api/openclaw/managed-agents?project_id='+newProject,{
+      headers:{Authorization:'Bearer '+credential.token}
+    })).status===403);
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
   const scope='Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures.'+
     (openClawFixture?' Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.':'');

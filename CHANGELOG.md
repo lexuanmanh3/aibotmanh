@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — O04 Quản lý agent OpenClaw
+
+- Thêm CRUD agent theo project cho owner và kiểm tra tên/model trên Gateway. Thao tác ghi dùng
+  kết nối quản trị riêng, mặc định tắt. Khi mất ACK, cho phép đối chiếu trạng thái đã lưu.
+- Nâng SQLite lên v13 để lưu quyền sở hữu và kết quả thao tác. Giữ lịch sử lượt chạy khi đổi
+  agent. Kiểm thử CRUD và Chat qua Gateway 2026.12.2 tạm với model fixture trên Mac.
+
 ## 2026-12-06 — Cấu hình Vilao cho Chat và bản nháp
 
 - Thêm Vilao vào launcher và Cấu hình AI. Endpoint có sẵn, Model ID có thể chỉnh theo dự án

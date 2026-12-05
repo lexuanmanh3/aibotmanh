@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-05T19:16:56.426Z",
+  "timestamp_utc": "2026-12-05T19:52:40.686Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 39,
+  "passed": 40,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -42,6 +42,7 @@
     "reader sees one project and owner actions disabled",
     "reader cannot start workflows or change bridge controls",
     "reader cannot edit AI connections or start OAuth",
+    "reader cannot view managed Gateway agents",
     "revocation clears private UI state"
   ]
 }

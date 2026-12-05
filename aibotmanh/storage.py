@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 
 @contextmanager
@@ -110,6 +110,13 @@ def initialize(path: Path):
                agent_id TEXT NOT NULL,model TEXT NOT NULL,max_tokens INTEGER NOT NULL CHECK(max_tokens BETWEEN 1 AND 2000))""",
             """CREATE TABLE IF NOT EXISTS openclaw_agent_owners(gateway_url TEXT NOT NULL,agent_id TEXT NOT NULL,
                project_id INTEGER NOT NULL REFERENCES projects(id),PRIMARY KEY(gateway_url,agent_id))""",
+            """CREATE TABLE IF NOT EXISTS openclaw_managed_agents(
+               id TEXT PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), gateway_url TEXT NOT NULL,
+               request_key TEXT NOT NULL, name TEXT NOT NULL, model TEXT NOT NULL,
+               operation TEXT NOT NULL CHECK(operation IN ('create','update','delete')),
+               status TEXT NOT NULL CHECK(status IN ('pending','unknown','ready','removed')),
+               revision TEXT NOT NULL, updated_at REAL NOT NULL, UNIQUE(project_id,request_key),
+               FOREIGN KEY(gateway_url,id) REFERENCES openclaw_agent_owners(gateway_url,agent_id))""",
             """CREATE TABLE IF NOT EXISTS openclaw_runs(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
                task_id INTEGER REFERENCES tasks(id),reservation_id TEXT NOT NULL UNIQUE,request_key TEXT,
                gateway_url TEXT NOT NULL,session_key TEXT NOT NULL UNIQUE,session_id TEXT,

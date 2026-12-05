@@ -23,6 +23,7 @@ DEFAULT_URL = "ws://127.0.0.1:18789"
 CONNECT_TIMEOUT = 4
 REQUIRED_METHODS = {"agents.list", "sessions.create", "chat.send", "chat.history",
                     "chat.abort", "tools.effective", "agent.wait"}
+AGENT_MUTATIONS = {"agents.create", "agents.update", "agents.delete"}
 LOGGER = logging.Logger("aibotmanh.openclaw.wire")
 LOGGER.disabled = True
 
@@ -68,7 +69,7 @@ class Gateway:
         self.token = token
 
     @contextmanager
-    def session(self, deadline=None):
+    def session(self, deadline=None, *, agent_method=None):
         connect_deadline = time.monotonic() + CONNECT_TIMEOUT
         deadline = min(connect_deadline, deadline) if deadline is not None else connect_deadline
         try:
@@ -85,18 +86,28 @@ class Gateway:
                     first = peer.receive(deadline)
                     if first.get("type") != "event" or first.get("event") != "connect.challenge":
                         raise ProviderError(code="gateway_protocol")
+                    scopes = ["operator.read", "operator.write"]
+                    if agent_method is not None:
+                        if agent_method not in AGENT_MUTATIONS:
+                            raise ProviderError(code="gateway_policy")
+                        scopes = ["operator.admin"]
                     hello = peer.rpc("connect", {
                         "minProtocol": 4, "maxProtocol": 4,
                         "client": {"id": "gateway-client", "version": "1.0.0",
                                    "platform": "python", "mode": "backend"},
-                        "role": "operator", "scopes": ["operator.read", "operator.write"],
+                        "role": "operator", "scopes": scopes,
                         "auth": {"token": self.token},
                     }, deadline)
                     methods = hello.get("features", {}).get("methods", []) if isinstance(hello.get("features"), dict) else []
                     if (hello.get("type") != "hello-ok" or hello.get("protocol") != 4
                             or not isinstance(methods, list) or not all(isinstance(m, str) for m in methods)
-                            or not REQUIRED_METHODS.issubset(methods)):
+                            or not (REQUIRED_METHODS if agent_method is None else {agent_method}).issubset(methods)):
                         raise ProviderError(code="gateway_protocol")
+                    if agent_method is not None:
+                        auth = hello.get("auth")
+                        granted = auth.get("scopes") if isinstance(auth, dict) else None
+                        if not isinstance(granted, list) or "operator.admin" not in granted:
+                            raise ProviderError(code="gateway_auth")
                     yield peer
         except TimeoutError:
             raise ProviderError(code="gateway_timeout") from None
@@ -255,6 +266,10 @@ def configure(path, project_id, value):
         db.execute("BEGIN IMMEDIATE")
         check_project(db, project_id)
         if value.enabled:
+            managed = db.execute("SELECT * FROM openclaw_managed_agents WHERE id=?", (value.agent_id,)).fetchone()
+            if managed and (managed["project_id"] != project_id or managed["gateway_url"] != url
+                            or managed["status"] != "ready" or managed["model"] != value.model):
+                raise HTTPException(409, "Managed OpenClaw agent must be ready in this project with its registered model")
             db.execute("INSERT OR IGNORE INTO openclaw_agent_owners VALUES(?,?,?)", (url, value.agent_id, project_id))
             actual = db.execute("SELECT project_id FROM openclaw_agent_owners WHERE gateway_url=? AND agent_id=?",
                                 (url, value.agent_id)).fetchone()
