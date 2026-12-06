@@ -4,9 +4,14 @@
 
 - Codex CLI native `0.174.0` xác nhận đăng nhập bằng ChatGPT và trả JSON đúng schema với
   dữ liệu thử trong sandbox macOS `read-only`. Sandbox chặn trực tiếp `/bin/sh` và `/bin/cat`.
-- **222 regression**, **221 đạt**, **1 bỏ qua** do thiếu PostgreSQL fixture. **36 HTTP smoke**
+- **223 regression**, **222 đạt**, **1 bỏ qua** do thiếu PostgreSQL fixture. **36 HTTP smoke**
   và **51 Chrome** đạt. `pip check`, parse YAML, quét repository và `git diff --check` đạt.
   Hồi quy dùng sự kiện quota giả lập để kiểm tạm dừng và tiếp tục trong thời hạn duyệt.
+  Fixture Chrome tạo ID hợp lệ mới khi khởi động instance `local-test`. Hồi quy receipt kiểm
+  quyền phục hồi đúng một lượt với base mới, phê duyệt mới và lịch sử gốc được giữ lại.
+- Lượt local đầu tiên của Issue #5 đã được duyệt qua Telegram và dispatch đúng SHA `9d5f6c5`.
+  GitHub bỏ qua sinh mã cloud, validator báo lỗi và publisher bị bỏ qua. Validator hiện in tên
+  từng bước để khoanh vùng lỗi, với output ứng viên và kiểm thử tiếp tục bị giới hạn.
 - Lượt cloud cũ của Issue #5 thất bại ở bước sinh mã, job publisher bị bỏ qua và nhánh cũ
   trả `404`. Lượt Issue qua LaunchAgent cần được đối soát riêng theo receipt, Draft PR và SHA CI.
 

@@ -22,6 +22,7 @@ CAMPAIGN_SECONDS = 86400
 TELEGRAM_OFFSET_IDLE = 7 * 86400
 RUN_BUDGET = 8
 REPOSITORY = 'lexuanmanh3/aibotmanh'
+CHATGPT_RUNNERS = {'chatgpt', 'chatgpt-retry'}
 
 
 def canonical(value):
@@ -148,19 +149,23 @@ class State:
                 now = time.time()
                 campaign = db.execute("""SELECT * FROM jobs WHERE action='campaign' AND state='campaign_active'
                                           AND expires_at>? ORDER BY created_at DESC LIMIT 1""", (now,)).fetchone()
-                if (not old or old['state'] != 'blocked' or old['runner'] not in (None, 'cloud')
+                if (not old or old['state'] != 'blocked' or old['runner'] not in (None, 'cloud', 'chatgpt')
                         or old['evidence'] != 'coding_workflow_failed' or not re.fullmatch(r'[0-9a-f]{40}', base or '')):
-                    raise ControlError('Chỉ chuyển thử lại Issue cloud đã thất bại rõ ràng.')
+                    raise ControlError('Chỉ chuyển thử lại Issue đã thất bại rõ ràng và còn lượt phục hồi.')
+                local_retry = old['runner'] == 'chatgpt'
+                if local_retry and old['base_sha'] == base:
+                    raise ControlError('Lượt phục hồi local cần phiên bản main mới đã sửa lỗi.')
                 scope = json.loads(old['scope'])
                 if scope.get('issue_version') != issue_version:
                     raise ControlError('Issue đã đổi so với lượt trước.')
-                reuse = campaign and {'number': issue, 'scope': scope} in json.loads(campaign['scope'])['issues']
+                reuse = not local_retry and campaign and {'number': issue, 'scope': scope} in json.loads(campaign['scope'])['issues']
                 status, expires = ('approved', campaign['expires_at']) if reuse else ('awaiting_approval', now + APPROVAL_SECONDS)
                 job_id = secrets.token_hex(16)
-                fingerprint = digest([REPOSITORY, 'coding', base, scope, issue, 'chatgpt'])
+                runner = 'chatgpt-retry' if local_retry else 'chatgpt'
+                fingerprint = digest([REPOSITORY, 'coding', base, scope, issue, runner])
                 db.execute('''INSERT INTO jobs(id,action,scope,base_sha,fingerprint,state,expires_at,created_at,issue,runner)
-                              VALUES(?,'coding',?,?,?,?,?,?,?,'chatgpt')''',
-                           (job_id, canonical(scope), base, fingerprint, status, expires, now, issue))
+                              VALUES(?,'coding',?,?,?,?,?,?,?,?)''',
+                           (job_id, canonical(scope), base, fingerprint, status, expires, now, issue, runner))
                 self.event(db, 'local_retry_of:' + old['id'], job_id)
                 self.event(db, 'campaign_issue_approved' if reuse else 'approval_requested', job_id)
             db.execute("UPDATE coding_runtime SET name='chatgpt' WHERE id=1")
@@ -391,8 +396,10 @@ class State:
             if not row:
                 return None
             run_token = secrets.token_hex(16)
-            runner = db.execute('SELECT name FROM coding_runtime WHERE id=1').fetchone()[0] if row['action']=='coding' else None
-            evidence = 'local_preparing' if runner == 'chatgpt' else row['evidence']
+            runner = row['runner']
+            if row['action'] == 'coding' and runner not in CHATGPT_RUNNERS:
+                runner = db.execute('SELECT name FROM coding_runtime WHERE id=1').fetchone()[0]
+            evidence = 'local_preparing' if runner in CHATGPT_RUNNERS else row['evidence']
             db.execute("""UPDATE jobs SET state='running',run_token=?,attempts=attempts+1,
                           claimed_at=?,runner=?,evidence=? WHERE id=?""", (run_token, now, runner, evidence, row['id']))
             self.event(db, 'claimed', row['id'])
@@ -405,7 +412,7 @@ class State:
                     "SELECT 1 FROM events WHERE code='mode_stopped' AND at>=? LIMIT 1", (job['claimed_at'],)).fetchone():
                 return False
             return db.execute("""UPDATE jobs SET evidence='local_dispatch_started' WHERE id=? AND run_token=?
-                AND runner='chatgpt' AND state='running' AND evidence='local_preparing' AND expires_at>?""",
+                AND runner IN ('chatgpt','chatgpt-retry') AND state='running' AND evidence='local_preparing' AND expires_at>?""",
                               (job['id'], job['run_token'], time.time())).rowcount == 1
 
     def pause_for_quota(self, job):
@@ -463,7 +470,7 @@ class State:
             db.execute('BEGIN IMMEDIATE')
             jobs = db.execute("SELECT * FROM jobs WHERE state='running'").fetchall()
             for job in jobs:
-                if job['runner'] == 'chatgpt' and job['evidence'] == 'local_preparing':
+                if job['runner'] in CHATGPT_RUNNERS and job['evidence'] == 'local_preparing':
                     stopped = db.execute("SELECT 1 FROM events WHERE code='mode_stopped' AND at>=? LIMIT 1",
                                          (job['claimed_at'],)).fetchone()
                     status = 'interrupted' if stopped or job['expires_at'] <= time.time() else 'approved'

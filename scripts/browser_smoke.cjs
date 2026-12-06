@@ -49,6 +49,7 @@ async function main(){
   delete env.AIBOTMANH_DATABASE_URL;
   Object.assign(env,{AIBOTMANH_OAUTH_ORIGIN:base,AIBOTMANH_OAUTH_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),
     AIBOTMANH_PROVIDER_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),AIBOTMANH_RUN_MODE:'local-test',
+    AIBOTMANH_INSTANCE_ID:crypto.randomBytes(16).toString('hex'),
     AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com',
     AIBOTMANH_SHEETS_CREDENTIALS_FILE:path.join(temp,'sheets-fixture-only')});
   const sheetsFixtureServer=`

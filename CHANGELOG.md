@@ -6,6 +6,8 @@
   worktree tạm và dùng validator độc lập hiện có để chạy kiểm thử trước Draft PR.
 - Lưu chế độ runtime qua lần khởi động lại, tạm dừng và báo Telegram khi chạm giới hạn ChatGPT.
   Phân biệt receipt local và cloud khi khôi phục lượt đã thất bại, giữ kiểm duyệt và CI đúng SHA.
+- Mỗi Issue có tối đa một lượt phục hồi local trên phiên bản `main` mới đã được duyệt sau khi
+  xác minh lượt trước chưa xuất bản. Fixture Chrome cấp ID phiên 128 bit mới cho `local-test`.
 
 ## 2026-12-07 — Đối chiếu checklist và định danh backlog
 

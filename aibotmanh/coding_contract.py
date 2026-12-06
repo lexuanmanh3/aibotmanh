@@ -16,6 +16,11 @@ SECRET_PATTERNS=[r'\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}',r'\b(?:AKIA|ASIA)[A-Z0-9]{
                  r'\b[0-9]{6,16}:[A-Za-z0-9_-]{30,100}\b']
 
 
+def controller_issue_keys(issue):
+    key = f'dev-controller:issue:{issue}'
+    return key, key + ':local', key + ':local:retry'
+
+
 def safe_text(value):
     if not isinstance(value,str) or any(re.search(pattern,value) for pattern in SECRET_PATTERNS):
         raise ValueError('Sensitive or invalid text')

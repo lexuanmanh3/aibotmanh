@@ -167,10 +167,11 @@ def create_app(db_path: Path | PostgresTarget | None = None):
         return CodingService(path).refresh(run_id,project_id)
 
     @app.get('/api/coding/controller-issues/{issue}')
-    def controller_coding_receipt(issue: RecordId, project_id: ProjectId, principal: Identity, local: bool = False):
+    def controller_coding_receipt(issue: RecordId, project_id: ProjectId, principal: Identity,
+                                  local: bool = False, retry: bool = False):
         authorize(principal, project_id)
         owner_only(principal)
-        return CodingService(path).controller_issue(issue, project_id, local=local)
+        return CodingService(path).controller_issue(issue, project_id, local=local, retry=retry)
 
     @app.get('/api/runtime')
     def runtime_identity(principal: Identity):

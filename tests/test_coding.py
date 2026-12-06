@@ -159,6 +159,36 @@ class CodingTests(unittest.TestCase):
             with connect(self.path) as db:
                 db.execute("UPDATE coding_runs SET status='failure' WHERE id=?", (result.json()['id'],))
 
+    def test_local_retry_requires_a_new_base_and_keeps_the_original_receipt(self):
+        self.enable()
+        key = 'dev-controller:issue:5:local'
+        result = '{"summary":"Fixture","changes":[]}'
+        old = self.submit(key, local_result=result, expected_base='a'*40).json()
+        self.assertEqual(self.submit(key+':retry', local_result=result, expected_base='a'*40).status_code, 409)
+        self.assertEqual(self.submit(key+':retry', local_result=result, expected_base='b'*40).status_code, 409)
+
+        def remote(method, path, body=None):
+            if path == '/branches/main':
+                return {'commit': {'sha': 'b'*40}}
+            if '/runs?event=' in path:
+                return {'workflow_runs': [{'id': 1, 'display_title': 'coding:'+old['id'], 'head_sha': 'a'*40,
+                                           'status': 'completed', 'conclusion': 'failure'}]}
+            if path.startswith('/pulls?'):
+                return []
+            if '/jobs?' in path:
+                return {'jobs': [{'name': 'publish', 'conclusion': 'skipped'}]}
+            if path.startswith('/git/ref/'):
+                raise GithubCodingError('github_http_404')
+
+        self.request.side_effect = remote
+        self.client.post(self.base+'tasks/'+old['id']+'/refresh'+self.query)
+        retry = self.submit(key+':retry', local_result=result, expected_base='b'*40).json()
+        self.assertEqual(retry['status'], 'dispatched')
+        url = self.base+'controller-issues/5'+self.query+'&local=true'
+        self.assertEqual(self.client.get(url).json()['id'], old['id'])
+        self.assertEqual(self.client.get(url+'&retry=true').json()['id'], retry['id'])
+        self.assertEqual(self.submit(key+':retry', local_result=result, expected_base='b'*40).json()['id'], retry['id'])
+
     def test_schema8_upgrade_preserves_chat_and_disables_coding(self):
         with connect(self.path) as db:
             db.execute('DROP TABLE coding_runs');db.execute('DROP TABLE coding_settings');db.execute('PRAGMA user_version=8')

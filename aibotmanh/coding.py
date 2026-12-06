@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 
 from fastapi import HTTPException
-from aibotmanh.coding_contract import REPOSITORY,WORKFLOW,request_data,safe_path
+from aibotmanh.coding_contract import REPOSITORY,WORKFLOW,controller_issue_keys,request_data,safe_path
 from aibotmanh.providers import NoRedirect
 from aibotmanh.queue import is_paused
 from aibotmanh.sensitive import reject_secrets
@@ -70,7 +70,7 @@ class CodingService:
             request_data({'request_id':'0'*32,'base_sha':'0'*40,'instruction':instruction,'paths':paths})
         except ValueError:raise HTTPException(422,'Coding paths must be exact allowed source files; workflow/config/secret/controller files are protected') from None
         if not key or not 1<=len(key)<=128:raise HTTPException(422,'Idempotency-Key is required')
-        import_match = re.fullmatch(r'dev-controller:issue:([1-9][0-9]{0,9})(:local)?', key)
+        import_match = re.fullmatch(r'dev-controller:issue:([1-9][0-9]{0,9})(:local(?::retry)?)?', key)
         if local_result is not None:
             if not import_match or not import_match[2] or not expected_base or len(local_result.encode())>24000:
                 raise HTTPException(422,'Local proposals require the project Issue key and exact base')
@@ -82,26 +82,29 @@ class CodingService:
         if local_result is not None:identity.append(local_result)
         payload_hash=hashlib.sha256(json.dumps(identity,ensure_ascii=False).encode()).hexdigest()
         run_id=secrets.token_hex(16);now=time.time()
-        previous_cloud = None
+        previous_attempt = None
         with connect(self.path) as db:
             db.execute('BEGIN IMMEDIATE');project_exists(db,project_id)
             if key.startswith('dev-controller:'):
                 if not import_match or expected_base is None:
                     raise HTTPException(422,'A controller request needs its issue key and approved base SHA')
-                issue_key = f'dev-controller:issue:{import_match[1]}'
-                if db.execute('SELECT 1 FROM coding_runs WHERE idempotency_key IN (?,?) AND project_id<>?',
-                              (issue_key,issue_key+':local',project_id)).fetchone():
+                issue_keys = controller_issue_keys(import_match[1])
+                if db.execute('SELECT 1 FROM coding_runs WHERE idempotency_key IN (?,?,?) AND project_id<>?',
+                              (*issue_keys,project_id)).fetchone():
                     raise HTTPException(409,'Development Controller Issue already belongs to another project')
                 if db.execute('SELECT 1 FROM issue_bridge_receipts WHERE issue_number=?',
                               (int(import_match[1]),)).fetchone():
                     raise HTTPException(409,'GitHub Issue was already claimed by Local Bridge')
                 if local_result is not None:
-                    previous_cloud = db.execute('SELECT id,status,project_id,instruction,paths_json FROM coding_runs WHERE idempotency_key=?',
-                                                (issue_key,)).fetchone()
-                    if previous_cloud and (previous_cloud['status'] != 'failure' or previous_cloud['instruction'] != instruction
-                                           or json.loads(previous_cloud['paths_json']) != paths):
-                        raise HTTPException(409,'Prior cloud attempt is not a confirmed failure')
-                elif db.execute('SELECT 1 FROM coding_runs WHERE idempotency_key=?',(issue_key+':local',)).fetchone():
+                    retry = key == issue_keys[2]
+                    previous_attempt = db.execute('SELECT * FROM coding_runs WHERE idempotency_key=?',
+                                                  (issue_keys[1 if retry else 0],)).fetchone()
+                    if retry and (not previous_attempt or previous_attempt['base_sha'] == expected_base):
+                        raise HTTPException(409,'Local retry requires the prior local attempt and a newly approved base')
+                    if previous_attempt and (previous_attempt['status'] != 'failure' or previous_attempt['instruction'] != instruction
+                                             or json.loads(previous_attempt['paths_json']) != paths):
+                        raise HTTPException(409,'Prior attempt is not a confirmed failure with the same scope')
+                elif db.execute('SELECT 1 FROM coding_runs WHERE idempotency_key IN (?,?)',issue_keys[1:]).fetchone():
                     raise HTTPException(409,'GitHub Issue already belongs to the local coding runtime')
             existing=db.execute('SELECT * FROM coding_runs WHERE project_id=? AND idempotency_key=?',(project_id,key)).fetchone()
             if existing:
@@ -121,8 +124,8 @@ class CodingService:
             db.execute("INSERT INTO coding_runs(id,project_id,instruction,paths_json,idempotency_key,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'preparing',?,?)",(run_id,project_id,instruction,json.dumps(paths),key,payload_hash,now,now))
         dispatched=False
         try:
-            if previous_cloud:
-                self._check_cloud_failure(previous_cloud)
+            if previous_attempt:
+                self._check_unpublished_failure(previous_attempt)
             branch=self.remote.request('GET','/branches/main')
             base_sha=branch['commit']['sha']
             if expected_base is not None and base_sha != expected_base:
@@ -143,25 +146,25 @@ class CodingService:
             self._update(run_id,project_id,'dispatch_unknown' if dispatched else 'blocked')
         return self.get(run_id,project_id)
 
-    def _check_cloud_failure(self, prior):
+    def _check_unpublished_failure(self, prior):
         try:
             receipt = self.refresh(prior['id'], prior['project_id'])
         except HTTPException:
-            raise GithubCodingError('prior_cloud_failure_unconfirmed') from None
+            raise GithubCodingError('prior_failure_unconfirmed') from None
         remote = receipt.get('remote', {})
         run_id = remote.get('workflow_run_id')
         if receipt['status'] != 'failure' or type(run_id) is not int or remote.get('pull_request_url'):
-            raise GithubCodingError('prior_cloud_failure_unconfirmed')
+            raise GithubCodingError('prior_failure_unconfirmed')
         jobs = self.remote.request('GET',f'/actions/runs/{run_id}/jobs?per_page=100')['jobs']
         publisher = [item for item in jobs if item.get('name')=='publish']
         if len(publisher)!=1 or publisher[0].get('conclusion')!='skipped':
-            raise GithubCodingError('prior_cloud_publish_not_excluded')
+            raise GithubCodingError('prior_publish_not_excluded')
         try:
             self.remote.request('GET','/git/ref/heads/bot/coding-'+prior['id'])
         except GithubCodingError as error:
             if str(error)=='github_http_404':return
             raise
-        raise GithubCodingError('prior_cloud_branch_exists')
+        raise GithubCodingError('prior_branch_exists')
 
     def _update(self,run_id,project_id,status,**fields):
         with connect(self.path) as db:
@@ -180,10 +183,13 @@ class CodingService:
             if not row:raise HTTPException(404,'Coding run not found in project')
             return self.public(row)
 
-    def controller_issue(self, issue, project_id, *, local=False):
+    def controller_issue(self, issue, project_id, *, local=False, retry=False):
+        if retry and not local:
+            raise HTTPException(422, 'Retry receipts belong to the local runtime')
+        key = controller_issue_keys(issue)[2 if retry else int(local)]
         with connect(self.path) as db:
             row = db.execute('SELECT * FROM coding_runs WHERE project_id=? AND idempotency_key=?',
-                             (project_id, f'dev-controller:issue:{issue}' + (':local' if local else ''))).fetchone()
+                             (project_id, key)).fetchone()
             if not row:
                 raise HTTPException(404, 'No Development Controller receipt for this Issue in the project')
             return self.public(row)

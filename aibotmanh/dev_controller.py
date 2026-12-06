@@ -18,10 +18,10 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, ProxyHandler, Request
 
 from fastapi import HTTPException
-from aibotmanh.coding_contract import CONTROLLER_LABEL, request_data
+from aibotmanh.coding_contract import CONTROLLER_LABEL, controller_issue_keys, request_data
 from aibotmanh.dev_campaign import MAX_ISSUES, MAX_PAGES, TASK_ID, available_tasks, dependencies_done, read_checklist
 from aibotmanh.dev_local_codex import CodexInterrupted, CodexQuota, propose as propose_local
-from aibotmanh.dev_control_state import ControlError, REPOSITORY, controller_lock, digest
+from aibotmanh.dev_control_state import CHATGPT_RUNNERS, ControlError, REPOSITORY, controller_lock, digest
 from aibotmanh.dev_telegram import TelegramError, deliver_notice, handle_update, job_line, verify_connection
 from aibotmanh.oauth_http import json_response, request as https_request
 from aibotmanh.providers import NoRedirect, ProviderError
@@ -387,8 +387,10 @@ def submit_coding(root, port, job, state, quit_flag=None):
     if state.control()['mode'] != 'running' or state.stop_requested(job) or time.time() >= job['expires_at']:
         return 'interrupted', 'paused_before_dispatch'
     payload = {'instruction': scope['instruction'], 'paths': scope['paths'], 'expected_base': job['base_sha']}
-    key = f"dev-controller:issue:{job['issue']}"
-    if job.get('runner') == 'chatgpt':
+    runner = job.get('runner')
+    keys = controller_issue_keys(job['issue'])
+    key = keys[0]
+    if runner in CHATGPT_RUNNERS:
         last_beat = time.monotonic()
 
         def stop():
@@ -406,7 +408,7 @@ def submit_coding(root, port, job, state, quit_flag=None):
             return 'stale', 'issue_or_main_changed_after_local_proposal'
         if stop() or not state.mark_local_dispatch(job):
             return 'interrupted', 'paused_before_dispatch'
-        key += ':local'
+        key = keys[2 if runner == 'chatgpt-retry' else 1]
     try:
         receipt = _local_api(port, f'coding/tasks?project_id={project}', payload=payload, key=key)
     except ControlError as error:
@@ -425,7 +427,10 @@ def submit_coding(root, port, job, state, quit_flag=None):
 def reconcile(state, port, job):
     scope = json.loads(job['scope'])
     if job['state'] == 'dispatch_unknown' and not job['remote_run_id']:
-        local = '&local=true' if job.get('runner') == 'chatgpt' else ''
+        runner = job.get('runner')
+        local = '&local=true' if runner in CHATGPT_RUNNERS else ''
+        if runner == 'chatgpt-retry':
+            local += '&retry=true'
         receipt = _local_api(port, f"coding/controller-issues/{job['issue']}?project_id={scope['project_id']}{local}")
         if not isinstance(receipt, dict) or receipt.get('status') in {'preparing', 'dispatching'}:
             return

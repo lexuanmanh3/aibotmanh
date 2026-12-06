@@ -482,7 +482,24 @@ class DevelopmentControllerTests(unittest.TestCase):
         self.state.mode('running')
         self.assertIsNone(self.state.claim())
         self.state.decide_local(notice['id'], notice['fingerprint'], 'approved')
-        self.assertEqual(self.state.claim()['runner'], 'chatgpt')
+        local = self.state.claim()
+        self.assertEqual(local['runner'], 'chatgpt')
+        self.state.finish(local, 'blocked', 'coding_workflow_failed')
+        self.state.mode('paused')
+        with self.assertRaises(ControlError):
+            self.state.enable_local_coding(5, notice['base_sha'], 'original-version')
+        self.state.enable_local_coding(5, 'd' * 40, 'original-version')
+        retry = self.state.pending_notice()
+        self.assertEqual(retry['runner'], 'chatgpt-retry')
+        self.assertEqual(retry['state'], 'awaiting_approval')
+        self.state.mode('running')
+        self.assertIsNone(self.state.claim())
+        self.state.decide_local(retry['id'], retry['fingerprint'], 'approved')
+        self.assertTrue(self.state.mark_local_dispatch(self.state.claim()))
+        self.state.recover()
+        with patch('aibotmanh.dev_controller._local_api', return_value={'status': 'dispatching'}) as api:
+            reconcile(self.state, 8000, self.state.remote_job())
+        api.assert_called_once_with(8000, 'coding/controller-issues/5?project_id=1&local=true&retry=true')
 
     def test_local_recovery_cannot_revive_a_stopped_run(self):
         self.state.enable_local_coding()

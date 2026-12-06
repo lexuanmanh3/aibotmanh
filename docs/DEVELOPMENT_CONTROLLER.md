@@ -131,7 +131,9 @@ launchctl kickstart -k "gui/$(id -u)/com.aibotmanh.development-controller"
 Dùng `enable-local-codex --retry-issue NUMBER` một lần khi Issue đã thất bại rõ ràng ở lượt
 cloud và giữ nguyên phiên bản. Nếu đợt còn hiệu lực và bao gồm Issue, controller giữ phê duyệt
 đã có. Các trường hợp còn lại cần phê duyệt lượt mới qua Telegram. API kiểm publisher cũ đã
-bỏ qua và nhánh cũ vắng mặt, rồi tạo receipt local riêng. Khi ChatGPT báo giới
+bỏ qua và nhánh cũ vắng mặt, rồi tạo receipt local riêng. Nếu lượt local thất bại trước xuất bản,
+lệnh này cho phép đúng một lượt phục hồi trên SHA `main` mới, cùng phạm vi Issue và có phê
+duyệt mới qua Telegram. Khi ChatGPT báo giới
 hạn sử dụng, controller báo qua Telegram và tạm dừng. Sau khi hạn mức được cấp lại, owner có
 thể gửi `/resume` và quyền duyệt còn hạn được giữ. Controller chỉ dùng ChatGPT ở chế độ local.
 [Codex non-interactive](https://developers.openai.com/codex/noninteractive) ·

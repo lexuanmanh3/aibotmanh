@@ -153,8 +153,10 @@ def validate():
     # Keep the pinned tests package ahead of the worktree's tests package, even in -m mode.
     regression=[str(python),'-P','-m','unittest','discover','-s',str(baseline/'tests'),'-t',str(baseline)]
     if repair_enabled:
+        print('Validation: pristine baseline regression', flush=True)
         bounded_command(regression, staged, {**env, 'PYTHONPATH':str(baseline)+os.pathsep+str(staged)})
     try:
+        print('Validation: approved baseline tests on candidate', flush=True)
         bounded_command(regression,work,env)
     except CheckFailed:
         check_source()
@@ -163,7 +165,10 @@ def validate():
         return
     check_source()
     env['PYTHONPATH']=str(work)
-    for args in ([str(python),'scripts/run_checks.py'],[str(python),'scripts/smoke_http.py'],['node','scripts/browser_smoke.cjs']):
+    for label, args in (('candidate regression', [str(python),'scripts/run_checks.py']),
+                        ('HTTP smoke', [str(python),'scripts/smoke_http.py']),
+                        ('browser smoke', ['node','scripts/browser_smoke.cjs'])):
+        print('Validation: ' + label, flush=True)
         bounded_command(args,work,env)
         check_source()
     write_output('fingerprint',fingerprint);write_output('has_changes','true')

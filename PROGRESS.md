@@ -8,6 +8,8 @@
 - Codex CLI thật trả JSON từ tài khoản ChatGPT trong sandbox macOS. Đã xác minh sandbox chặn
   shell và tiến trình con. Hồi quy, HTTP và Chrome đạt. Xem kết quả theo từng giai đoạn.
   [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+- Fixture Chrome tạo mã phiên riêng cho lần khởi động `local-test` của F05. Controller có thể
+  xin duyệt một lượt phục hồi trên SHA mới và giữ lịch sử lượt cũ để đối soát.
 
 ## Đối chiếu backlog Autonomous Development (2026-12-07)
 

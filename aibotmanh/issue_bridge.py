@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from aibotmanh import workflow
 from aibotmanh.auth import owner_only
-from aibotmanh.coding_contract import CONTROLLER_LABEL, REPOSITORY
+from aibotmanh.coding_contract import CONTROLLER_LABEL, REPOSITORY, controller_issue_keys
 from aibotmanh.oauth_http import request as github_request
 from aibotmanh.providers import ProviderError
 from aibotmanh.queue import DurableQueue, event, is_paused
@@ -143,9 +143,8 @@ def poll(path, principal, project_id):
             number, value = candidate
             existing = connection.execute('SELECT 1 FROM issue_bridge_receipts WHERE issue_number=?',
                                           (number,)).fetchone()
-            issue_key = f'dev-controller:issue:{number}'
-            if existing or connection.execute('SELECT 1 FROM coding_runs WHERE idempotency_key IN (?,?)',
-                                              (issue_key, issue_key + ':local')).fetchone():
+            if existing or connection.execute('SELECT 1 FROM coding_runs WHERE idempotency_key IN (?,?,?)',
+                                              controller_issue_keys(number)).fetchone():
                 count['duplicates'] += 1
                 continue
             planned = workflow.create(connection, queue, principal, value, f'github-issue:{number}:intake', enqueue=False)
