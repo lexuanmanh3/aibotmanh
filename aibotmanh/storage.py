@@ -11,7 +11,7 @@ from pathlib import Path
 from aibotmanh import postgres
 from aibotmanh.postgres import PostgresTarget
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 DATABASE_ERRORS = (sqlite3.Error, postgres.DatabaseError)
 DATABASE_BUSY = (sqlite3.OperationalError, postgres.DatabaseBusy, postgres.DatabaseUnavailable)
 DATABASE_CONFLICT = (sqlite3.IntegrityError, postgres.DatabaseConflict)
@@ -58,6 +58,15 @@ def connect(path: Path | PostgresTarget, *, read_only=False):
     finally:
         connection.close()
 
+
+GOOGLE_SHEETS_TABLES = (
+    """CREATE TABLE IF NOT EXISTS google_sheet_sources(id TEXT PRIMARY KEY,
+       project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+       label TEXT NOT NULL, workbook TEXT NOT NULL, gid INTEGER NOT NULL, cell_range TEXT NOT NULL,
+       UNIQUE(project_id,workbook,gid,cell_range))""",
+    """CREATE TABLE IF NOT EXISTS chat_sheet_evidence(message_id INTEGER PRIMARY KEY
+       REFERENCES chat_messages(id) ON DELETE CASCADE, sources_json TEXT NOT NULL)""",
+)
 
 TABLES = (
     "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL)",
@@ -178,6 +187,7 @@ TABLES = (
        expires_at REAL NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,sealed BLOB NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS ai_oauth_tokens(project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
        mode TEXT NOT NULL,token_id TEXT NOT NULL,sealed BLOB NOT NULL,refresh_claim TEXT)""",
+    *GOOGLE_SHEETS_TABLES,
 )
 
 INDEXES = (
@@ -238,11 +248,18 @@ def require_empty_postgres(connection):
 
 
 def initialize_postgres(connection, *, importing=False):
-    """Initialize only a dedicated empty database or accept its exact current schema."""
+    """Initialize a dedicated database, or apply a supported additive upgrade."""
     connection.execute('BEGIN IMMEDIATE')
     existing = connection.execute("SELECT to_regclass('public.aibotmanh_schema')").fetchone()[0]
-    if existing and not importing and schema_version(connection) == SCHEMA_VERSION:
-        return
+    if existing and not importing:
+        version = schema_version(connection)
+        if version == SCHEMA_VERSION:
+            return
+        if version == 14:
+            for statement in GOOGLE_SHEETS_TABLES:
+                connection.execute(_postgres_definition(statement))
+            connection.execute('UPDATE aibotmanh_schema SET version=? WHERE id=1', (SCHEMA_VERSION,))
+            return
     require_empty_postgres(connection)
     for statement in TABLES:
         connection.execute(_postgres_definition(statement))

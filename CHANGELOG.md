@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — Đọc Google Sheets để lập kế hoạch SEO
+
+- Thêm nguồn Google Sheets chỉ đọc theo dự án. Owner nhập link tab và vùng ô, xem trước
+  rồi chọn nguồn cho AI Chat.
+- Thêm mẫu yêu cầu kế hoạch tuần và ghi vùng, số dòng, thời điểm đọc cạnh câu trả lời.
+  Schema v15 giữ lịch sử Chat và các cài đặt hiện có.
+
 ## 2026-12-06 — Chọn và chạy thử model AI
 
 - Thêm danh sách model theo provider, bố cục cấu hình và trạng thái theo dự án, thông báo lỗi

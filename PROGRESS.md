@@ -1,5 +1,16 @@
 # Tiến độ AIBotManh
 
+## Đọc Google Sheets cho kế hoạch SEO tuần (2026-12-06)
+
+- Owner thêm các nguồn bằng link tab và vùng ô, kiểm tra dữ liệu qua Xem trước và chọn nguồn
+  cho AI Chat. Câu trả lời lưu vùng, số dòng và thời điểm đọc. Lượt có Sheets chỉ hiển thị
+  cho owner. App tiếp tục dùng kết nối AI và ngân sách của dự án.
+- Qua 188 regression, 36 HTTP smoke và 51 kiểm tra Chrome. Nâng cấp SQLite và PostgreSQL
+  v14 → v15, chạy lại migration và khôi phục dump PostgreSQL bằng dữ liệu fixture.
+- Xác định được tab VIMICRO **Internal Link SEO Review** qua Google Drive connector. Runtime
+  AIBotManh còn chờ tài khoản dịch vụ được quyền Người xem trước khi chạy với dữ liệu SEO thật.
+  [Hướng dẫn](docs/GOOGLE_SHEETS.md) · [Kiểm thử](docs/TEST_REPORT.md)
+
 ## Chọn và chạy thử model từ dashboard (2026-12-06)
 
 - Tách phần cấu hình và trạng thái đang dùng. Owner tải catalog Vilao, OpenAI hoặc Gemini,

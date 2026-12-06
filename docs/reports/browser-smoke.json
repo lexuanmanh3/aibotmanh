@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-06T15:04:32.618Z",
-  "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures.",
+  "timestamp_utc": "2026-12-06T16:07:38.439Z",
+  "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state, Google Sheets and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 48,
+  "passed": 51,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -34,6 +34,8 @@
     "knowledge candidate is excluded from retrieval",
     "owner confirmed knowledge retrieves actual source excerpt",
     "provided source is never labeled fetched",
+    "owner can save and preview a bounded Sheet source through the real local API with a Google fixture",
+    "weekly planning uses selected Sheet data and persists its source link",
     "AI connection methods and OpenClaw settings are visible without opening a dropdown",
     "choosing a provider reveals its model form and credential setup without saving",
     "owner can save Vilao model and Chat is blocked without a key",
@@ -49,6 +51,7 @@
     "AI connection page opens the existing OpenClaw settings",
     "reader sees one project and owner actions disabled",
     "reader cannot start workflows or change bridge controls",
+    "reader cannot manage or select Google Sheet sources",
     "reader cannot edit AI connections, enter a key or start OAuth",
     "reader cannot view managed Gateway agents",
     "revocation clears private UI state"

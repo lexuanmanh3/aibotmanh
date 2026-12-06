@@ -18,6 +18,7 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [ ] R04 SEO analysis, goals and experiment planning; acceptance: real provenance, hypothesis and rollback.
 - [ ] R05 Content/Design/QA pipeline, versioned artifacts; acceptance: S01 revision and evidence tests.
 - [ ] R06 Approved publishing and external integrations (Facebook/WordPress/Drive/n8n/Zalo); acceptance: sandbox/test destination, duplicate prevention, S01/S06.
+  Google Sheets đã có luồng đọc theo dự án cho AI Chat. Kết nối runtime thật chờ tài khoản dịch vụ có quyền Người xem. [Google Sheets](GOOGLE_SHEETS.md)
 - [ ] R07 Scheduler/event processing, reporting; acceptance: S03 timezone/dedup/pause.
 
 ## P2 Learning and advanced UI

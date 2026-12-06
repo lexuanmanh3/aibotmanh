@@ -19,6 +19,7 @@ python -m pip --require-hashes --only-binary=:all: -r requirements-postgres.lock
    `postgresql://<user>:<password>@<db-host>:5432/<database>?sslmode=verify-full`.
    API tự tạo schema trên database trống lúc khởi động. Chỉ dùng database dành riêng cho
    AIBotManh. Xem `GET /ready` sau khi khởi động.
+   Từ schema v14, API nâng lên v15 bằng cách thêm hai bảng Google Sheets trong một giao dịch.
 
 ## Chuyển từ SQLite
 

@@ -1,5 +1,18 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Google Sheets cho AI Chat (2026-12-06)
+
+- Mac qua **188 regression**, **36 HTTP smoke** và **51 kiểm tra Chrome**. Chrome chạy qua
+  Uvicorn thật với Google Sheets và model fixture. Kiểm lưu nguồn, xem trước, chọn nguồn,
+  lập kế hoạch và liên kết lại đúng vùng đã đọc.
+- SQLite và PostgreSQL 18.7 chạy lại migration v14 → v15, giữ lịch sử Chat hoặc job hiện có.
+  PostgreSQL khôi phục dump vào database tạm, đọc lại schema v15, một nguồn và hai job fixture.
+- Luồng đọc Google Sheets dùng fixture, model dùng fixture. Kiểm nguồn theo đúng dự án và
+  phạm vi ô, ký JWT với khóa RSA tạm và scope chỉ đọc, gỡ nguồn khi đang đọc, nguồn trống
+  hoặc chứa token, quyền owner và cách ly lượt có Sheets với các lượt Chat thường.
+- Google Drive connector đã đọc metadata và hàng tiêu đề của tab SEO do owner gửi. Google
+  Sheets API của AIBotManh chưa gọi dữ liệu thật vì cần tài khoản dịch vụ được cấp quyền.
+
 ## Chọn và chạy thử model AI (2026-12-06)
 
 - **Vilao trực tiếp**, workspace local VIMICRO. Catalog HTTP 200 có `claude-opus-5`. Một yêu cầu

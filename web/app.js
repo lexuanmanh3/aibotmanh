@@ -86,6 +86,59 @@
     const node=element('table'),head=element('thead'),tr=element('tr');for(const label of headers)tr.append(element('th',label));head.append(tr);node.append(head);
     const body=element('tbody');for(const row of rows){const r=element('tr');for(const value of row)r.append(element('td',value===null||value===undefined?'Chưa biết':value));body.append(r);}node.append(body);return node;
   }
+  function selectedSheets() {
+    if($('chat-sheet-context').hidden)return [];
+    return [...$('chat-sheet-options').querySelectorAll('input:checked')].map(input=>input.value);
+  }
+  function sheetLink(source) {
+    const link=element('a',source.label+' · '+source.cell_range);
+    if(source.url.startsWith('https://docs.google.com/spreadsheets/d/'))link.href=source.url;
+    link.target='_blank';link.rel='noopener noreferrer';
+    return link;
+  }
+  function renderSheets(settings) {
+    const ready=settings?.credential_configured, sources=settings?.sources||[];
+    const selected=new Set(selectedSheets());
+    $('sheet-settings').hidden=!settings;
+    $('chat-sheet-context').hidden=!ready||!sources.length;
+    $('plan-sheet-week').hidden=$('chat-sheet-context').hidden;
+    $('sheet-source-form').hidden=Boolean(settings?.unavailable);
+    $('sheet-status').textContent=settings?.unavailable
+      ? 'Mở lại launcher để dùng phiên bản máy chủ có Google Sheets.'
+      : ready
+      ? 'Bấm Xem trước để kiểm tra quyền đọc. Chọn tối đa bốn nguồn cho mỗi lượt AI Chat.'
+      : 'Chưa có tài khoản Google Sheets chỉ đọc trên máy chủ. Bạn có thể lưu nguồn trước.';
+    $('chat-sheet-options').replaceChildren(...sources.map(source=>{
+      const label=element('label');
+      const box=element('input');box.type='checkbox';box.value=source.id;box.checked=selected.has(source.id);
+      box.addEventListener('change',()=>{
+        if(selectedSheets().length>4){box.checked=false;notify('Chọn tối đa bốn nguồn Sheets cho mỗi lượt.');}
+      });
+      label.append(box,document.createTextNode(' '+source.label+' · '+source.cell_range));return label;
+    }));
+    $('sheet-sources').replaceChildren(...sources.map(source=>{
+      const item=element('div',undefined,'actions');item.append(sheetLink(source));
+      item.append(action('Xem trước',async()=>{
+        const project=state.project,token=state.token, target=$('sheet-preview');
+        const request=state.sheetPreviewRequest=(state.sheetPreviewRequest||0)+1;
+        const current=()=>project===state.project&&token===state.token&&request===state.sheetPreviewRequest;
+        target.textContent='Đang đọc '+source.label+'…';
+        try{
+          const preview=await api('google-sheets/sources/'+source.id+'/preview?project_id='+project);
+          if(!current())return;
+          target.replaceChildren(element('p',preview.label+' · '+preview.row_count+' dòng có dữ liệu. Đang hiển thị tối đa 5 dòng.'),
+            table(['Dòng','Giá trị các ô'],preview.rows.map(row=>[row.row,row.cells.join(' | ')])));
+        }catch(error){if(current()){target.textContent='';throw error;}}
+      },ready),action('Gỡ nguồn',async()=>{
+        const project=state.project,token=state.token;
+        await api('google-sheets/sources/'+source.id+'?project_id='+project,undefined,'DELETE');
+        if(project===state.project&&token===state.token){
+          state.sheetPreviewRequest=(state.sheetPreviewRequest||0)+1;$('sheet-preview').textContent='';await refresh();
+        }
+      }));
+      return item;
+    }));
+  }
   function applyPermissions() {
     $('save-coding').disabled=!state.me?.owner||$('save-coding').dataset.busy==='true';
     $('submit-coding').disabled=!state.me?.owner||!state.coding?.enabled||!state.coding?.credential_configured||state.data?.overview.paused||$('submit-coding').dataset.busy==='true';
@@ -317,6 +370,9 @@
     $('knowledge-detail').hidden=true;$('knowledge-detail').replaceChildren();$('knowledge-results').replaceChildren();
     $('research-hosts').value='';$('research-attestation').value='';$('research-urls').value='';$('research-enabled').checked=false;delete $('research-settings-form').dataset.project;
     $('chat-status').textContent='';$('chat-input').value='';
+    state.sheetPreviewRequest=(state.sheetPreviewRequest||0)+1;
+    $('sheet-source-form').reset();$('sheet-preview').textContent='';$('sheet-settings').open=false;
+    $('chat-sheet-options').replaceChildren();renderSheets(null);
     state.openclawChatKey=null;
     $('openclaw-admin').hidden=true;
     $('openclaw-token').value='';$('openclaw-probe-result').textContent='';
@@ -396,7 +452,22 @@
     const chatBox=$('chat-messages');
     $('chat-status').textContent=!canWrite()?'Quyền chỉ đọc (reader): bạn có thể xem lịch sử hội thoại.':overview.paused?'Dự án đang tạm dừng.':!data.permissions['draft.generate']?'Quyền tạo nội dung AI đang bị tắt trong Cài đặt.':data.settings.openclaw.enabled?(chatReady()?'OpenClaw Gateway · Chat và bản nháp theo dự án.':'OpenClaw đang bật. API chưa có URL/token Gateway phù hợp.'):!chatReady()?'Chưa cấu hình model/API key AI trong launcher.':'Model: '+data.settings.provider.provider+' / '+data.settings.provider.model;
     const orderedChat=[...data.chat].reverse();
-    chatBox.replaceChildren(...(orderedChat.length?orderedChat.map(item=>{const msg=element('article',undefined,'chat-msg '+item.role);msg.dataset.chatId=item.id;const label=item.role==='user'?'Bạn':'AIBotManh'+(item.model?' · '+item.model:'');msg.append(element('small',label+' · '+new Date(item.created_at*1000).toLocaleTimeString('vi-VN')),element('div',item.content,'chat-body'));return msg;}):[empty('Chưa có hội thoại nào trong dự án này. Hãy nhập câu hỏi bên dưới.')]));
+    chatBox.replaceChildren(...(orderedChat.length?orderedChat.map(item=>{
+      const msg=element('article',undefined,'chat-msg '+item.role);msg.dataset.chatId=item.id;
+      const label=item.role==='user'?'Bạn':'AIBotManh'+(item.model?' · '+item.model:'');
+      msg.append(element('small',label+' · '+new Date(item.created_at*1000).toLocaleTimeString('vi-VN')),element('div',item.content,'chat-body'));
+      if(item.google_sheets?.length){
+        const links=element('ul');
+        for(const source of item.google_sheets){
+          const sourceItem=element('li');
+          const time=new Date(source.read_at*1000).toLocaleString('vi-VN');
+          sourceItem.append(sheetLink(source),document.createTextNode(' · '+source.row_count+' dòng · '+time));links.append(sourceItem);
+        }
+        msg.append(element('small','Các vùng Google Sheets đã đọc'),links);
+      }
+      return msg;
+    }):[empty('Chưa có hội thoại nào trong dự án này. Hãy nhập câu hỏi bên dưới.')]));
+    renderSheets(data.sheets);
     const latestChatId=orderedChat.length?orderedChat[orderedChat.length-1].id:0;
     if(state.view==='chat'&&latestChatId!==state.lastChatId){state.lastChatId=latestChatId;chatBox.scrollTop=chatBox.scrollHeight;}
     $('logs').replaceChildren(...(data.events.length?data.events.map(event=>{const item=element('p',event.event);item.append(element('small','#'+event.task_id+' · '+event.created_at+' UTC'));return item;}):[empty('Chưa có sự kiện.')]));
@@ -448,12 +519,13 @@
   async function refresh() {
     const project=state.project,generation=++state.generation;if(!project||!state.token)return;
     const query='?project_id='+project;
-    const [overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns,chat,bridge]=await Promise.all([
+    const [overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns,chat,bridge,sheets]=await Promise.all([
       api('overview'+query),api('tasks'+query+'&limit='+size+'&offset='+state.taskOffset),api('memory'+query+'&limit='+size+'&offset='+state.memoryOffset),
-      api('agent-registry'+query),api('approvals'+query),api('usage'+query),api('events'+query+'&limit=50&offset='+state.logOffset),api('settings'+query),api('permissions'+query),api('knowledge'+query).catch(error=>{if(error.message==='Tool permission denied')return [];throw error;}),api('system-checks'+query+'&limit=5'),api('research/settings'+query),api('research/runs'+query+'&limit=5'),api('chat'+query+'&limit=50'),state.me.owner?api('local-bridge'+query):null
+      api('agent-registry'+query),api('approvals'+query),api('usage'+query),api('events'+query+'&limit=50&offset='+state.logOffset),api('settings'+query),api('permissions'+query),api('knowledge'+query).catch(error=>{if(error.message==='Tool permission denied')return [];throw error;}),api('system-checks'+query+'&limit=5'),api('research/settings'+query),api('research/runs'+query+'&limit=5'),api('chat'+query+'&limit=50'),state.me.owner?api('local-bridge'+query):null,
+      state.me.owner?api('google-sheets/sources'+query).catch(error=>{if(error.status===404)return {unavailable:true};throw error;}):null
     ]);
     if(generation!==state.generation||project!==state.project||!state.token)return;
-    state.data={overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns,chat,bridge};render();
+    state.data={overview,tasks,memory,agents,approvals,usage,events,settings,permissions,knowledge,systemReports,researchPolicy,researchRuns,chat,bridge,sheets};render();
     if(state.view==='settings'&&state.me.owner)await loadOpenClawAgents();
     if(state.view==='tasks'&&!$('task-detail').hidden)await openTask({id:Number($('task-detail').dataset.taskId),project_id:project},true);
   }
@@ -599,14 +671,17 @@
   submit('chat-form',async()=>{
     const project=state.project,message=$('chat-input').value.trim();
     if(!message)return;
+    const sourceIds=selectedSheets();
+    const body=sourceIds.length?{message,sheet_source_ids:sourceIds}:{message};
     const headers={'X-Chat-Runtime':state.data.settings.openclaw.enabled?'openclaw':'direct'};
     if(state.data.settings.openclaw.enabled){
-      if(state.openclawChatKey?.message!==message)state.openclawChatKey={message,key:crypto.randomUUID()};
+      const fingerprint=JSON.stringify(body);
+      if(state.openclawChatKey?.fingerprint!==fingerprint)state.openclawChatKey={fingerprint,key:crypto.randomUUID()};
       headers['Idempotency-Key']=state.openclawChatKey.key;
     }
     notify('Đang chờ AI trả lời…');
     try{
-      await api('chat?project_id='+project,{message},'POST',headers);
+      await api('chat?project_id='+project,body,'POST',headers);
       if(state.project===project&&state.token){
         state.openclawChatKey=null;
         if($('chat-input').value.trim()===message)$('chat-input').value='';
@@ -616,6 +691,20 @@
       if(state.project===project)notify('');
       throw error;
     }
+  });
+  submit('sheet-source-form',async()=>{
+    const project=state.project,token=state.token;
+    await api('google-sheets/sources?project_id='+project,{
+      label:$('sheet-label').value,url:$('sheet-url').value,cell_range:$('sheet-range').value
+    });
+    if(project===state.project&&token===state.token){$('sheet-source-form').reset();await refresh();notify('Đã lưu nguồn Google Sheets cho dự án.');}
+  });
+  $('plan-sheet-week').addEventListener('click',()=>{
+    if(!selectedSheets().length){notify('Chọn các nguồn Sheets cần dùng trước khi lên kế hoạch.');return;}
+    const input=$('chat-input');
+    const prompt='Dựa trên các vùng Google Sheets được chọn, hãy lập kế hoạch SEO cho tuần mới. Với mỗi việc, ghi mức ưu tiên, URL hoặc từ khóa, lý do từ dữ liệu, điều kiện để bắt đầu và tiêu chí hoàn thành. Dẫn tên nguồn và số dòng. Ghi riêng dữ liệu cần bổ sung trước khi triển khai.';
+    input.value=input.value.trim()?(input.value.trim()+'\n\n'+prompt).slice(0,input.maxLength):prompt;
+    input.focus();
   });
   $('chat-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!$('send-chat').disabled&&$('chat-input').value.trim())$('chat-form').requestSubmit($('send-chat'));}});
   $('clear-chat').addEventListener('click',()=>safe(async()=>{const project=state.project;if(!confirm('Xóa lịch sử hội thoại của dự án này? Thống kê ngân sách đã dùng vẫn được giữ nguyên.'))return;await api('chat?project_id='+project,undefined,'DELETE');if(state.project===project&&state.token){notify('Đã xóa lịch sử chat của dự án.');await refresh();}},$('clear-chat')));

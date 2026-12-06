@@ -34,8 +34,11 @@ async function tick(){await click('[data-view="office"]');await click('#worker-t
 async function main(){
   if(!browserPath)throw Error('No installed test browser. Set AIBOTMANH_TEST_BROWSER; no browser will be installed automatically.');
   modelServer=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{res.setHeader('Content-Type','application/json');if(failModel){res.statusCode=503;res.end(JSON.stringify({error:'TEST FIXTURE outage'}));}else{modelCount++;const text='BROWSER TEST FIXTURE ONLY — version '+modelCount;
-    const structured=JSON.parse(body).messages?.[0]?.content.includes('Chỉ trả JSON');
-    const content=structured?JSON.stringify({parts:[{kind:'copy',text}]}):text;
+    const messages=JSON.parse(body).messages;
+    const structured=messages?.[0]?.content.includes('Chỉ trả JSON');
+    const sheetEvidence=messages?.[0]?.content.includes('google_sheets')&&JSON.parse(messages[1].content).google_sheets;
+    const content=structured?JSON.stringify({parts:[{kind:'copy',text}]}):
+      sheetEvidence?.[0]?.rows?.[1]?.cells?.[0]==='https://example.com/sheets-browser-fixture'?'SEO SHEETS MODEL FIXTURE: ưu tiên rà internal link':text;
     res.end(JSON.stringify({choices:[{message:{content}}],usage:{prompt_tokens:10,completion_tokens:10}}));}});});
   const modelPort=await listen(modelServer);
   const probe=http.createServer();const port=await listen(probe);await new Promise(resolve=>probe.close(resolve));
@@ -46,8 +49,28 @@ async function main(){
   delete env.AIBOTMANH_DATABASE_URL;
   Object.assign(env,{AIBOTMANH_OAUTH_ORIGIN:base,AIBOTMANH_OAUTH_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),
     AIBOTMANH_PROVIDER_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),AIBOTMANH_RUN_MODE:'local-test',
-    AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com'});
-  server=spawn(python,['-m','uvicorn','app:app','--host','127.0.0.1','--port',String(port),'--no-proxy-headers'],{cwd:root,env,stdio:'ignore',windowsHide:true});
+    AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com',
+    AIBOTMANH_SHEETS_CREDENTIALS_FILE:path.join(temp,'sheets-fixture-only')});
+  const sheetsFixtureServer=`
+import json
+import sys
+import uvicorn
+from aibotmanh import google_sheets
+
+def fixture(url, headers, *, data, **kwargs):
+    workbook = 'synthetic_sheets_browser_fixture'
+    if url != google_sheets.SHEETS_BASE + workbook + '/values:batchGetByDataFilter':
+        raise AssertionError('Unexpected Google Sheets fixture URL')
+    return {'spreadsheetId': workbook, 'valueRanges': [{
+        'dataFilters': [item],
+        'valueRange': {'values': [['URL', 'Trạng thái'], ['https://example.com/sheets-browser-fixture', 'Cần rà']]}
+    } for item in json.loads(data)['dataFilters']]}
+
+google_sheets._access_token = lambda: 'browser-fixture-token-only'
+google_sheets.json_response = fixture
+uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=False)
+`;
+  server=spawn(python,['-c',sheetsFixtureServer,String(port)],{cwd:root,env,stdio:'ignore',windowsHide:true});
   await waitUntil(async()=>{if(server.exitCode!==null)throw Error('Server exited');return(await fetch(base+'/ready')).ok;},'server ready');
   browser=spawn(browserPath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--no-proxy-server','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+path.join(temp,'profile'),'about:blank'],{stdio:'ignore',windowsHide:true});
   const activePort=path.join(temp,'profile','DevToolsActivePort');await waitUntil(()=>fs.existsSync(activePort),'browser debugger');
@@ -134,6 +157,19 @@ async function main(){
   await click('#knowledge-list button');await waitDOM(`!!document.getElementById('knowledge-attestation')`,'knowledge review');await fill('knowledge-attestation','OWNER BROWSER TEST FIXTURE: checked supplied document');await submit('knowledge-review-form');await waitDOM(`document.querySelector('#knowledge-list [data-state="confirmed"]')!==null`,'knowledge confirmed');
   await submit('knowledge-search-form');await waitDOM(`document.getElementById('knowledge-results').textContent.includes('Browser policy TEST FIXTURE ONLY')`,'confirmed retrieval');check('owner confirmed knowledge retrieves actual source excerpt',true);
   check('provided source is never labeled fetched',await evaluate(`document.getElementById('knowledge-results').textContent.includes('provided_not_fetched')&&document.getElementById('knowledge-results').textContent.includes('owner_attestation')`));
+  await click('[data-view="chat"]');await click('#sheet-settings summary');
+  await fill('sheet-label','SEO SHEETS BROWSER FIXTURE');
+  await fill('sheet-url','https://docs.google.com/spreadsheets/d/synthetic_sheets_browser_fixture/edit?gid=0');
+  await fill('sheet-range','A1:B5');await submit('sheet-source-form');
+  await waitDOM(`!!document.querySelector('#chat-sheet-options input')`,'saved project Sheets source');
+  await click('#sheet-sources button');await waitDOM(`document.getElementById('sheet-preview').textContent.includes('Cần rà')`,'Sheets data preview');
+  check('owner can save and preview a bounded Sheet source through the real local API with a Google fixture',true);
+  await click('#chat-sheet-options input');await click('#plan-sheet-week');
+  await waitDOM(`document.getElementById('chat-input').value.includes('kế hoạch SEO cho tuần mới')`,'weekly plan prompt');
+  await submit('chat-form');
+  await waitDOM(`document.getElementById('chat-messages').textContent.includes('SEO SHEETS MODEL FIXTURE')`,'Sheets AI plan fixture');
+  check('weekly planning uses selected Sheet data and persists its source link',await evaluate(
+    `document.querySelector('#chat-messages a')?.textContent.includes('SEO SHEETS BROWSER FIXTURE · A1:B5')`));
   await click('[data-view="ai-connections"]');
   check('AI connection methods and OpenClaw settings are visible without opening a dropdown',await evaluate(`
     [...document.querySelectorAll('#ai-mode input')].filter(input=>input.getClientRects().length===1).length===7&&
@@ -315,13 +351,14 @@ async function main(){
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
   check('reader cannot start workflows or change bridge controls',await evaluate(`document.getElementById('start-workflow').disabled&&document.getElementById('bridge-start').disabled`));
+  check('reader cannot manage or select Google Sheet sources',await evaluate(`document.getElementById('sheet-settings').hidden&&document.getElementById('chat-sheet-context').hidden`));
   check('reader cannot edit AI connections, enter a key or start OAuth',await evaluate(`document.getElementById('ai-mode').disabled&&document.getElementById('ai-key-settings').hidden&&document.getElementById('start-ai-oauth').hidden&&document.getElementById('disconnect-ai-connection').disabled`));
   check('reader cannot view managed Gateway agents',await evaluate("document.getElementById('openclaw-admin').hidden")&&
     (await fetch(base+'/api/openclaw/managed-agents?project_id='+newProject,{
       headers:{Authorization:'Bearer '+credential.token}
     })).status===403);
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
-  const scope='Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures.'+
+  const scope='Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state, Google Sheets and coding submission use test fixtures.'+
     (openClawFixture?' Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.':'');
   const report={timestamp_utc:new Date().toISOString(),scope,browser:path.basename(browserPath),passed:checks.length,checks};
   const reportName=openClawFixture?'openclaw-o03-browser.json':'browser-smoke.json';

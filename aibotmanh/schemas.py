@@ -152,3 +152,4 @@ class ResearchRun(Input):
 
 class ChatMessage(Input):
     message: str = Field(min_length=1, max_length=10000)
+    sheet_source_ids: list[Annotated[str, Field(pattern=r'^[a-f0-9]{32}$')]] = Field(default_factory=list, max_length=4)

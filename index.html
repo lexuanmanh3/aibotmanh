@@ -41,9 +41,29 @@
           <form id="chat-form">
             <label for="chat-input">Tin nhắn (Enter để gửi, Shift+Enter để xuống dòng)</label>
             <textarea id="chat-input" maxlength="10000" placeholder="Hỏi trực tiếp AIBotManh theo ngữ cảnh dự án hiện tại…" required></textarea>
-            <div class="actions"><button id="send-chat" class="primary">Gửi câu hỏi</button></div>
+            <fieldset id="chat-sheet-context" hidden>
+              <legend>Nguồn Google Sheets cho lượt này</legend>
+              <p class="muted">Dữ liệu được đọc lại và gửi cùng câu hỏi đến model của dự án. Lượt này chỉ hiển thị cho owner.</p>
+              <div id="chat-sheet-options"></div>
+            </fieldset>
+            <div class="actions"><button id="send-chat" class="primary">Gửi câu hỏi</button><button id="plan-sheet-week" type="button" hidden>Soạn yêu cầu kế hoạch SEO tuần</button></div>
           </form>
         </section>
+        <details id="sheet-settings" class="panel" hidden>
+          <summary>Nguồn Google Sheets của dự án</summary>
+          <p id="sheet-status" class="muted"></p>
+          <div id="sheet-sources"></div>
+          <div id="sheet-preview" aria-live="polite"></div>
+          <form id="sheet-source-form">
+            <label for="sheet-label">Tên nguồn</label>
+            <input id="sheet-label" maxlength="100" placeholder="Rà soát internal link" required>
+            <label for="sheet-url">Link của tab Google Sheets</label>
+            <input id="sheet-url" type="url" maxlength="600" placeholder="https://docs.google.com/spreadsheets/…#gid=…" required>
+            <label for="sheet-range">Vùng ô kèm tiêu đề cột nếu có</label>
+            <input id="sheet-range" maxlength="28" placeholder="A1:S40" required>
+            <div class="actions"><button id="connect-sheet">Thêm nguồn</button></div>
+          </form>
+        </details>
       </section>
       <section id="view-overview" data-page>
         <div id="stats" class="cards"></div><div id="pause-notice" class="notice" hidden>Dự án đang tạm dừng. Không nhận/chạy job mới.</div>

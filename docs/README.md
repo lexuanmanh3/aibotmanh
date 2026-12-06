@@ -25,6 +25,7 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | [Coding upstream review](CODING_UPSTREAM_REVIEW.md) | Pin official CLI/Action, license/advisory, skill và giới hạn kiểm chứng |
 | [Public Research](PUBLIC_RESEARCH.md) | R03 public crawl/SSRF/robots, live VIMICRO evidence và giới hạn |
 | [Kết nối AI](AI_CONNECTIONS.md) | Chọn provider trực tiếp, OAuth và quản lý kết nối theo dự án |
+| [Google Sheets](GOOGLE_SHEETS.md) | Kết nối nguồn chỉ đọc, xem trước và lập kế hoạch SEO trong AI Chat |
 | [Luồng Agent và Local Bridge](SYSTEM_INTEGRATION.md) | Kế hoạch, hàng đợi, bản nháp, QA và nhận GitHub Issues |
 | [OpenClaw Gateway](OPENCLAW_INTEGRATION.md) | Runtime tạo văn bản tùy chọn của dự án qua WebSocket loopback |
 | [Vận hành](OPERATIONS.md) | Khởi chạy, backup/restore, phục hồi và xử lý lỗi |

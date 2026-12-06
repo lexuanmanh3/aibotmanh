@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from aibotmanh.ai_connections import Selection, resolve_settings, save_selection
 from aibotmanh.api import create_app
 from aibotmanh.queue import DurableQueue
-from aibotmanh.storage import PostgresTarget, connect, initialize
+from aibotmanh.storage import PostgresTarget, SCHEMA_VERSION, connect, initialize, schema_version
 from scripts.backup_database import backup
 from scripts.migrate_to_postgres import migrate
 
@@ -64,11 +64,25 @@ class PostgresIntegrationTests(unittest.TestCase):
         self.assertEqual(resolve_settings(source, 1).api_key, api_key)
         with connect(target) as db:
             self.assertEqual(db.execute('SHOW transaction_isolation').fetchone()[0], 'read committed')
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('DROP TABLE chat_sheet_evidence')
+            db.execute('DROP TABLE google_sheet_sources')
+            db.execute('UPDATE aibotmanh_schema SET version=14 WHERE id=1')
+        initialize(target)
+        initialize(target)
         with connect(target, read_only=True) as db:
             self.assertEqual(db.execute('SHOW transaction_isolation').fetchone()[0], 'repeatable read')
             self.assertEqual(db.execute('SHOW transaction_read_only').fetchone()[0], 'on')
+            self.assertEqual(schema_version(db), SCHEMA_VERSION)
+            self.assertEqual(db.execute('SELECT count(*) FROM jobs').fetchone()[0], 1)
         with TestClient(create_app(target), headers=auth) as client:
             self.assertEqual(client.get('/ready').status_code, 200)
+            new_source = client.post('/api/google-sheets/sources?project_id=1', json={
+                'label': 'Sheets PostgreSQL fixture', 'cell_range': 'A1:C10',
+                'url': 'https://docs.google.com/spreadsheets/d/synthetic_pg_sheets_fixture/edit?gid=0',
+            })
+            self.assertEqual(new_source.status_code, 201, new_source.text)
+            self.assertEqual(client.get(f'/api/google-sheets/sources?project_id={other}').json()['sources'], [])
             self.assertEqual(client.post('/api/memory', json={'project_id': 1, 'content': 'nul\x00fixture'}).status_code, 422)
             restricted = {'Authorization': f'Bearer {editor}'}
             self.assertEqual(client.get(f'/api/memory?project_id={other}', headers=restricted).status_code, 404)

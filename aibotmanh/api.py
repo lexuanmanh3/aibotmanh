@@ -22,7 +22,7 @@ from aibotmanh.postgres import DatabaseBusy, DatabaseUnavailable
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY, WORKFLOW_MODES
 from aibotmanh.manager import resolve
-from aibotmanh import issue_bridge, workflow
+from aibotmanh import google_sheets, issue_bridge, workflow
 from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
 from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import (DATABASE_CONFLICT, DATABASE_ERRORS, PostgresTarget, connect,
@@ -197,7 +197,7 @@ def create_app(db_path: Path | PostgresTarget | None = None):
     @app.get('/api/chat')
     def chat_history(project_id: ProjectId, principal: Identity, limit: Limit = 50, offset: Offset = 0):
         authorize(principal, project_id)
-        return chat_service.history(project_id, limit, offset)
+        return chat_service.history(project_id, limit, offset, include_sheet_turns=principal.owner)
 
     @app.post('/api/chat')
     def send_chat(project_id: ProjectId, value: ChatMessage, principal: Identity,
@@ -205,7 +205,32 @@ def create_app(db_path: Path | PostgresTarget | None = None):
                   x_chat_runtime: Literal["openclaw", "direct"] | None = Header(default=None)):
         authorize(principal, project_id, write=True)
         actor = 'owner' if principal.owner else principal.role
-        return chat_service.send(project_id, value.message, actor, idempotency_key, expected_runtime=x_chat_runtime)
+        return chat_service.send(project_id, value.message, actor, idempotency_key,
+                                 expected_runtime=x_chat_runtime, sheet_source_ids=value.sheet_source_ids)
+
+    @app.get('/api/google-sheets/sources')
+    def sheet_sources(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        return google_sheets.list_sources(path, project_id)
+
+    @app.post('/api/google-sheets/sources', status_code=201)
+    def connect_sheet_source(project_id: ProjectId, value: google_sheets.SheetSource, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return google_sheets.add_source(path, project_id, value)
+
+    @app.delete('/api/google-sheets/sources/{source_id}')
+    def disconnect_sheet_source(project_id: ProjectId, source_id: str, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return google_sheets.remove_source(path, project_id, source_id)
+
+    @app.get('/api/google-sheets/sources/{source_id}/preview')
+    def preview_sheet_source(project_id: ProjectId, source_id: str, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        return google_sheets.preview(path, project_id, source_id)
 
     @app.get('/api/openclaw/settings')
     def openclaw_settings(project_id: ProjectId, principal: Identity):
@@ -300,7 +325,8 @@ def create_app(db_path: Path | PostgresTarget | None = None):
                       idempotency_key: str | None = Header(default=None)):
         authorize(principal, project_id, write=True)
         owner_only(principal)
-        return chat_service.send(project_id, value.message, 'owner', idempotency_key, expected_runtime="openclaw")
+        return chat_service.send(project_id, value.message, 'owner', idempotency_key,
+                                 expected_runtime="openclaw", sheet_source_ids=value.sheet_source_ids)
 
     @app.get('/api/openclaw/sessions/{run_id}/history')
     def openclaw_history(run_id: str, project_id: ProjectId, principal: Identity):
