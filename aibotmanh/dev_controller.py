@@ -20,6 +20,7 @@ from urllib.request import build_opener, ProxyHandler, Request
 from fastapi import HTTPException
 from aibotmanh.coding_contract import CONTROLLER_LABEL, request_data
 from aibotmanh.dev_campaign import MAX_ISSUES, MAX_PAGES, TASK_ID, available_tasks, dependencies_done, read_checklist
+from aibotmanh.dev_local_codex import CodexInterrupted, CodexQuota, propose as propose_local
 from aibotmanh.dev_control_state import ControlError, REPOSITORY, controller_lock, digest
 from aibotmanh.dev_telegram import TelegramError, deliver_notice, handle_update, job_line, verify_connection
 from aibotmanh.oauth_http import json_response, request as https_request
@@ -358,7 +359,7 @@ def _local_api(port, path, *, payload=None, key=None, timeout=52):
         raise ControlError('local_api_response_unknown') from None
 
 
-def submit_coding(root, port, job, state):
+def submit_coding(root, port, job, state, quit_flag=None):
     scope = json.loads(job['scope'])
     if not scope.get('github_intake') and repository_sha(root) != job['base_sha']:
         return 'stale', 'local_head_changed'
@@ -385,10 +386,29 @@ def submit_coding(root, port, job, state):
         return 'blocked', 'another_coding_worker_active'
     if state.control()['mode'] != 'running' or state.stop_requested(job) or time.time() >= job['expires_at']:
         return 'interrupted', 'paused_before_dispatch'
+    payload = {'instruction': scope['instruction'], 'paths': scope['paths'], 'expected_base': job['base_sha']}
+    key = f"dev-controller:issue:{job['issue']}"
+    if job.get('runner') == 'chatgpt':
+        last_beat = time.monotonic()
+
+        def stop():
+            nonlocal last_beat
+            if time.monotonic() - last_beat >= 1:
+                state.beat()
+                last_beat = time.monotonic()
+            return ((quit_flag is not None and quit_flag.is_set()) or state.control()['mode'] != 'running'
+                    or state.stop_requested(job) or time.time() >= job['expires_at'])
+
+        payload['local_result'] = propose_local(root, state.directory, job, scope, stop, git=git)
+        if stop():
+            return 'interrupted', 'paused_before_dispatch'
+        if qualified_issue(job['issue']) != scope['issue_version'] or official_main() != job['base_sha']:
+            return 'stale', 'issue_or_main_changed_after_local_proposal'
+        if stop() or not state.mark_local_dispatch(job):
+            return 'interrupted', 'paused_before_dispatch'
+        key += ':local'
     try:
-        receipt = _local_api(port, f'coding/tasks?project_id={project}', payload={
-            'instruction': scope['instruction'], 'paths': scope['paths'], 'expected_base': job['base_sha'],
-        }, key=f"dev-controller:issue:{job['issue']}")
+        receipt = _local_api(port, f'coding/tasks?project_id={project}', payload=payload, key=key)
     except ControlError as error:
         reason = str(error)
         if reason == 'local_api_response_unknown' or reason.startswith('local_api_http_5'):
@@ -405,7 +425,8 @@ def submit_coding(root, port, job, state):
 def reconcile(state, port, job):
     scope = json.loads(job['scope'])
     if job['state'] == 'dispatch_unknown' and not job['remote_run_id']:
-        receipt = _local_api(port, f"coding/controller-issues/{job['issue']}?project_id={scope['project_id']}")
+        local = '&local=true' if job.get('runner') == 'chatgpt' else ''
+        receipt = _local_api(port, f"coding/controller-issues/{job['issue']}?project_id={scope['project_id']}{local}")
         if not isinstance(receipt, dict) or receipt.get('status') in {'preparing', 'dispatching'}:
             return
         if receipt.get('status') in {'blocked', 'blocked_ref_changed'}:
@@ -571,7 +592,14 @@ def _worker(root, state, port, quit_flag, *, once, stay_alive=False, github_proj
                 if job['action'] == 'verify':
                     status, evidence = verify(root, state, job, lambda: quit_flag.is_set() or state.stop_requested(job))
                 else:
-                    status, evidence = submit_coding(root, port, job, state)
+                    status, evidence = submit_coding(root, port, job, state, quit_flag)
+            except CodexQuota:
+                state.pause_for_quota(job)
+                if once:
+                    return
+                continue
+            except CodexInterrupted:
+                status, evidence = 'interrupted', 'paused_before_dispatch'
             except (ControlError, OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError, tarfile.TarError):
                 status, evidence = 'blocked', 'controller_operation_failed'
             state.finish(job, status, evidence)

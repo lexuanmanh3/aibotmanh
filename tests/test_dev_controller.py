@@ -20,6 +20,7 @@ from aibotmanh.dev_campaign import available_tasks, read_checklist
 from aibotmanh.dev_controller import (
     _telegram_tick, advance_campaign, discover_issue, propose_campaign, reconcile, repository_sha, run, system_summary,
 )
+from aibotmanh.dev_local_codex import CodexQuota, _check_events
 from aibotmanh.dev_telegram import COMMANDS, Telegram, TelegramError, deliver_notice, handle_update, paired_bot, verify_connection
 from aibotmanh.providers import ProviderError
 from scripts.dev_controller import launch_config, use_telegram
@@ -434,6 +435,74 @@ class DevelopmentControllerTests(unittest.TestCase):
         api.assert_called_once_with(8000, 'coding/controller-issues/4?project_id=1')
         self.assertEqual(self.state.remote_job()['remote_run_id'], run_id)
         self.assertEqual(self.state.status()['counts'], {'remote_pending': 1})
+
+    def test_local_quota_pauses_and_recovery_preserves_dispatch_fence(self):
+        self.state.enable_local_coding()
+        scope = {'project_id': 1, 'instruction': 'A local fixture', 'paths': ['web/app.js']}
+        job = self.state.queue('coding', self.sha, scope, issue=5)
+        self.state.decide_local(job['id'], job['fingerprint'], 'approved')
+        self.state.mode('running')
+        first = self.state.claim()
+        self.assertEqual(first['runner'], 'chatgpt')
+        self.state.pause_for_quota(first)
+        self.assertEqual(self.state.control()['mode'], 'paused')
+        self.assertEqual(self.state.pending_report()['evidence'], 'chatgpt_usage_limit')
+        self.assertIsNone(self.state.claim())
+        self.state.mode('running')
+        self.assertEqual(self.state.claim()['expires_at'], first['expires_at'])
+        self.state.recover()
+        self.assertEqual(self.state.status()['counts'], {'approved': 1})
+        self.assertEqual(self.state.control()['mode'], 'paused')
+        self.state.mode('running')
+        self.assertTrue(self.state.mark_local_dispatch(self.state.claim()))
+        self.state.recover()
+        self.assertEqual(self.state.remote_job()['state'], 'dispatch_unknown')
+        with patch('aibotmanh.dev_controller._local_api', return_value={'status': 'dispatching'}) as api:
+            reconcile(self.state, 8000, self.state.remote_job())
+        api.assert_called_once_with(8000, 'coding/controller-issues/5?project_id=1&local=true')
+
+    def test_local_retry_preserves_cloud_failure_and_requires_approval_after_campaign_ends(self):
+        scope = {'project_id': 1, 'issue_version': 'original-version', 'instruction': 'Local fixture',
+                 'paths': ['web/app.js'], 'task_id': 'F05'}
+        campaign = self.state.queue('campaign', self.sha, {'issues': [{'number': 5, 'scope': scope}]})
+        self.state.decide_local(campaign['id'], campaign['fingerprint'], 'approved')
+        self.state.mode('running')
+        previous = self.state.queue('coding', self.sha, scope, issue=5, intake=True, campaign_id=campaign['id'])
+        self.state.finish(self.state.claim(), 'blocked', 'coding_workflow_failed')
+        self.state.seal_campaign(self.state.campaign(), False, 'campaign_exhausted_checklist_open')
+        self.state.mode('paused')
+        with self.assertRaises(ControlError):
+            self.state.enable_local_coding(5, 'c' * 40, 'changed-version')
+        self.state.enable_local_coding(5, 'c' * 40, 'original-version')
+        notice = self.state.pending_notice()
+        self.assertEqual(notice['state'], 'awaiting_approval')
+        self.assertEqual(notice['base_sha'], 'c' * 40)
+        self.assertNotEqual(notice['id'], previous['id'])
+        self.assertEqual(self.state.status()['counts'], {'campaign_exhausted': 1, 'blocked': 1, 'awaiting_approval': 1})
+        self.state.mode('running')
+        self.assertIsNone(self.state.claim())
+        self.state.decide_local(notice['id'], notice['fingerprint'], 'approved')
+        self.assertEqual(self.state.claim()['runner'], 'chatgpt')
+
+    def test_local_recovery_cannot_revive_a_stopped_run(self):
+        self.state.enable_local_coding()
+        job = self.state.queue('coding', self.sha, {}, issue=5)
+        self.state.decide_local(job['id'], job['fingerprint'], 'approved')
+        self.state.mode('running')
+        claimed = self.state.claim()
+        self.state.mode('stopped')
+        self.state.mode('running')
+        self.assertFalse(self.state.mark_local_dispatch(claimed))
+        self.state.recover()
+        self.assertEqual(self.state.status()['counts'], {'interrupted': 1})
+
+    def test_local_codex_classifies_quota_and_rejects_tool_activity(self):
+        events = self.path / 'events.jsonl'
+        for event, error in [({'type': 'turn.failed', 'error': {'message': 'usage_limit_reached'}}, CodexQuota),
+                             ({'type': 'item.started', 'item': {'type': 'command_execution'}}, ControlError)]:
+            events.write_text(json.dumps(event) + '\n', encoding='utf-8')
+            with self.assertRaises(error):
+                _check_events(events)
 
     def test_base_fence_prevents_coding_dispatch(self):
         token = 'owner-fixture-' + 'x' * 40

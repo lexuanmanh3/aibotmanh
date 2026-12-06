@@ -15,6 +15,10 @@ on:
       paths:
         description: JSON array of exact allowed source paths
         required: true
+      local_result:
+        description: Optional hash-bound proposal from the local ChatGPT runtime
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -27,7 +31,7 @@ env:
   CODING_PATHS: ${{ inputs.paths }}
 jobs:
   first:
-    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && inputs.local_result == '' }}
     uses: ./.github/workflows/coding-attempt.yml
     with:
       allow-repair: ${{ vars.AIBOTMANH_CODING_REPAIR_ONCE == 'true' }}
@@ -41,12 +45,18 @@ jobs:
       previous-result: ${{ needs.first.outputs.result }}
     secrets:
       model-key: ${{ secrets[vars.AIBOTMANH_CODING_PROVIDER == 'openai' && 'OPENAI_API_KEY' || 'VILAO_API_KEY'] }}
+  local_proposal:
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && inputs.local_result != '' }}
+    uses: ./.github/workflows/coding-attempt.yml
+    with:
+      local-result: ${{ inputs.local_result }}
   publish:
-    needs: [first, repair]
+    needs: [first, repair, local_proposal]
     if: >-
       ${{ !cancelled() &&
           ((needs.first.result == 'success' && needs.first.outputs.has_changes == 'true') ||
-           (needs.repair.result == 'success' && needs.repair.outputs.has_changes == 'true')) }}
+           (needs.repair.result == 'success' && needs.repair.outputs.has_changes == 'true') ||
+           (needs.local_proposal.result == 'success' && needs.local_proposal.outputs.has_changes == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -62,6 +72,6 @@ jobs:
       - name: Revalidate immutable result and create unique branch plus Draft PR
         env:
           GH_TOKEN: ${{ github.token }}
-          CODING_RESULT: ${{ needs.repair.outputs.has_changes == 'true' && needs.repair.outputs.result || needs.first.outputs.result }}
-          CODING_FINGERPRINT: ${{ needs.repair.outputs.has_changes == 'true' && needs.repair.outputs.fingerprint || needs.first.outputs.fingerprint }}
+          CODING_RESULT: ${{ inputs.local_result || (needs.repair.outputs.has_changes == 'true' && needs.repair.outputs.result || needs.first.outputs.result) }}
+          CODING_FINGERPRINT: ${{ inputs.local_result != '' && needs.local_proposal.outputs.fingerprint || (needs.repair.outputs.has_changes == 'true' && needs.repair.outputs.fingerprint || needs.first.outputs.fingerprint) }}
         run: python control/scripts/coding_pipeline.py publish

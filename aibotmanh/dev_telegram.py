@@ -50,6 +50,7 @@ JOB_LABELS = {
     'stale': 'SHA hoặc Issue đã đổi', 'failed': 'thất bại', 'interrupted': 'bị ngắt',
     'rejected': 'đã hủy hoặc từ chối', 'expired': 'hết hạn duyệt',
     'campaign_active': 'đợt đã duyệt', 'campaign_exhausted': 'đã xét hết Issue trong đợt',
+    'quota_paused': 'tạm dừng do giới hạn sử dụng ChatGPT',
     'system_accepted': 'checklist và CI main đã đạt',
 }
 COMPLETE_STATES = {'verified', 'reviewed', 'rejected', 'expired', 'campaign_exhausted', 'system_accepted'}
@@ -178,6 +179,8 @@ def report(state, command):
     completed = counts.get('verified', 0) + counts.get('reviewed', 0)
     lines = [f'Controller {mode} · {health}',
              f'Hàng đợi controller còn {remaining} việc · {completed} việc đã kiểm thử hoặc review']
+    if status['coding_runtime'] == 'chatgpt':
+        lines.append('Coding · Codex CLI local qua ChatGPT')
     if counts:
         lines.append(' · '.join(f'{value} {JOB_LABELS.get(key, key)}' for key, value in sorted(counts.items())))
     if command == '/pause':
@@ -212,6 +215,8 @@ def job_line(job):
         evidence = 'Draft PR đã có, đang đối soát lượt CI · ' + evidence.partition(':')[2]
     elif evidence.startswith('candidate_ci_pass:'):
         evidence = 'CI đã qua · xem diff và review SHA ' + evidence.partition(':')[2]
+    elif evidence == 'chatgpt_usage_limit':
+        evidence = 'ChatGPT đã chạm hạn mức. Gửi /resume khi hạn mức được cấp lại.'
     suffix = f' · {evidence}' if evidence else ''
     return f"{task} · {job['base_sha'][:12]} · {JOB_LABELS.get(job['state'], job['state'])}{suffix}"
 
@@ -226,16 +231,21 @@ def deliver_notice(bot, state, chat):
             paths = ', '.join(entry['scope']['paths'])
             entries.append(f"{entry['scope']['task_id']} · https://github.com/lexuanmanh3/aibotmanh/issues/{entry['number']}\n"
                            + (paths if len(paths) <= 750 else paths[:750] + '… xem đầy đủ trong Issue'))
+        runtime = ('Codex CLI local dùng hạn mức ChatGPT.' if state.coding_runtime() == 'chatgpt'
+                   else 'Workflow có thể tốn phí model.')
         detail = (f"Dự án {scope['project_id']} · tối đa {len(entries)} lượt workflow trong {CAMPAIGN_SECONDS // 3600} giờ.\n"
-                  f"Đích {scope['destination']}. Workflow có thể tốn phí model.\n"
+                  f"Đích {scope['destination']}. {runtime}\n"
                   "SHA bên dưới là bản checklist ban đầu. Mỗi lượt kiểm lại SHA main hiện hành.\n" + '\n'.join(entries))
     else:
+        runtime = ('Codex CLI local dùng hạn mức ChatGPT. Có tối đa một lượt sửa theo review.'
+                   if state.coding_runtime() == 'chatgpt' else
+                   'Workflow có thể phát sinh phí model, gồm tối đa một bản sửa bổ sung nếu đã bật.')
         detail = ("Kiểm regression, HTTP, credential patterns trên bản Git đã duyệt."
               if job['action'] == 'verify' else
               f"https://github.com/lexuanmanh3/aibotmanh/issues/{job['issue']}\n"
               f"Project {scope['project_id']} · Phạm vi {', '.join(scope['paths'])}\n"
               f"Tóm tắt yêu cầu · {scope['instruction'][:600]}" + ('…' if len(scope['instruction']) > 600 else '')
-              + '\nWorkflow có thể phát sinh phí model, gồm tối đa một bản sửa bổ sung nếu đã bật.')
+              + '\n' + runtime)
     deadline = datetime.fromtimestamp(job['expires_at'], timezone(timedelta(hours=7)))
     text = (f"Yêu cầu duyệt {'đợt phát triển' if job['action'] == 'campaign' else job['action']}\n{detail}\nSHA {job['base_sha']}\n"
             f"Fingerprint {job['fingerprint']}\nHạn {deadline:%d/%m/%Y %H:%M} (giờ Việt Nam)")

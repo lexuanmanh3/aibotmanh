@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Local Codex Runtime (2026-12-07)
+
+- Codex CLI native `0.174.0` xác nhận đăng nhập bằng ChatGPT và trả JSON đúng schema với
+  dữ liệu thử trong sandbox macOS `read-only`. Sandbox chặn trực tiếp `/bin/sh` và `/bin/cat`.
+- **222 regression**, **221 đạt**, **1 bỏ qua** do thiếu PostgreSQL fixture. **36 HTTP smoke**
+  và **51 Chrome** đạt. `pip check`, parse YAML, quét repository và `git diff --check` đạt.
+  Hồi quy dùng sự kiện quota giả lập để kiểm tạm dừng và tiếp tục trong thời hạn duyệt.
+- Lượt cloud cũ của Issue #5 thất bại ở bước sinh mã, job publisher bị bỏ qua và nhánh cũ
+  trả `404`. Lượt Issue qua LaunchAgent cần được đối soát riêng theo receipt, Draft PR và SHA CI.
+
 ## Đối chiếu backlog và quét campaign (2026-12-07)
 
 - Parser checklist giữ 41 tiêu chí, 23 đã đánh dấu. `R03` và `OP01` xuất hiện đúng một lần

@@ -14,7 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from aibotmanh.dev_control_state import ControlError, State, controller_lock
-from aibotmanh.dev_controller import APP_TOKEN_ENV, coding_scope, propose_campaign, repository_sha, run, runner_availability
+from aibotmanh.dev_controller import (
+    APP_TOKEN_ENV, GITHUB_HEADERS, coding_scope, official_main, propose_campaign, qualified_issue,
+    repository_sha, run, runner_availability,
+)
 from aibotmanh.dev_telegram import TOKEN_ENV, Telegram, paired_bot, token_from_environment, verify_connection
 
 LABEL = 'com.aibotmanh.development-controller'
@@ -171,6 +174,8 @@ def main():
     coding.add_argument('paths', nargs='+')
     campaign = sub.add_parser('queue-campaign')
     campaign.add_argument('--project-id', type=int, required=True)
+    local = sub.add_parser('enable-local-codex')
+    local.add_argument('--retry-issue', type=int)
     for command in ('approve', 'reject'):
         decision = sub.add_parser(command)
         decision.add_argument('job')
@@ -194,6 +199,13 @@ def main():
             if not 1 <= args.project_id <= 2**63 - 1:
                 raise ControlError('Project ID không hợp lệ.')
             show_job(propose_campaign(state, args.project_id))
+        elif args.command == 'enable-local-codex':
+            if args.retry_issue is not None:
+                GITHUB_HEADERS['Authorization'] = 'Bearer ' + keychain_token(LABEL + '.github')
+                state.enable_local_coding(args.retry_issue, official_main(), qualified_issue(args.retry_issue))
+            else:
+                state.enable_local_coding()
+            print('Đã chọn Local Codex Runtime qua ChatGPT cho controller.')
         elif args.command == 'queue-coding':
             path = args.instruction_file.resolve()
             if not path.is_relative_to(ROOT) and not path.is_relative_to(state.directory):
@@ -235,6 +247,11 @@ def main():
                 bot = Telegram(token)
             if args.coding_keychain:
                 os.environ[APP_TOKEN_ENV] = api_owner_token(args.api_port)
+            if state.coding_runtime() == 'chatgpt':
+                try:
+                    GITHUB_HEADERS['Authorization'] = 'Bearer ' + keychain_token(LABEL + '.github')
+                except ControlError:
+                    pass
             if args.github_project and (args.once or len(os.getenv(APP_TOKEN_ENV, '')) < 32):
                 raise ControlError('Nhận Issue GitHub cần tiến trình liên tục và token owner API local.')
 

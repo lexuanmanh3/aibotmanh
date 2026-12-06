@@ -143,8 +143,9 @@ def poll(path, principal, project_id):
             number, value = candidate
             existing = connection.execute('SELECT 1 FROM issue_bridge_receipts WHERE issue_number=?',
                                           (number,)).fetchone()
-            if existing or connection.execute('SELECT 1 FROM coding_runs WHERE idempotency_key=?',
-                                              (f'dev-controller:issue:{number}',)).fetchone():
+            issue_key = f'dev-controller:issue:{number}'
+            if existing or connection.execute('SELECT 1 FROM coding_runs WHERE idempotency_key IN (?,?)',
+                                              (issue_key, issue_key + ':local')).fetchone():
                 count['duplicates'] += 1
                 continue
             planned = workflow.create(connection, queue, principal, value, f'github-issue:{number}:intake', enqueue=False)

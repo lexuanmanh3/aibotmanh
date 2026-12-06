@@ -106,6 +106,59 @@ class CodingTests(unittest.TestCase):
         self.request.side_effect=moved
         self.assertEqual(self.client.post(url).json()['status'],'blocked_ref_changed')
 
+    def test_local_proposal_dispatch_has_distinct_receipt_and_never_falls_back(self):
+        self.enable()
+        local_key = 'dev-controller:issue:5:local'
+        cloud_key = 'dev-controller:issue:5'
+        result = json.dumps({'summary': 'Synthetic proposal', 'changes': []})
+        self.assertEqual(self.submit(local_key, expected_base='a'*40).status_code, 422)
+        self.assertEqual(self.submit(cloud_key, local_result=result, expected_base='a'*40).status_code, 422)
+        self.request.assert_not_called()
+        receipt = self.submit(local_key, local_result=result, expected_base='a'*40).json()
+        self.assertEqual(receipt['status'], 'dispatched')
+        sent = self.request.call_args.args[2]['inputs']
+        self.assertEqual(sent['local_result'], result)
+        self.assertEqual(set(sent), {'request_id','base_sha','instruction','paths','local_result'})
+        self.assertEqual(self.submit(cloud_key, expected_base='a'*40).status_code, 409)
+        url = self.base + 'controller-issues/5' + self.query
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(url + '&local=true').json()['id'], receipt['id'])
+
+    def test_retry_requires_old_publisher_skipped_and_branch_absent(self):
+        self.enable(6)
+        base = 'a' * 40
+        for issue, publisher, branch, expected in ((1, 'skipped', False, 'dispatched'),
+                                                    (2, 'failure', False, 'blocked'),
+                                                    (3, 'skipped', True, 'blocked')):
+            key = f'dev-controller:issue:{issue}'
+            self.request.side_effect = lambda method, path, body=None: {'commit': {'sha': base}} if path == '/branches/main' else None
+            old = self.submit(key, expected_base=base)
+            self.assertEqual(old.status_code, 200, old.text)
+            old_id = old.json()['id']
+
+            def remote(method, path, body=None):
+                if path == '/branches/main':
+                    return {'commit': {'sha': base}}
+                if '/runs?event=' in path:
+                    return {'workflow_runs': [{'id': 1, 'display_title': 'coding:'+old_id, 'head_sha': base,
+                                               'status': 'completed', 'conclusion': 'failure'}]}
+                if path.startswith('/pulls?'):
+                    return []
+                if '/jobs?' in path:
+                    return {'jobs': [{'name': 'publish', 'conclusion': publisher}]}
+                if path.startswith('/git/ref/') and not branch:
+                    raise GithubCodingError('github_http_404')
+
+            self.request.side_effect = remote
+            self.client.post(self.base + 'tasks/' + old_id + '/refresh' + self.query)
+            self.request.reset_mock()
+            result = self.submit(key+':local', expected_base=base, local_result='{"summary":"Fixture","changes":[]}')
+            self.assertEqual(result.json()['status'], expected)
+            posts = [call for call in self.request.call_args_list if call.args[0] == 'POST']
+            self.assertEqual(len(posts), int(expected == 'dispatched'))
+            with connect(self.path) as db:
+                db.execute("UPDATE coding_runs SET status='failure' WHERE id=?", (result.json()['id'],))
+
     def test_schema8_upgrade_preserves_chat_and_disables_coding(self):
         with connect(self.path) as db:
             db.execute('DROP TABLE coding_runs');db.execute('DROP TABLE coding_settings');db.execute('PRAGMA user_version=8')

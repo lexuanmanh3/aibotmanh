@@ -58,7 +58,8 @@ class State:
                   fingerprint TEXT NOT NULL, state TEXT NOT NULL, expires_at REAL NOT NULL,
                   created_at REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
                   claimed_at REAL, run_token TEXT, evidence TEXT NOT NULL DEFAULT '', remote_run_id TEXT,
-                  issue INTEGER, announced INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0
+                  issue INTEGER, announced INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0,
+                  runner TEXT
               );
               CREATE TABLE IF NOT EXISTS events (
                   id INTEGER PRIMARY KEY, at REAL NOT NULL, code TEXT NOT NULL, job_id TEXT
@@ -78,7 +79,14 @@ class State:
                   id INTEGER PRIMARY KEY CHECK(id=1), issue INTEGER, error TEXT
               );
               INSERT OR IGNORE INTO reconciliation(id) VALUES(1);
+              CREATE TABLE IF NOT EXISTS coding_runtime (
+                  id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL
+              );
+              INSERT OR IGNORE INTO coding_runtime(id,name) VALUES(1,'cloud');
             """)
+            db.execute('BEGIN IMMEDIATE')
+            if not any(row['name']=='runner' for row in db.execute('PRAGMA table_info(jobs)')):
+                db.execute('ALTER TABLE jobs ADD COLUMN runner TEXT')
         if os.name == 'posix':
             self.path.chmod(0o600)
 
@@ -105,7 +113,7 @@ class State:
             db.execute('BEGIN IMMEDIATE')
             db.execute('''UPDATE control SET mode='paused',owner_user=?,owner_chat=?,bot_id=?,offset=?
                           WHERE id=1''', (user_id, chat_id, bot_id, offset))
-            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved','campaign_active')""")
+            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved','campaign_active','quota_paused')""")
             db.execute('DELETE FROM telegram_health WHERE id=1')
             db.execute('INSERT INTO telegram_health(id,last_update_at) VALUES(1,?)', (time.time(),))
             self.event(db, 'telegram_paired')
@@ -120,10 +128,43 @@ class State:
     def _set_mode(self, db, value):
         db.execute('UPDATE control SET mode=? WHERE id=1', (value,))
         if value == 'stopped':
-            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved','campaign_active')""")
+            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved','campaign_active','quota_paused')""")
             db.execute("""UPDATE jobs SET state='interrupted',evidence='stopped_during_verification',run_token=NULL
                           WHERE state='running' AND action='verify'""")
         self.event(db, 'mode_' + value)
+
+    def coding_runtime(self):
+        with self.db() as db:
+            return db.execute('SELECT name FROM coding_runtime WHERE id=1').fetchone()[0]
+
+    def enable_local_coding(self, issue=None, base=None, issue_version=None):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT mode FROM control').fetchone()[0] != 'paused' or db.execute("""SELECT 1 FROM jobs
+                WHERE state IN ('running','remote_pending','dispatch_unknown','waiting_ci','review_required') LIMIT 1""").fetchone():
+                raise ControlError('Tạm dừng controller và đối soát lượt đang chạy trước khi đổi runtime.')
+            if issue is not None:
+                old = db.execute('SELECT * FROM jobs WHERE issue=? ORDER BY created_at DESC LIMIT 1', (issue,)).fetchone()
+                now = time.time()
+                campaign = db.execute("""SELECT * FROM jobs WHERE action='campaign' AND state='campaign_active'
+                                          AND expires_at>? ORDER BY created_at DESC LIMIT 1""", (now,)).fetchone()
+                if (not old or old['state'] != 'blocked' or old['runner'] not in (None, 'cloud')
+                        or old['evidence'] != 'coding_workflow_failed' or not re.fullmatch(r'[0-9a-f]{40}', base or '')):
+                    raise ControlError('Chỉ chuyển thử lại Issue cloud đã thất bại rõ ràng.')
+                scope = json.loads(old['scope'])
+                if scope.get('issue_version') != issue_version:
+                    raise ControlError('Issue đã đổi so với lượt trước.')
+                reuse = campaign and {'number': issue, 'scope': scope} in json.loads(campaign['scope'])['issues']
+                status, expires = ('approved', campaign['expires_at']) if reuse else ('awaiting_approval', now + APPROVAL_SECONDS)
+                job_id = secrets.token_hex(16)
+                fingerprint = digest([REPOSITORY, 'coding', base, scope, issue, 'chatgpt'])
+                db.execute('''INSERT INTO jobs(id,action,scope,base_sha,fingerprint,state,expires_at,created_at,issue,runner)
+                              VALUES(?,'coding',?,?,?,?,?,?,?,'chatgpt')''',
+                           (job_id, canonical(scope), base, fingerprint, status, expires, now, issue))
+                self.event(db, 'local_retry_of:' + old['id'], job_id)
+                self.event(db, 'campaign_issue_approved' if reuse else 'approval_requested', job_id)
+            db.execute("UPDATE coding_runtime SET name='chatgpt' WHERE id=1")
+            self.event(db, 'coding_runtime_chatgpt')
 
     def beat(self):
         with self.db() as db:
@@ -135,7 +176,7 @@ class State:
             db.execute("UPDATE jobs SET state='expired' WHERE expires_at<=? AND state IN ('awaiting_approval','approved')",
                        (time.time(),))
             if db.execute('SELECT mode FROM control').fetchone()['mode'] != 'running' or db.execute('''
-                SELECT 1 FROM jobs WHERE state IN ('awaiting_approval','approved','running','remote_pending',
+                SELECT 1 FROM jobs WHERE state IN ('awaiting_approval','approved','quota_paused','running','remote_pending',
                     'waiting_ci','review_required','dispatch_unknown') LIMIT 1''').fetchone():
                 return None
             return db.execute('SELECT next_page FROM intake').fetchone()[0]
@@ -172,7 +213,7 @@ class State:
     @staticmethod
     def _master_task_claim(db, code):
         return db.execute("""SELECT 1 FROM jobs WHERE action='coding' AND json_extract(scope,'$.task_id')=?
-            AND state IN ('approved','running','remote_pending','waiting_ci','review_required','dispatch_unknown','reviewed')
+            AND state IN ('approved','quota_paused','running','remote_pending','waiting_ci','review_required','dispatch_unknown','reviewed')
             LIMIT 1""", (code,)).fetchone() is not None
 
     def known_master_task(self, code):
@@ -333,7 +374,7 @@ class State:
             db.execute('BEGIN IMMEDIATE')
             now = time.time()
             db.execute("""UPDATE jobs SET state='expired' WHERE expires_at<=?
-                          AND state IN ('awaiting_approval','approved')""", (now,))
+                          AND state IN ('awaiting_approval','approved','quota_paused')""", (now,))
             if db.execute('SELECT mode FROM control').fetchone()['mode'] != 'running':
                 return None
             if db.execute("""SELECT 1 FROM jobs WHERE state IN
@@ -342,7 +383,7 @@ class State:
             count = db.execute("SELECT count(*) FROM events WHERE code='claimed' AND at>?", (now - 86400,)).fetchone()[0]
             if count >= RUN_BUDGET:
                 return None
-            rows = db.execute("SELECT * FROM jobs WHERE state='approved' ORDER BY created_at")
+            rows = db.execute("SELECT * FROM jobs WHERE state IN ('approved','quota_paused') ORDER BY created_at")
             row = next((job for job in rows if all(
                 db.execute("SELECT 1 FROM jobs WHERE id=? AND state IN ('verified','reviewed')", (dependency,)).fetchone()
                 for dependency in json.loads(job['scope']).get('after', [])
@@ -350,10 +391,35 @@ class State:
             if not row:
                 return None
             run_token = secrets.token_hex(16)
+            runner = db.execute('SELECT name FROM coding_runtime WHERE id=1').fetchone()[0] if row['action']=='coding' else None
+            evidence = 'local_preparing' if runner == 'chatgpt' else row['evidence']
             db.execute("""UPDATE jobs SET state='running',run_token=?,attempts=attempts+1,
-                          claimed_at=? WHERE id=?""", (run_token, now, row['id']))
+                          claimed_at=?,runner=?,evidence=? WHERE id=?""", (run_token, now, runner, evidence, row['id']))
             self.event(db, 'claimed', row['id'])
-            return {**dict(row), 'run_token': run_token, 'attempts': row['attempts'] + 1, 'claimed_at': now}
+            return {**dict(row), 'run_token': run_token, 'attempts': row['attempts'] + 1, 'claimed_at': now, 'runner': runner}
+
+    def mark_local_dispatch(self, job):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT mode FROM control').fetchone()[0] != 'running' or db.execute(
+                    "SELECT 1 FROM events WHERE code='mode_stopped' AND at>=? LIMIT 1", (job['claimed_at'],)).fetchone():
+                return False
+            return db.execute("""UPDATE jobs SET evidence='local_dispatch_started' WHERE id=? AND run_token=?
+                AND runner='chatgpt' AND state='running' AND evidence='local_preparing' AND expires_at>?""",
+                              (job['id'], job['run_token'], time.time())).rowcount == 1
+
+    def pause_for_quota(self, job):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            mode = db.execute('SELECT mode FROM control WHERE id=1').fetchone()[0]
+            stopped = mode == 'stopped' or db.execute("SELECT 1 FROM events WHERE code='mode_stopped' AND at>=? LIMIT 1",
+                                                      (job['claimed_at'],)).fetchone()
+            status = 'interrupted' if stopped else 'quota_paused'
+            if db.execute("""UPDATE jobs SET state=?,evidence='chatgpt_usage_limit',run_token=NULL,reported=0
+                       WHERE id=? AND run_token=? AND state='running'""", (status, job['id'], job['run_token'])).rowcount:
+                self.event(db, status, job['id'])
+                if mode == 'running' and not stopped:
+                    self._set_mode(db, 'paused')
 
     def finish(self, job, status, evidence=''):
         with self.db() as db:
@@ -397,7 +463,13 @@ class State:
             db.execute('BEGIN IMMEDIATE')
             jobs = db.execute("SELECT * FROM jobs WHERE state='running'").fetchall()
             for job in jobs:
-                if job['action'] == 'coding':
+                if job['runner'] == 'chatgpt' and job['evidence'] == 'local_preparing':
+                    stopped = db.execute("SELECT 1 FROM events WHERE code='mode_stopped' AND at>=? LIMIT 1",
+                                         (job['claimed_at'],)).fetchone()
+                    status = 'interrupted' if stopped or job['expires_at'] <= time.time() else 'approved'
+                    if status == 'approved' and db.execute('SELECT mode FROM control').fetchone()[0] == 'running':
+                        self._set_mode(db, 'paused')
+                elif job['action'] == 'coding':
                     status = 'dispatch_unknown'
                 elif job['attempts'] < 2 and job['expires_at'] > time.time():
                     status = 'approved'
@@ -421,6 +493,7 @@ class State:
             telegram['paired'] = bool(db.execute('SELECT bot_id FROM control WHERE id=1').fetchone()[0])
             telegram['offset'] = db.execute('SELECT offset FROM control WHERE id=1').fetchone()[0]
             return {**dict(row), 'counts': counts, 'recent': jobs(), 'telegram': telegram,
+                    'coding_runtime': db.execute('SELECT name FROM coding_runtime WHERE id=1').fetchone()[0],
                     'active': jobs("state NOT IN ('verified','reviewed','expired','rejected','campaign_exhausted','system_accepted')"),
                     'problems': jobs("state IN ('blocked','failed','stale','interrupted','dispatch_unknown')", 3),
                     'last_verification': last_verification[0] if last_verification else None,

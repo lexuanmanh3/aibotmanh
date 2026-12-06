@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Local Codex Runtime qua ChatGPT
+
+- Cho phép Controller sinh và review bản sửa qua Codex CLI trong sandbox Mac, áp dụng trên
+  worktree tạm và dùng validator độc lập hiện có để chạy kiểm thử trước Draft PR.
+- Lưu chế độ runtime qua lần khởi động lại, tạm dừng và báo Telegram khi chạm giới hạn ChatGPT.
+  Phân biệt receipt local và cloud khi khôi phục lượt đã thất bại, giữ kiểm duyệt và CI đúng SHA.
+
 ## 2026-12-07 — Đối chiếu checklist và định danh backlog
 
 - Phân biệt `OP01` vận hành với `O01` nghiên cứu OpenClaw và giữ mã `R03` riêng khỏi dòng

@@ -1,5 +1,14 @@
 # Tiến độ AIBotManh
 
+## Local Codex Runtime (2026-12-07)
+
+- Development Controller lưu chế độ ChatGPT local và giữ cơ chế duyệt Telegram, kiểm SHA,
+  phạm vi Issue và chống nhận trùng. Bản sửa đi qua review riêng và validator GitHub trước
+  khi publisher có thể tạo Draft PR. Hết hạn mức ChatGPT sẽ tạm dừng từ hàng đợi.
+- Codex CLI thật trả JSON từ tài khoản ChatGPT trong sandbox macOS. Đã xác minh sandbox chặn
+  shell và tiến trình con. Hồi quy, HTTP và Chrome đạt. Xem kết quả theo từng giai đoạn.
+  [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+
 ## Đối chiếu backlog Autonomous Development (2026-12-07)
 
 - Đối chiếu 41 tiêu chí với báo cáo và module hiện tại. Có 23 ô đã đánh dấu và 18 ô mở.

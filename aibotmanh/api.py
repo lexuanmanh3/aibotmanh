@@ -152,7 +152,7 @@ def create_app(db_path: Path | PostgresTarget | None = None):
     def create_coding(project_id: ProjectId, value: CodingRequest, principal: Identity,idempotency_key: str | None = Header(default=None)):
         authorize(principal,project_id,write=True);owner_only(principal)
         return CodingService(path).create(project_id,value.instruction,value.paths,idempotency_key,
-                                          expected_base=value.expected_base)
+                                          expected_base=value.expected_base, local_result=value.local_result)
 
     @app.get('/api/coding/tasks')
     def coding_tasks(project_id: ProjectId, principal: Identity,limit: Limit=20):
@@ -167,10 +167,10 @@ def create_app(db_path: Path | PostgresTarget | None = None):
         return CodingService(path).refresh(run_id,project_id)
 
     @app.get('/api/coding/controller-issues/{issue}')
-    def controller_coding_receipt(issue: RecordId, project_id: ProjectId, principal: Identity):
+    def controller_coding_receipt(issue: RecordId, project_id: ProjectId, principal: Identity, local: bool = False):
         authorize(principal, project_id)
         owner_only(principal)
-        return CodingService(path).controller_issue(issue, project_id)
+        return CodingService(path).controller_issue(issue, project_id, local=local)
 
     @app.get('/api/runtime')
     def runtime_identity(principal: Identity):

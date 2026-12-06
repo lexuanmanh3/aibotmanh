@@ -8,9 +8,12 @@ on:
       previous-result:
         type: string
         default: ''
+      local-result:
+        type: string
+        default: ''
     secrets:
       model-key:
-        required: true
+        required: false
     outputs:
       result:
         value: ${{ jobs.generate.outputs.result }}
@@ -31,7 +34,7 @@ env:
   CODING_MODEL: ${{ vars.AIBOTMANH_CODING_MODEL }}
 jobs:
   generate:
-    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && inputs.local-result == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -74,6 +77,7 @@ jobs:
             {"type":"object","properties":{"summary":{"type":"string","maxLength":1000},"changes":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"path":{"type":"string"},"before_sha256":{"type":["string","null"]},"content":{"type":["string","null"]},"edits":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"old":{"type":"string"},"new":{"type":"string"}},"required":["old","new"],"additionalProperties":false}}},"required":["path","before_sha256","content","edits"],"additionalProperties":false}}},"required":["summary","changes"],"additionalProperties":false}
   validate:
     needs: generate
+    if: ${{ !cancelled() && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && (inputs.local-result != '' || needs.generate.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 15
     permissions:
@@ -102,7 +106,7 @@ jobs:
         id: check
         shell: pwsh
         env:
-          CODING_RESULT: ${{ needs.generate.outputs.result }}
+          CODING_RESULT: ${{ inputs.local-result || needs.generate.outputs.result }}
           CODING_REPAIR_ONCE: ${{ inputs.allow-repair }}
           CODING_REVISION: ${{ inputs.previous-result != '' }}
         run: |

@@ -29,6 +29,7 @@ class CodingRequest(Input):
     instruction: str = Field(min_length=1,max_length=5000)
     paths: list[Annotated[str,Field(min_length=1,max_length=180)]] = Field(min_length=1,max_length=8)
     expected_base: str | None = Field(default=None, pattern=r'^[0-9a-f]{40}$')
+    local_result: str | None = Field(default=None, min_length=1, max_length=24000)
 
 
 class OpenClawSettings(Input):

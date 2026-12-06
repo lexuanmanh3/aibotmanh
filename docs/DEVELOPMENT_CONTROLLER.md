@@ -102,13 +102,40 @@ Các ô đang chờ credential, dữ liệu thực hoặc nghiệm thu nghiệp 
   Agent cho project và có `CODING_GITHUB_TOKEN` của chính owner, chỉ cấp cho repo chính thức.
   Quyền token gồm Actions read/write, Contents read và Pull requests read. Quyền Issues
   read/write cần cho thao tác tạo nhãn hoặc Issue mới qua API GitHub.
-- GitHub Actions cần Model ID và secret Vilao hoặc OpenAI đã được xác nhận, hạn mức provider
-  và quyền tạo Draft PR. Job phát hành dùng `GITHUB_TOKEN` để ghi branch/Draft PR và gọi CI.
-  Nhánh `main` vẫn đi qua review và quy tắc bảo vệ của repo.
+- Job phát hành dùng `GITHUB_TOKEN` để tạo branch, Draft PR và gọi CI. Nhánh `main` vẫn đi qua
+  review và quy tắc bảo vệ của repo. Chế độ sinh mã trên GitHub-hosted runner cần Model ID và
+  secret của provider. Chế độ Local Codex dùng phiên đăng nhập ChatGPT đã có trên Mac.
 - Duyệt phạm vi đợt qua Telegram, sau đó review diff/merge ở GitHub khi sẵn sàng. CI dispatch
   là bằng chứng bổ sung trên đúng ứng viên. GitHub vẫn có thể cần duyệt riêng cho các check
   PR bắt buộc của branch protection.
   [GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+
+### Local Codex Runtime trên macOS
+
+Controller có thể dùng CLI native macOS arm64 đã kiểm tra ở phiên bản `0.174.0`. Lệnh `codex
+login status` cần xác nhận ChatGPT. Phiên xác thực file hiện có được tham chiếu từ thư mục tạm
+với quyền đọc trong sandbox. CLI chạy với `read-only`, không child process và không cấp các token
+GitHub, Telegram hay API nội bộ. GitHub chỉ nhận đề xuất mã, yêu cầu và các dấu vân tay cần kiểm.
+Ứng viên được kiểm cú pháp trên worktree rời, review trong lượt Codex riêng, có tối đa một lượt
+sửa theo phát hiện của reviewer. Validator GitHub độc lập chạy ứng viên trước Draft PR và
+publisher đối chiếu dấu vân tay. Bộ kiểm thử ứng viên chạy trên runner GitHub.
+
+```zsh
+.venv/bin/python scripts/dev_controller.py pause
+.venv/bin/python scripts/dev_controller.py enable-local-codex
+launchctl kickstart -k "gui/$(id -u)/com.aibotmanh.local-api"
+launchctl kickstart -k "gui/$(id -u)/com.aibotmanh.development-controller"
+.venv/bin/python scripts/dev_controller.py resume
+```
+
+Dùng `enable-local-codex --retry-issue NUMBER` một lần khi Issue đã thất bại rõ ràng ở lượt
+cloud và giữ nguyên phiên bản. Nếu đợt còn hiệu lực và bao gồm Issue, controller giữ phê duyệt
+đã có. Các trường hợp còn lại cần phê duyệt lượt mới qua Telegram. API kiểm publisher cũ đã
+bỏ qua và nhánh cũ vắng mặt, rồi tạo receipt local riêng. Khi ChatGPT báo giới
+hạn sử dụng, controller báo qua Telegram và tạm dừng. Sau khi hạn mức được cấp lại, owner có
+thể gửi `/resume` và quyền duyệt còn hạn được giữ. Controller chỉ dùng ChatGPT ở chế độ local.
+[Codex non-interactive](https://developers.openai.com/codex/noninteractive) ·
+[Codex authentication](https://developers.openai.com/codex/auth)
 
 ### Issue duyệt riêng
 
@@ -132,8 +159,8 @@ Các ô đang chờ credential, dữ liệu thực hoặc nghiệm thu nghiệp 
   Tùy chọn `--after JOB_ID` chờ một công việc đã xác minh hoặc review. Controller tự nhận
   lần lượt các yêu cầu đã duyệt khi đủ điều kiện.
 - Controller gửi yêu cầu duyệt qua Telegram gắn với Issue, project, phiên bản Issue, SHA và phạm vi.
-  Đây là bước xác nhận gửi coding có thể tốn phí và tạo Draft PR. Controller kiểm lại phạm vi
-  trước khi dispatch. Cùng một Issue dùng cùng khóa idempotency trong runtime. Workflow
+  Đây là bước xác nhận chạy coding và tạo Draft PR. Controller kiểm lại phạm vi
+  trước khi dispatch. Cùng một Issue dùng receipt idempotency có phân biệt runtime. Workflow
   hiện hành tạo commit ứng viên và Draft PR trong GitHub-hosted VM. CI phải khớp head SHA
   của ứng viên. Nếu GitHub cần duyệt cho chạy CI, thao tác đó thực hiện ở GitHub.
 - Khi có CI thành công, trạng thái `review_required` kèm link để owner đọc diff và review trên
@@ -151,7 +178,7 @@ lỗi, timeout, lỗi HTTP/browser và kết quả dispatch chưa rõ cần xử
 [GitHub Issues REST API](https://docs.github.com/en/rest/issues/issues) ·
 [Quy tắc kích hoạt CI của GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 
-Codex chạy trong GitHub-hosted runner qua official Codex Action đã pin của repo.
+Chế độ sinh mã trên GitHub-hosted runner gọi official Codex Action đã pin của repo.
 Workflow kết thúc ở Draft PR hoặc trạng thái cần người kiểm tra. Controller có thể
 chạy độc lập với cửa sổ Antigravity.
 [Codex non-interactive](https://developers.openai.com/codex/noninteractive) ·
@@ -211,5 +238,6 @@ Thư mục mặc định là `~/Library/Application Support/AIBotManh/Developmen
 quyền riêng. SQLite tại đây giữ hàng đợi, trạng thái Telegram, quyết định và sự kiện.
 Mỗi lượt kiểm host có timeout 180 giây mỗi bước. Một lượt verify bị ngắt có thể được
 khởi chạy lại hữu hạn khi vẫn còn phê duyệt, còn lượt coding chưa rõ chỉ đối soát. Controller
-giới hạn 8 lần claim trong 24 giờ. Coding Agent giữ quota riêng, chi phí provider vẫn tính ở
-tài khoản model. Tắt controller không ảnh hưởng Chat, queue nghiệp vụ hay Local Bridge.
+giới hạn 8 lần claim trong 24 giờ. Coding Agent giữ quota riêng. Runtime local sử dụng hạn mức
+ChatGPT và runtime cloud sử dụng ngân sách provider. Tắt controller không ảnh hưởng Chat, queue
+nghiệp vụ hay Local Bridge.
