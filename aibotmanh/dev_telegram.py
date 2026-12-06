@@ -10,7 +10,7 @@ import sys
 import time
 import unicodedata
 
-from aibotmanh.dev_control_state import ControlError
+from aibotmanh.dev_control_state import CAMPAIGN_SECONDS, ControlError
 from aibotmanh.oauth_http import json_response
 from aibotmanh.providers import ProviderError
 
@@ -49,8 +49,10 @@ JOB_LABELS = {
     'verified': 'đã kiểm thử', 'reviewed': 'đã review', 'blocked': 'bị chặn',
     'stale': 'SHA hoặc Issue đã đổi', 'failed': 'thất bại', 'interrupted': 'bị ngắt',
     'rejected': 'đã hủy hoặc từ chối', 'expired': 'hết hạn duyệt',
+    'campaign_active': 'đợt đã duyệt', 'campaign_exhausted': 'đã xét hết Issue trong đợt',
+    'system_accepted': 'checklist và CI main đã đạt',
 }
-COMPLETE_STATES = {'verified', 'reviewed', 'rejected', 'expired'}
+COMPLETE_STATES = {'verified', 'reviewed', 'rejected', 'expired', 'campaign_exhausted', 'system_accepted'}
 
 
 class TelegramError(ControlError):
@@ -201,10 +203,13 @@ def report(state, command):
 
 
 def job_line(job):
-    task = f"Issue #{job['issue']}" if job['issue'] else 'Kiểm tra repository'
+    task = ('Đợt phát triển' if job['action'] == 'campaign' else
+            f"Issue #{job['issue']}" if job['issue'] else 'Kiểm tra repository')
     evidence = job['evidence']
     if evidence.startswith('github_ci_requires_approval:'):
         evidence = 'GitHub yêu cầu cho phép chạy CI · ' + evidence.partition(':')[2]
+    elif evidence.startswith('candidate_ci_dispatch_unconfirmed:'):
+        evidence = 'Draft PR đã có, đang đối soát lượt CI · ' + evidence.partition(':')[2]
     elif evidence.startswith('candidate_ci_pass:'):
         evidence = 'CI đã qua · xem diff và review SHA ' + evidence.partition(':')[2]
     suffix = f' · {evidence}' if evidence else ''
@@ -215,14 +220,24 @@ def deliver_notice(bot, state, chat):
     if not (job := state.pending_notice()):
         return
     scope = json.loads(job['scope'])
-    detail = ("Kiểm regression, HTTP, credential patterns trên bản Git đã duyệt."
+    if job['action'] == 'campaign':
+        entries = []
+        for entry in scope['issues']:
+            paths = ', '.join(entry['scope']['paths'])
+            entries.append(f"{entry['scope']['task_id']} · https://github.com/lexuanmanh3/aibotmanh/issues/{entry['number']}\n"
+                           + (paths if len(paths) <= 750 else paths[:750] + '… xem đầy đủ trong Issue'))
+        detail = (f"Dự án {scope['project_id']} · tối đa {len(entries)} lượt workflow trong {CAMPAIGN_SECONDS // 3600} giờ.\n"
+                  f"Đích {scope['destination']}. Workflow có thể tốn phí model.\n"
+                  "SHA bên dưới là bản checklist ban đầu. Mỗi lượt kiểm lại SHA main hiện hành.\n" + '\n'.join(entries))
+    else:
+        detail = ("Kiểm regression, HTTP, credential patterns trên bản Git đã duyệt."
               if job['action'] == 'verify' else
               f"https://github.com/lexuanmanh3/aibotmanh/issues/{job['issue']}\n"
               f"Project {scope['project_id']} · Phạm vi {', '.join(scope['paths'])}\n"
               f"Tóm tắt yêu cầu · {scope['instruction'][:600]}" + ('…' if len(scope['instruction']) > 600 else '')
               + '\nWorkflow có thể phát sinh phí model, gồm tối đa một bản sửa bổ sung nếu đã bật.')
     deadline = datetime.fromtimestamp(job['expires_at'], timezone(timedelta(hours=7)))
-    text = (f"Yêu cầu duyệt {job['action']}\n{detail}\nSHA {job['base_sha']}\n"
+    text = (f"Yêu cầu duyệt {'đợt phát triển' if job['action'] == 'campaign' else job['action']}\n{detail}\nSHA {job['base_sha']}\n"
             f"Fingerprint {job['fingerprint']}\nHạn {deadline:%d/%m/%Y %H:%M} (giờ Việt Nam)")
     bot.send(chat, text, reply_markup={'inline_keyboard': [[
         {'text': 'Duyệt', 'callback_data': 'a:' + job['id']},

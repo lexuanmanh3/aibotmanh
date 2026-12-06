@@ -263,11 +263,14 @@ class CodingContractTests(unittest.TestCase):
             if path.startswith('/git/commits/') and method=='GET':return {'tree':{'sha':'base-tree'}}
             if path=='/git/trees':return {'sha':'new-tree'}
             if path=='/git/commits':return {'sha':'new-commit'}
+            if path.startswith('/git/ref/heads/'):return {'object':{'sha':'new-commit'}}
             if path=='/pulls':return {'number':123}
             return {}
         with patch.dict(os.environ,{'CODING_RESULT':raw,'CODING_FINGERPRINT':fingerprint}),patch.object(coding_pipeline,'request',return_value=value),patch.object(coding_pipeline,'validated_result',return_value=(json.loads(raw),fingerprint)),patch.object(coding_pipeline,'github',side_effect=github),redirect_stdout(io.StringIO()):
             coding_pipeline.publish()
         self.assertTrue(next(body for method,path,body in calls if path=='/pulls')['draft'])
         self.assertEqual(next(body for method,path,body in calls if path=='/git/refs')['ref'],'refs/heads/bot/coding-'+'0'*32)
+        self.assertEqual(calls[-1], ('POST','/actions/workflows/ci.yml/dispatches',{
+            'ref':'bot/coding-'+'0'*32,'inputs':{'coding_id':'0'*32,'candidate_sha':'new-commit'}}))
         self.assertFalse(any('merge' in path for _,path,_ in calls))
         self.assertFalse(any(method in ('PATCH','DELETE') for method,_,_ in calls))

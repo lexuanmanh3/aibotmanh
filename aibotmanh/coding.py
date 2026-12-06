@@ -82,6 +82,9 @@ class CodingService:
                 if db.execute('SELECT 1 FROM coding_runs WHERE idempotency_key=? AND project_id<>?',
                               (key,project_id)).fetchone():
                     raise HTTPException(409,'Development Controller Issue already belongs to another project')
+                if db.execute('SELECT 1 FROM issue_bridge_receipts WHERE issue_number=?',
+                              (int(key.rpartition(':')[2]),)).fetchone():
+                    raise HTTPException(409,'GitHub Issue was already claimed by Local Bridge')
             existing=db.execute('SELECT * FROM coding_runs WHERE project_id=? AND idempotency_key=?',(project_id,key)).fetchone()
             if existing:
                 if existing['payload_hash']!=payload_hash:raise HTTPException(409,'Idempotency key reused with different coding request')
@@ -156,16 +159,17 @@ class CodingService:
             if match.get('head_sha')!=run['base_sha']:status='blocked_ref_changed'
             pr_url=None
             receipt={}
-            if status=='success':
+            if status in ('success','failure','cancelled'):
+                workflow_conclusion=status
                 prs=self.remote.request('GET','/pulls?state=all&head=lexuanmanh3:bot/coding-'+run_id)
                 pr=next((pr for pr in prs if pr.get('head',{}).get('ref')=='bot/coding-'+run_id and pr.get('head',{}).get('repo',{}).get('full_name')==REPOSITORY and pr.get('base',{}).get('ref')=='main'),None)
                 if pr and isinstance(pr.get('number'),int) and not isinstance(pr['number'],bool):
                     pr_url='https://github.com/'+REPOSITORY+'/pull/'+str(pr['number'])
                     receipt={'pull_request_state':pr.get('state'),'draft':bool(pr.get('draft')),'merged':bool(pr.get('merged_at')),
-                        'current_pr_head_sha':pr.get('head',{}).get('sha'),
+                        'current_pr_head_sha':pr.get('head',{}).get('sha'), 'workflow_conclusion':workflow_conclusion,
                         'validation_scope':'Historical workflow receipt; later PR changes are not revalidated by this adapter'}
                     status='pr_merged' if receipt['merged'] else 'pr_closed' if pr.get('state')=='closed' else 'draft_pr_ready' if pr.get('draft') else 'pr_open'
-                else:status='completed_without_pr'
+                elif status=='success':status='completed_without_pr'
             self._update(run_id,project_id,status,workflow_run_id=remote_id,workflow_url='https://github.com/'+REPOSITORY+'/actions/runs/'+str(remote_id),pull_request_url=pr_url,**receipt)
             return self.get(run_id,project_id)
         except (GithubCodingError,ValueError,KeyError,TypeError):

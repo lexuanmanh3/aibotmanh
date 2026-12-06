@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from aibotmanh import workflow
 from aibotmanh.auth import owner_only
-from aibotmanh.coding_contract import REPOSITORY
+from aibotmanh.coding_contract import CONTROLLER_LABEL, REPOSITORY
 from aibotmanh.oauth_http import request as github_request
 from aibotmanh.providers import ProviderError
 from aibotmanh.queue import DurableQueue, event, is_paused
@@ -101,11 +101,13 @@ def _issue_request(item, project_id, actor_id):
         return None
     number, body, user = item.get('number'), item.get('body'), item['user']
     labels = item.get('labels')
+    names = {label['name'].casefold() for label in labels if isinstance(label, dict) and
+             isinstance(label.get('name'), str)} if isinstance(labels, list) else set()
     if (type(number) is not int or not 1 <= number <= MAX_ID or not isinstance(body, str) or len(body) > 8200
             or item.get('state') != 'open' or 'pull_request' in item or item.get('author_association') != 'OWNER'
             or item.get('url') != f'{API}/{number}' or user.get('type') != 'User'
-            or type(user.get('id')) is not int or user['id'] != actor_id or not isinstance(labels, list)
-            or not any(isinstance(label, dict) and label.get('name') == LABEL for label in labels)):
+            or type(user.get('id')) is not int or user['id'] != actor_id
+            or CONTROLLER_LABEL in names or LABEL not in names):
         return None
     marker, _, instruction = body.partition('\n')
     if marker.rstrip('\r') != f'/aibotmanh project={project_id}':
@@ -141,7 +143,8 @@ def poll(path, principal, project_id):
             number, value = candidate
             existing = connection.execute('SELECT 1 FROM issue_bridge_receipts WHERE issue_number=?',
                                           (number,)).fetchone()
-            if existing:
+            if existing or connection.execute('SELECT 1 FROM coding_runs WHERE idempotency_key=?',
+                                              (f'dev-controller:issue:{number}',)).fetchone():
                 count['duplicates'] += 1
                 continue
             planned = workflow.create(connection, queue, principal, value, f'github-issue:{number}:intake', enqueue=False)

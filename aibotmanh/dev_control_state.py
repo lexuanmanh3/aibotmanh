@@ -18,6 +18,7 @@ class ControlError(RuntimeError):
 MODES = {'paused', 'running', 'stopped'}
 PENDING = ('approved', 'awaiting_approval')
 APPROVAL_SECONDS = 900
+CAMPAIGN_SECONDS = 86400
 TELEGRAM_OFFSET_IDLE = 7 * 86400
 RUN_BUDGET = 8
 REPOSITORY = 'lexuanmanh3/aibotmanh'
@@ -104,7 +105,7 @@ class State:
             db.execute('BEGIN IMMEDIATE')
             db.execute('''UPDATE control SET mode='paused',owner_user=?,owner_chat=?,bot_id=?,offset=?
                           WHERE id=1''', (user_id, chat_id, bot_id, offset))
-            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved')""")
+            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved','campaign_active')""")
             db.execute('DELETE FROM telegram_health WHERE id=1')
             db.execute('INSERT INTO telegram_health(id,last_update_at) VALUES(1,?)', (time.time(),))
             self.event(db, 'telegram_paired')
@@ -119,7 +120,7 @@ class State:
     def _set_mode(self, db, value):
         db.execute('UPDATE control SET mode=? WHERE id=1', (value,))
         if value == 'stopped':
-            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved')""")
+            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved','campaign_active')""")
             db.execute("""UPDATE jobs SET state='interrupted',evidence='stopped_during_verification',run_token=NULL
                           WHERE state='running' AND action='verify'""")
         self.event(db, 'mode_' + value)
@@ -139,6 +140,26 @@ class State:
                 return None
             return db.execute('SELECT next_page FROM intake').fetchone()[0]
 
+    def campaign(self):
+        with self.db() as db:
+            db.execute("""UPDATE jobs SET state='expired',reported=0
+                          WHERE state IN ('campaign_active','campaign_exhausted') AND expires_at<=?""", (time.time(),))
+            row = db.execute("SELECT * FROM jobs WHERE action='campaign' ORDER BY created_at DESC LIMIT 1").fetchone()
+            return dict(row) if row else None
+
+    def seal_campaign(self, campaign, accepted, evidence):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute("SELECT mode FROM control").fetchone()[0] != 'running':
+                return
+            status = 'system_accepted' if accepted else 'campaign_exhausted'
+            if db.execute("""UPDATE jobs SET state=?,evidence=?,reported=0 WHERE id=? AND
+                              (state='campaign_active' OR (state='campaign_exhausted' AND ?)) AND expires_at>?""",
+                          (status, evidence, campaign['id'], accepted, time.time())).rowcount:
+                self.event(db, status, campaign['id'])
+                if accepted:
+                    self._set_mode(db, 'stopped')
+
     def intake_result(self, outcome, *, next_page=None):
         with self.db() as db:
             db.execute('UPDATE intake SET checked_at=?,outcome=?,next_page=COALESCE(?,next_page) WHERE id=1',
@@ -147,6 +168,16 @@ class State:
     def known_issue(self, issue):
         with self.db() as db:
             return bool(db.execute('SELECT 1 FROM jobs WHERE issue=? LIMIT 1', (issue,)).fetchone())
+
+    @staticmethod
+    def _master_task_claim(db, code):
+        return db.execute("""SELECT 1 FROM jobs WHERE action='coding' AND json_extract(scope,'$.task_id')=?
+            AND state IN ('approved','running','remote_pending','waiting_ci','review_required','dispatch_unknown','reviewed')
+            LIMIT 1""", (code,)).fetchone() is not None
+
+    def known_master_task(self, code):
+        with self.db() as db:
+            return self._master_task_claim(db, code)
 
     def reconcile_error(self, issue=None):
         with self.db() as db:
@@ -158,8 +189,8 @@ class State:
             return bool(db.execute("SELECT 1 FROM events WHERE code='mode_stopped' AND at>=? LIMIT 1",
                                    (job['claimed_at'],)).fetchone())
 
-    def queue(self, action, base_sha, scope, *, issue=None, intake=False):
-        if action not in {'verify', 'coding'} or not re.fullmatch(r'[0-9a-f]{40}', base_sha):
+    def queue(self, action, base_sha, scope, *, issue=None, intake=False, campaign_id=None):
+        if action not in {'verify', 'coding', 'campaign'} or not re.fullmatch(r'[0-9a-f]{40}', base_sha):
             raise ControlError('Cần loại tác vụ đã hỗ trợ và SHA Git đầy đủ.')
         if action == 'coding' and (type(issue) is not int or issue <= 0):
             raise ControlError('Tác vụ coding phải gắn một GitHub Issue.')
@@ -173,8 +204,13 @@ class State:
                 raise ControlError('Controller đang tạm dừng nhận Issue.')
             if intake and (previous := db.execute('SELECT * FROM jobs WHERE issue=? LIMIT 1', (issue,)).fetchone()):
                 return dict(previous)
-            db.execute("UPDATE jobs SET state='expired' WHERE expires_at<=? AND state IN ('awaiting_approval','approved')",
+            db.execute("UPDATE jobs SET state='expired' WHERE expires_at<=? AND state IN ('awaiting_approval','approved','campaign_active')",
                        (time.time(),))
+            if action == 'campaign' and intake:
+                previous = db.execute("SELECT * FROM jobs WHERE action='campaign' AND scope=? LIMIT 1",
+                                      (canonical(scope),)).fetchone()
+                if previous:
+                    return dict(previous)
             same = db.execute('SELECT * FROM jobs WHERE fingerprint=? ORDER BY created_at DESC LIMIT 1',
                               (fingerprint,)).fetchone()
             if same:
@@ -188,12 +224,27 @@ class State:
             for dependency in scope.get('after', []):
                 if not db.execute('SELECT 1 FROM jobs WHERE id=?', (dependency,)).fetchone():
                     raise ControlError('Không tìm thấy công việc phụ thuộc.')
+            if action == 'campaign' and db.execute("""SELECT 1 FROM jobs WHERE action='campaign'
+                         AND state IN ('awaiting_approval','campaign_active')""").fetchone():
+                raise ControlError('Đã có đợt đang chạy hoặc chờ duyệt.')
             now = time.time()
+            status, expires = 'awaiting_approval', now + APPROVAL_SECONDS
+            if campaign_id:
+                campaign = db.execute("""SELECT * FROM jobs WHERE id=? AND action='campaign' AND state='campaign_active'
+                                        AND expires_at>?""", (campaign_id, now)).fetchone()
+                if not campaign or action != 'coding' or not intake:
+                    raise ControlError('Phê duyệt đợt không còn hiệu lực.')
+                approved = json.loads(campaign['scope'])
+                if scope != next((entry['scope'] for entry in approved['issues'] if entry['number'] == issue), None):
+                    raise ControlError('Issue ngoài phạm vi đợt đã duyệt.')
+                if self._master_task_claim(db, scope['task_id']):
+                    raise ControlError('Nhiệm vụ MASTER_TASKS đã được nhận hoặc review.')
+                status, expires = 'approved', campaign['expires_at']
             job_id = secrets.token_hex(16)
             db.execute('''INSERT INTO jobs(id,action,scope,base_sha,fingerprint,state,expires_at,created_at,issue)
-                          VALUES(?,?,?,?,?,'awaiting_approval',?,?,?)''',
-                       (job_id, action, canonical(scope), base_sha, fingerprint, now + APPROVAL_SECONDS, now, issue))
-            self.event(db, 'approval_requested', job_id)
+                          VALUES(?,?,?,?,?,?,?,?,?)''',
+                       (job_id, action, canonical(scope), base_sha, fingerprint, status, expires, now, issue))
+            self.event(db, 'campaign_issue_approved' if campaign_id else 'approval_requested', job_id)
             return dict(db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone())
 
     def _decide(self, db, job_id, decision, expected=None):
@@ -202,7 +253,11 @@ class State:
                 or job['expires_at'] <= time.time() or job['announced'] != 1 and expected is None
                 or expected is not None and expected != job['fingerprint']):
             return False
-        db.execute('UPDATE jobs SET state=? WHERE id=?', (decision, job_id))
+        if job['action'] == 'campaign' and decision == 'approved':
+            db.execute("UPDATE jobs SET state='campaign_active',expires_at=? WHERE id=?",
+                       (time.time() + CAMPAIGN_SECONDS, job_id))
+        else:
+            db.execute('UPDATE jobs SET state=? WHERE id=?', (decision, job_id))
         self.event(db, decision, job_id)
         return True
 
@@ -323,12 +378,13 @@ class State:
                           (status, evidence, remote_id, job['id'], job['state'], job['evidence'])).rowcount:
                 self.event(db, status, job['id'])
 
-    def pending_report(self):
+    def pending_report(self, *, stopped=False):
         with self.db() as db:
             row = db.execute("""SELECT id,action,base_sha,state,evidence,issue FROM jobs
-                WHERE reported=0 AND (state NOT IN ('awaiting_approval','approved','running','remote_pending','waiting_ci')
-                    OR (state='waiting_ci' AND evidence LIKE 'github_ci_requires_approval:%'))
-                ORDER BY created_at LIMIT 1""").fetchone()
+                WHERE reported=0 AND (state NOT IN ('awaiting_approval','approved','campaign_active','running','remote_pending','waiting_ci')
+                    OR (state='waiting_ci' AND (evidence LIKE 'github_ci_requires_approval:%'
+                                             OR evidence LIKE 'candidate_ci_dispatch_unconfirmed:%')))
+                AND (?=0 OR state='system_accepted') ORDER BY created_at LIMIT 1""", (stopped,)).fetchone()
             return dict(row) if row else None
 
     def mark_reported(self, job):
@@ -365,7 +421,7 @@ class State:
             telegram['paired'] = bool(db.execute('SELECT bot_id FROM control WHERE id=1').fetchone()[0])
             telegram['offset'] = db.execute('SELECT offset FROM control WHERE id=1').fetchone()[0]
             return {**dict(row), 'counts': counts, 'recent': jobs(), 'telegram': telegram,
-                    'active': jobs("state NOT IN ('verified','reviewed','expired','rejected')"),
+                    'active': jobs("state NOT IN ('verified','reviewed','expired','rejected','campaign_exhausted','system_accepted')"),
                     'problems': jobs("state IN ('blocked','failed','stale','interrupted','dispatch_unknown')", 3),
                     'last_verification': last_verification[0] if last_verification else None,
                     'intake': dict(db.execute('SELECT checked_at,outcome FROM intake').fetchone()),

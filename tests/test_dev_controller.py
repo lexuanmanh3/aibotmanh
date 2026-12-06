@@ -1,5 +1,6 @@
 """Controller state, Telegram identities, GitHub fencing and real isolated verification."""
 
+import base64
 import json
 from pathlib import Path
 import os
@@ -15,7 +16,10 @@ from fastapi.testclient import TestClient
 
 from aibotmanh.api import create_app
 from aibotmanh.dev_control_state import ControlError, State, controller_lock
-from aibotmanh.dev_controller import _telegram_tick, discover_issue, reconcile, repository_sha, run, system_summary
+from aibotmanh.dev_campaign import available_tasks, read_checklist
+from aibotmanh.dev_controller import (
+    _telegram_tick, advance_campaign, discover_issue, propose_campaign, reconcile, repository_sha, run, system_summary,
+)
 from aibotmanh.dev_telegram import COMMANDS, Telegram, TelegramError, deliver_notice, handle_update, paired_bot, verify_connection
 from aibotmanh.providers import ProviderError
 from scripts.dev_controller import launch_config, use_telegram
@@ -229,6 +233,69 @@ class DevelopmentControllerTests(unittest.TestCase):
         github.assert_called_once_with('/branches/main')
         self.assertEqual(self.state.status()['counts'], {'rejected': 1})
 
+    def test_campaign_needs_one_approval_and_selects_checklist_order_and_dependencies(self):
+        def item(number, task, dependencies=(), title='Campaign fixture'):
+            return {'number': number, 'title': title, 'user': {'id': 121114933}, 'state': 'open', 'comments': 0,
+                    'labels': [{'name': 'aibotmanh-controller-ready'}], 'body': json.dumps({
+                        'project_id': 1, 'instruction': 'Change fixture label', 'paths': ['web/app.js'],
+                        'task_id': task, 'depends_on': list(dependencies),
+                    })}
+
+        def fixture_checklist(text):
+            return {'type': 'file', 'path': 'docs/MASTER_TASKS.md', 'encoding': 'base64',
+                    'content': base64.b64encode(text.encode()).decode()}
+
+        initial = '- [ ] F05 Base fixture\n- [ ] R03 Next fixture\n- [ ] O01 Ambiguous\n- [x] O01 Another completed row\n'
+        self.assertEqual(list(available_tasks(read_checklist(lambda _: fixture_checklist(initial), self.sha))), ['F05', 'R03'])
+        official = {'commit': {'sha': self.sha}}
+        next_base = {'commit': {'sha': 'c' * 40}}
+        first, second, assigned = item(6, 'F05'), item(7, 'R03', ('F05',)), item(8, 'F05', title='[Codex] Already owned')
+        self.state.pair(55, 77, 77, 0)
+        with patch('aibotmanh.dev_controller.github_read', side_effect=[official, fixture_checklist(initial)]), \
+                patch('aibotmanh.dev_controller.issue_page', return_value=([assigned, second, first], False)):
+            campaign = propose_campaign(self.state, 1)
+        self.assertEqual([row['number'] for row in json.loads(campaign['scope'])['issues']], [6, 7])
+        self.state.mode('running')
+        scope = json.loads(campaign['scope'])['issues'][0]['scope']
+        with self.assertRaises(ControlError):
+            self.state.queue('coding', self.sha, scope, issue=6, intake=True, campaign_id=campaign['id'])
+        self.state.mark_announced(campaign['id'])
+        bot = Mock()
+        handle_update(bot, self.state, {'update_id': 1, 'callback_query': {
+            'from': {'id': 77}, 'id': 'fixture', 'data': 'a:' + campaign['id'],
+            'message': {'chat': {'id': 77, 'type': 'private'}},
+        }})
+        configured = {'enabled': True, 'credential_configured': True}
+        with patch('aibotmanh.dev_controller.github_read', side_effect=[official, fixture_checklist(initial), first]), \
+                patch('aibotmanh.dev_controller._local_api', return_value=configured):
+            advance_campaign(self.state, 8000, self.state.campaign())
+        claim = self.state.claim()
+        self.assertEqual(claim['issue'], 6)
+        self.state.finish(claim, 'reviewed')
+        restarted = State(self.path, self.root)
+        with patch('aibotmanh.dev_controller.github_read', side_effect=[official, fixture_checklist(initial)]):
+            advance_campaign(restarted, 8000, restarted.campaign())
+        self.assertIsNone(restarted.claim())
+        merged = initial.replace('[ ] F05', '[x] F05')
+        with patch('aibotmanh.dev_controller.github_read', side_effect=[next_base, fixture_checklist(merged), second]), \
+                patch('aibotmanh.dev_controller._local_api', return_value=configured):
+            advance_campaign(restarted, 8000, restarted.campaign())
+        claim = restarted.claim()
+        self.assertEqual((claim['issue'], claim['base_sha']), (7, 'c' * 40))
+        restarted.finish(claim, 'reviewed')
+        accepted = merged.replace('[ ]', '[x]')
+        passed = {'id': 3, 'event': 'push', 'head_branch': 'main', 'head_sha': 'c' * 40,
+                  'status': 'completed', 'conclusion': 'success'}
+        with patch('aibotmanh.dev_controller.github_read', side_effect=[next_base, fixture_checklist(accepted),
+                   {'workflow_runs': [{**passed, 'head_branch': 'unrelated'}]}]):
+            advance_campaign(restarted, 8000, restarted.campaign())
+        self.assertEqual(restarted.control()['mode'], 'running')
+        with patch('aibotmanh.dev_controller.github_read', side_effect=[next_base, fixture_checklist(accepted),
+                   {'workflow_runs': [passed]}, next_base]):
+            advance_campaign(restarted, 8000, restarted.campaign())
+        self.assertEqual(restarted.control()['mode'], 'stopped')
+        self.assertEqual(restarted.pending_report(stopped=True)['state'], 'system_accepted')
+
     def test_launch_config_round_trips_existing_state_and_private_credential_names(self):
         config = plistlib.loads(plistlib.dumps(launch_config(self.state, 8000, True, 1, 1)))
         args = config['ProgramArguments']
@@ -324,7 +391,7 @@ class DevelopmentControllerTests(unittest.TestCase):
         self.state.finish(claim, 'remote_pending', run_id)
         remote = {'id': run_id, 'base_sha': self.sha, 'status': 'draft_pr_ready',
                   'remote': {'current_pr_head_sha': candidate}}
-        unrelated = {'id': 1, 'head_sha': self.sha, 'status': 'completed', 'conclusion': 'success'}
+        unrelated = {'id': 1, 'head_sha': self.sha, 'event': 'pull_request', 'status': 'completed', 'conclusion': 'success'}
         exact = {**unrelated, 'id': 2, 'head_sha': candidate}
         action_required = {**exact, 'status': 'action_required', 'conclusion': None}
         with patch('aibotmanh.dev_controller._local_api', return_value=remote), \

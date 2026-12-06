@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from aibotmanh.dev_control_state import ControlError, State, controller_lock
-from aibotmanh.dev_controller import APP_TOKEN_ENV, coding_scope, repository_sha, run, runner_availability
+from aibotmanh.dev_controller import APP_TOKEN_ENV, coding_scope, propose_campaign, repository_sha, run, runner_availability
 from aibotmanh.dev_telegram import TOKEN_ENV, Telegram, paired_bot, token_from_environment, verify_connection
 
 LABEL = 'com.aibotmanh.development-controller'
@@ -158,6 +158,8 @@ def main():
     coding.add_argument('--instruction-file', type=Path, required=True)
     coding.add_argument('--after', action='append', default=[], metavar='JOB_ID')
     coding.add_argument('paths', nargs='+')
+    campaign = sub.add_parser('queue-campaign')
+    campaign.add_argument('--project-id', type=int, required=True)
     for command in ('approve', 'reject'):
         decision = sub.add_parser(command)
         decision.add_argument('job')
@@ -177,6 +179,10 @@ def main():
             print('Đã lưu chế độ controller.')
         elif args.command == 'queue-verify':
             show_job(state.queue('verify', repository_sha(ROOT), {}))
+        elif args.command == 'queue-campaign':
+            if not 1 <= args.project_id <= 2**63 - 1:
+                raise ControlError('Project ID không hợp lệ.')
+            show_job(propose_campaign(state, args.project_id))
         elif args.command == 'queue-coding':
             path = args.instruction_file.resolve()
             if not path.is_relative_to(ROOT) and not path.is_relative_to(state.directory):

@@ -18,7 +18,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, ProxyHandler, Request
 
 from fastapi import HTTPException
-from aibotmanh.coding_contract import request_data
+from aibotmanh.coding_contract import CONTROLLER_LABEL, request_data
+from aibotmanh.dev_campaign import MAX_ISSUES, MAX_PAGES, TASK_ID, available_tasks, dependencies_done, read_checklist
 from aibotmanh.dev_control_state import ControlError, REPOSITORY, controller_lock, digest
 from aibotmanh.dev_telegram import TelegramError, deliver_notice, handle_update, job_line, verify_connection
 from aibotmanh.oauth_http import json_response, request as https_request
@@ -27,7 +28,8 @@ from aibotmanh.sensitive import reject_secrets
 
 
 OWNER_GITHUB_ID = 121114933
-CODING_LABEL = 'aibotmanh-controller-ready'
+CODING_LABEL = CONTROLLER_LABEL
+RESERVED_LABELS = {'aibotmanh-ready', 'codex', 'codex-in-progress', 'github-automation', 'automation-in-progress'}
 SHA = r'[a-f0-9]{40}'
 APP_TOKEN_ENV = 'AIBOTMANH_DEV_APP_TOKEN'
 VERIFY_STEPS = (
@@ -35,8 +37,9 @@ VERIFY_STEPS = (
     ('regression', ('-m', 'unittest', 'discover', '-s', 'tests')),
     ('http', ('scripts/smoke_http.py',)),
 )
-REMOTE_INTERVAL = 90
-INTAKE_INTERVAL = 120
+REMOTE_INTERVAL = 180
+INTAKE_INTERVAL = 600
+AUDIT_INTERVAL = 120
 ISSUE_PAGE_SIZE = 25
 GITHUB_HEADERS = {'Accept': 'application/vnd.github+json', 'User-Agent': 'AIBotManh-Dev-Controller',
                   'X-GitHub-Api-Version': '2022-11-28'}
@@ -142,14 +145,16 @@ def github_read(path):
 
 def issue_version(item, issue):
     labels = item.get('labels') if isinstance(item, dict) else None
+    names = {label['name'].casefold() for label in labels if isinstance(label, dict) and
+             isinstance(label.get('name'), str)} if isinstance(labels, list) else set()
     author = item.get('user') if isinstance(item, dict) else None
-    if (not isinstance(labels, list) or not isinstance(author, dict)
+    title = item.get('title', '') if isinstance(item, dict) else ''
+    if (not isinstance(labels, list) or not isinstance(author, dict) or not isinstance(title, str)
             or type(issue) is not int or not 1 <= issue <= 2**31 - 1 or item.get('number') != issue
             or item.get('state') != 'open' or 'pull_request' in item
             or author.get('id') != OWNER_GITHUB_ID or item.get('assignee') is not None or item.get('assignees')
-            or item.get('comments') != 0 or any(label.get('name') == 'aibotmanh-ready'
-                                               for label in labels if isinstance(label, dict))
-            or not any(label.get('name') == CODING_LABEL for label in labels if isinstance(label, dict))):
+            or item.get('comments') != 0 or re.search(r'\[(?:codex|github automation)\]', title, re.I)
+            or names & RESERVED_LABELS or CODING_LABEL not in names):
         raise IneligibleIssue('Issue cần owner tạo, mở, chưa được nhận và có nhãn controller riêng.')
     return digest([item.get('title'), item.get('body'), item.get('updated_at')])
 
@@ -165,6 +170,7 @@ def validated_scope(sha, project, version, instruction, paths):
         raise ControlError('Project ID không hợp lệ.')
     try:
         request_data({'request_id': '0' * 32, 'base_sha': sha, 'instruction': instruction, 'paths': paths})
+        instruction.encode('utf-8')
         reject_secrets(instruction + '\n' + '\n'.join(paths))
     except (ValueError, HTTPException):
         raise ControlError('Nội dung hoặc đường dẫn nằm ngoài phạm vi Coding Agent.') from None
@@ -192,6 +198,121 @@ def issue_page(page):
     raise ControlError('Không đọc được danh sách Issue GitHub.')
 
 
+def official_main():
+    sha = github_read('/branches/main').get('commit', {}).get('sha')
+    if not isinstance(sha, str) or not re.fullmatch(SHA, sha):
+        raise ControlError('Không xác minh được SHA GitHub main.')
+    return sha
+
+
+def issue_scope(item, project, sha, *, campaign=False):
+    number = item['number']
+    version = issue_version(item, number)
+    body = item.get('body')
+    if not isinstance(body, str) or len(body) > 20000:
+        raise ValueError()
+    spec = json.loads(body)
+    keys = {'project_id', 'instruction', 'paths'} | ({'task_id', 'depends_on'} if campaign else set())
+    if (not isinstance(spec, dict) or set(spec) != keys
+            or type(spec['project_id']) is not int or spec['project_id'] != project):
+        raise ValueError()
+    scope = validated_scope(sha, project, version, spec['instruction'], spec['paths'])
+    if campaign:
+        task, dependencies = spec['task_id'], spec['depends_on']
+        if (not isinstance(task, str) or not re.fullmatch(TASK_ID, task) or not isinstance(dependencies, list)
+                or len(dependencies) > 8 or any(not isinstance(code, str) or not re.fullmatch(TASK_ID, code)
+                                                or code == task for code in dependencies)):
+            raise ValueError()
+        scope.update(task_id=task, depends_on=dependencies)
+    return {**scope, 'github_intake': True}
+
+
+def propose_campaign(state, project, *, automatic=False):
+    sha = official_main()
+    checklist = read_checklist(github_read, sha)
+    available = available_tasks(checklist)
+    options = {}
+    for page in range(1, MAX_PAGES + 1):
+        items, more = issue_page(page)
+        for item in items:
+            if not isinstance(item, dict) or type(item.get('number')) is not int or state.known_issue(item['number']):
+                continue
+            try:
+                scope = issue_scope(item, project, sha, campaign=True)
+            except (ControlError, ValueError, RecursionError):
+                continue
+            task = scope['task_id']
+            if task in available and not state.known_master_task(task):
+                scope['checklist_version'] = available[task]
+                options.setdefault(task, []).append({'number': item['number'], 'scope': scope})
+        if not more:
+            break
+    else:
+        raise ControlError('Có quá nhiều Issue mang nhãn để kiểm tra trùng nhiệm vụ.')
+    issues = [options[task][0] for task in available if len(options.get(task, [])) == 1][:MAX_ISSUES]
+    if not issues:
+        if automatic:
+            return None
+        raise ControlError('Chưa có Issue mới khớp nhiệm vụ mở trong MASTER_TASKS và phạm vi controller.')
+    return state.queue('campaign', sha, {'project_id': project, 'issues': issues,
+                                        'destination': 'bot/coding-* Draft PR into main',
+                                        'base_policy': 'revalidate_each_exact_official_main'}, intake=automatic)
+
+
+def campaign_scope_current(scope, checklist):
+    return (available_tasks(checklist).get(scope['task_id']) == scope['checklist_version']
+            and dependencies_done(checklist, scope['depends_on']))
+
+
+def advance_campaign(state, port, campaign):
+    spec = json.loads(campaign['scope'])
+    sha = official_main()
+    checklist = read_checklist(github_read, sha)
+    if all(checked for _, checked, _ in checklist):
+        runs = github_read(f'/actions/workflows/ci.yml/runs?branch=main&head_sha={sha}&event=push&per_page=10')
+        exact = [run for run in runs.get('workflow_runs', []) if isinstance(run, dict)
+                 and run.get('head_sha') == sha and run.get('head_branch') == 'main'
+                 and run.get('event') == 'push' and type(run.get('id')) is int]
+        latest = max(exact, key=lambda run: run['id'], default={})
+        if latest.get('status') == 'completed' and latest.get('conclusion') == 'success' and official_main() == sha:
+            state.seal_campaign(campaign, True, 'checklist_complete_main_ci_pass:' + sha)
+        else:
+            state.intake_result('Checklist đã đánh dấu xong, đang chờ CI main đúng SHA')
+        return
+    if campaign['state'] != 'campaign_active':
+        return
+    missing_dependency = False
+    available = available_tasks(checklist)
+    for entry in spec['issues']:
+        number, scope = entry['number'], entry['scope']
+        if (state.known_issue(number) or state.known_master_task(scope['task_id'])
+                or available.get(scope['task_id']) != scope['checklist_version']):
+            continue
+        if not dependencies_done(checklist, scope['depends_on']):
+            missing_dependency = True
+            continue
+        try:
+            if qualified_issue(number) != scope['issue_version']:
+                continue
+        except IneligibleIssue:
+            continue
+        try:
+            settings = _local_api(port, f"coding/settings?project_id={spec['project_id']}", timeout=3)
+        except ControlError:
+            state.intake_result('Đợt coding đang chờ API local')
+            return
+        if not isinstance(settings, dict) or settings.get('enabled') is not True or settings.get('credential_configured') is not True:
+            state.intake_result('Đợt coding đang chờ bật Coding Agent và credential GitHub')
+            return
+        state.queue('coding', sha, scope, issue=number, intake=True, campaign_id=campaign['id'])
+        state.intake_result(f'Đợt đã nhận Issue #{number}')
+        return
+    if missing_dependency:
+        state.intake_result('Đợt đang chờ nghiệm thu nhiệm vụ phụ thuộc trong MASTER_TASKS')
+    else:
+        state.seal_campaign(campaign, False, 'campaign_exhausted_checklist_open')
+
+
 def discover_issue(state, project, page):
     items, more = issue_page(page)
     invalid = False
@@ -200,22 +321,11 @@ def discover_issue(state, project, page):
             continue
         number = item['number']
         try:
-            version = issue_version(item, number)
-            body = item.get('body')
-            if not isinstance(body, str) or len(body) > 20000:
-                raise ValueError()
-            spec = json.loads(body)
-            if (not isinstance(spec, dict) or set(spec) != {'project_id', 'instruction', 'paths'}
-                    or type(spec['project_id']) is not int or spec['project_id'] != project):
-                raise ValueError()
-            scope = validated_scope('0' * 40, project, version, spec['instruction'], spec['paths'])
+            scope = issue_scope(item, project, '0' * 40)
         except (ControlError, ValueError, RecursionError):
             invalid = True
             continue
-        sha = github_read('/branches/main').get('commit', {}).get('sha')
-        if not isinstance(sha, str) or not re.fullmatch(SHA, sha):
-            raise ControlError('Không xác minh được SHA GitHub main.')
-        state.queue('coding', sha, {**scope, 'github_intake': True}, issue=number, intake=True)
+        state.queue('coding', official_main(), scope, issue=number, intake=True)
         state.intake_result(f'Issue #{number} đã vào hàng đợi', next_page=1)
         return
     state.intake_result('Có Issue sai phạm vi hoặc định dạng' if invalid else 'Chưa có Issue mới phù hợp',
@@ -260,6 +370,8 @@ def submit_coding(root, port, job, state):
     branch = github_read('/branches/main')
     if branch.get('commit', {}).get('sha') != job['base_sha']:
         return 'stale', 'github_main_changed'
+    if scope.get('task_id') and not campaign_scope_current(scope, read_checklist(github_read, job['base_sha'])):
+        return 'stale', 'master_task_or_dependency_changed'
     project = scope['project_id']
     try:
         latest = _local_api(port, f'coding/tasks?project_id={project}&limit=100')
@@ -326,9 +438,16 @@ def reconcile(state, port, job):
         return
     url = run['remote'].get('pull_request_url')
     suffix = ' · ' + url if isinstance(url, str) and re.fullmatch(PR_URL, url) else ''
-    runs = github_read(f'/actions/workflows/ci.yml/runs?head_sha={candidate}&event=pull_request&per_page=20')
+    runs = github_read(f'/actions/workflows/ci.yml/runs?head_sha={candidate}&per_page=20')
     exact = [item for item in runs.get('workflow_runs', []) if isinstance(item, dict) and item.get('head_sha') == candidate
              and type(item.get('id')) is int]
+    dispatched = [item for item in exact if item.get('event') == 'workflow_dispatch'
+                  and item.get('display_title') == 'coding-ci:' + run_id
+                  and item.get('head_branch') == 'bot/coding-' + run_id]
+    if dispatched or scope.get('task_id'):
+        exact = dispatched
+    else:
+        exact = [item for item in exact if item.get('event') == 'pull_request']
     latest = max(exact, key=lambda item: item['id'], default={})
     if latest.get('status') == 'completed' and latest.get('conclusion') == 'success':
         if job['state'] == 'review_required' and not job['evidence'].startswith('candidate_ci_pass:' + candidate):
@@ -348,6 +467,10 @@ def reconcile(state, port, job):
         state.remote_transition(job, 'blocked', 'candidate_ci_failed:' + candidate)
     elif time.time() - job['claimed_at'] > 3600:
         state.remote_transition(job, 'blocked', 'candidate_ci_missing:' + candidate)
+    elif not latest and run['remote'].get('workflow_conclusion') in {'failure', 'cancelled'}:
+        evidence = 'candidate_ci_dispatch_unconfirmed:' + candidate + suffix
+        if job['state'] != 'waiting_ci' or job['evidence'] != evidence:
+            state.remote_transition(job, 'waiting_ci', evidence)
     elif job['state'] != 'waiting_ci':
         state.remote_transition(job, 'waiting_ci', run_id)
 
@@ -418,7 +541,16 @@ def _worker(root, state, port, quit_flag, *, once, stay_alive=False, github_proj
         if github_project and time.monotonic() - last_intake >= INTAKE_INTERVAL and (page := state.intake_slot()):
             last_intake = time.monotonic()
             try:
-                discover_issue(state, github_project, page)
+                campaign = state.campaign()
+                if (campaign and campaign['state'] in {'campaign_active', 'campaign_exhausted'}
+                        and json.loads(campaign['scope'])['project_id'] == github_project):
+                    advance_campaign(state, port, campaign)
+                if (not campaign or campaign['state'] in {'campaign_exhausted', 'expired', 'rejected'}) and state.control()['mode'] == 'running':
+                    if propose_campaign(state, github_project, automatic=True) is None:
+                        if not campaign:
+                            discover_issue(state, github_project, page)
+                        else:
+                            state.intake_result('Chưa có phạm vi đợt mới đủ điều kiện')
             except (ControlError, TypeError, AttributeError):
                 state.intake_result('Chưa đọc hoặc xác minh được Issue GitHub')
         if refresh_audit:
@@ -468,15 +600,16 @@ def _telegram_tick(bot, state, owner, username, security_summary):
             handle_update(bot, state, update, username=username, security_summary=security_summary)
         except ControlError as error:
             _telegram_fault(state, error, 'sendMessage')
-    if state.control()['mode'] != 'stopped':
-        try:
+    stopped = state.control()['mode'] == 'stopped'
+    try:
+        if not stopped:
             deliver_notice(bot, state, owner['owner_chat'])
-            if report := state.pending_report():
-                bot.send(owner['owner_chat'], job_line(report))
-                state.mark_reported(report)
-        except ControlError as error:
-            _telegram_fault(state, error, 'sendMessage')
-            return False
+        if report := state.pending_report(stopped=stopped):
+            bot.send(owner['owner_chat'], job_line(report))
+            state.mark_reported(report)
+    except ControlError as error:
+        _telegram_fault(state, error, 'sendMessage')
+        return False
     return True
 
 
@@ -502,11 +635,11 @@ def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, tok
             state.telegram_diagnostic(phase='disabled')
         failed = threading.Event()
         audit = 'System Auditor: đang chờ đọc báo cáo runtime.'
-        last_audit = -INTAKE_INTERVAL
+        last_audit = -AUDIT_INTERVAL
 
         def refresh_audit():
             nonlocal audit, last_audit
-            if time.monotonic() - last_audit >= INTAKE_INTERVAL:
+            if time.monotonic() - last_audit >= AUDIT_INTERVAL:
                 last_audit = time.monotonic()
                 audit = system_summary(port, audit_project)
 

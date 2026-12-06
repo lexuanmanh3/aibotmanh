@@ -1,7 +1,16 @@
 name: Verified local foundations
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('coding-ci:{0}', inputs.coding_id) || format('Verify {0}', github.ref_name) }}
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      coding_id:
+        required: true
+        type: string
+      candidate_sha:
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -9,8 +18,23 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
+      - name: Validate coding CI destination and SHA
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: pwsh
+        env:
+          CODING_ID: ${{ inputs.coding_id }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          if ($env:CODING_ID -cnotmatch '^[a-f0-9]{32}$' -or
+              $env:GITHUB_REF -cne "refs/heads/bot/coding-$env:CODING_ID" -or
+              $env:GITHUB_SHA -cne $env:CANDIDATE_SHA -or
+              $env:GITHUB_ACTOR -cnotin @('github-actions[bot]', $env:REPO_OWNER)) {
+            throw 'Coding CI request does not match the authorized branch and commit.'
+          }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0, official reviewed manifest
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0, official reviewed manifest
         with:

@@ -64,6 +64,53 @@ với dữ liệu kiểm thử riêng. Controller giữ kết quả và mã lỗ
 
 ## Tự nhận và xử lý Issue GitHub
 
+### Autonomous Development
+
+Với LaunchAgent đã cài bằng `--coding-keychain --github-project 1`, gửi `/resume` trên Telegram.
+Controller đọc `MASTER_TASKS.md` tại SHA `main` của GitHub và tìm Issue theo thứ tự checklist,
+kiểm tra định kỳ tối đa một lượt mỗi 10 phút khi hàng đợi trống. Có thể yêu cầu quét ngay từ repo
+bằng `.venv/bin/python scripts/dev_controller.py queue-campaign --project-id 1`.
+
+Để giao việc theo đợt, Issue do owner tạo mang nhãn `aibotmanh-controller-ready` và có JSON:
+
+```json
+{"project_id": 1, "task_id": "F05", "depends_on": [], "instruction": "Mô tả một thay đổi cụ thể và tiêu chí kiểm thử có thể xác minh.", "paths": ["docs/CI_SETUP.md"]}
+```
+
+`task_id` phải là một dòng chưa nghiệm thu và có mã duy nhất. `depends_on` liệt kê các mã
+phải được đánh dấu nghiệm thu trước khi chạy. Hạng mục tổng hợp hoặc có mã trùng cần làm rõ
+trong checklist. Issue đã được nhận, có assignee, nhận xét, nhãn của Local Bridge hoặc dấu
+`[Codex]` hay `[GitHub Automation]` được bỏ qua. Các tác nhân bên ngoài cần đánh dấu quyền nhận
+việc trong GitHub để controller quan sát được. Local Bridge và Coding Agent dùng cùng ràng buộc
+claim theo Issue trong cơ sở dữ liệu API.
+
+Một lần duyệt Telegram có hiệu lực trong 24 giờ, tối đa ba Issue có phiên bản và phạm vi cố định.
+Mỗi lượt đối chiếu lại nội dung Issue, checklist, điều kiện phụ thuộc và `main` tại SHA gửi
+workflow. Workflow tạo commit trên `bot/coding-<request_id>`, xác minh SHA của ref và mở Draft PR.
+CI được dispatch trên chính ref đó với quyền đọc. Kết quả được đối soát theo mã request, nhánh
+và SHA. Owner review Draft PR ở GitHub trước khi tích hợp. Phụ thuộc chỉ được coi là đạt khi
+checklist `main` xác nhận. `/stop` thu hồi quyền gửi việc mới của đợt.
+
+Hết đợt, Telegram báo kết quả và controller có thể đề xuất đợt mới nếu thấy phạm vi mới.
+Khi tất cả ô trong checklist đã được đánh dấu và CI push trên `main` qua cho SHA hiện tại,
+controller báo kết quả nghiệm thu và dừng hàng đợi. Bot vẫn nhận lệnh để xem báo cáo.
+Các ô đang chờ credential, dữ liệu thực hoặc nghiệm thu nghiệp vụ tiếp tục được giữ mở.
+
+### Quyền và môi trường cần có
+
+- Token owner của API local lưu trong mục Keychain `.app`. Runtime phải chạy nền, bật Coding
+  Agent cho project và có `CODING_GITHUB_TOKEN` của chính owner, chỉ cấp cho repo chính thức.
+  Quyền token gồm Actions read/write, Contents read và Pull requests read.
+- GitHub Actions cần Model ID và secret Vilao hoặc OpenAI đã được xác nhận, hạn mức provider
+  và quyền tạo Draft PR. Job phát hành dùng `GITHUB_TOKEN` để ghi branch/Draft PR và gọi CI.
+  Nhánh `main` vẫn đi qua review và quy tắc bảo vệ của repo.
+- Duyệt phạm vi đợt qua Telegram, sau đó review diff/merge ở GitHub khi sẵn sàng. CI dispatch
+  là bằng chứng bổ sung trên đúng ứng viên. GitHub vẫn có thể cần duyệt riêng cho các check
+  PR bắt buộc của branch protection.
+  [GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+
+### Issue duyệt riêng
+
 - Bật và xác thực [Coding Agent](CODING_AGENT.md) trên project đích. Controller gọi API
   `127.0.0.1` của AIBotManh với `AIBOTMANH_DEV_APP_TOKEN` là token owner; runtime giữ
   credential GitHub và cấu hình model. Có thể chỉ định cổng bằng `--api-port`.

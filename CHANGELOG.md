@@ -1,5 +1,15 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Autonomous Development theo checklist
+
+- Đọc `MASTER_TASKS.md` và Issue GitHub, duyệt theo đợt có thời hạn, tự chọn tác vụ có phụ
+  thuộc đã nghiệm thu và đối soát từng lần gửi. Báo cáo kết thúc đợt và dừng hàng đợi khi
+  checklist lẫn CI chính thức đã đạt.
+- Local Bridge và Coding Agent dùng ràng buộc claim Issue trong cùng giao dịch API. Publisher
+  xác minh ref vừa tạo, gọi CI đúng SHA và giữ biên bản Draft PR khi CI chưa rõ kết quả.
+- Kiểm LaunchAgent và đọc GitHub thật. Chạy pilot verify từ hàng đợi và hồi quy về scope,
+  restart, thứ tự công việc, chống trùng và tự dừng. [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+
 ## 2026-12-07 — Hoàn thiện lệnh Telegram và nhận Issue theo project
 
 - Bổ sung `/help`, `/tasks`, câu lệnh tiếng Việt và báo cáo từ dữ liệu job đã lưu. Sau `/stop`,

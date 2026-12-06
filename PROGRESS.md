@@ -1,5 +1,19 @@
 # Tiến độ AIBotManh
 
+## Autonomous Development theo đợt (2026-12-07)
+
+- Controller đọc checklist trên `main` và chỉ đề xuất Issue chưa nhận có mã nhiệm vụ rõ ràng.
+  Mỗi lần duyệt trên Telegram cố định tối đa ba Issue trong 24 giờ. Phụ thuộc, phiên bản Issue,
+  phạm vi và SHA được kiểm lại trước khi gửi. Local Bridge và Coding Agent chặn claim trùng
+  trong cùng cơ sở dữ liệu. Controller tự dừng khi checklist và CI đúng SHA `main` đều đạt.
+- Publisher đối chiếu SHA sau tạo branch và dispatch CI cho ứng viên. Các kết quả CI được ghép
+  theo nhánh và SHA. Owner vẫn review Draft PR trước tích hợp.
+- LaunchAgent thật đang chạy, Telegram đã nhận lệnh tiếng Việt qua token Keychain. Pilot đọc
+  checklist GitHub thật thấy 18 ô mở, không thấy Issue đủ điều kiện, và chạy thành công lượt
+  verify đã duyệt trên bản sao `3596ac8`. Lượt model và Draft PR do controller tạo vẫn chờ API
+  local, credential coding và một Issue chưa được dành cho Codex. 211/212 regression,
+  36 HTTP và 51 Chrome đạt. [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+
 ## Lệnh Telegram, nhận Issue và vận hành trên Mac (2026-12-07)
 
 - `/help` và `/tasks` đã có phản hồi. Chín lệnh và năm câu mẫu tiếng Việt đọc dữ liệu

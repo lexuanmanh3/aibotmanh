@@ -1,5 +1,20 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Autonomous Development theo checklist (2026-12-07)
+
+- Mac/Python 3.14.10 chạy **212 regression**, **211 đạt** và **1 bỏ qua** do thiếu PostgreSQL
+  fixture. **36 HTTP smoke**, **51 Chrome**, pip check, quét repository, kiểm YAML và
+  `git diff --check` đạt. Reviewer độc lập chạy 46 kiểm thử tập trung và kiểm claim SQLite
+  khi hai đầu gọi đồng thời.
+- Đọc checklist tại SHA `3596ac8` từ GitHub thật. Có 18 ô mở và hai Issue mở đều đánh dấu
+  `[Codex]`. Controller chuẩn bị đợt không tìm thấy Issue phù hợp. Pilot queue verify được
+  duyệt riêng, chạy từ trạng thái SQLite và kiểm repository, regression, HTTP trên bản sao
+  Git sạch của cùng SHA. Kết quả lưu `verified` và `repository_scan_regression_http_pass`.
+- Đã quan sát LaunchAgent thật giữ khóa controller và polling từ Keychain. Telegram ghi nhận
+  phản hồi `/progress`. Ở lần đối chiếu, API local cổng 8000 chưa nghe, chưa có credential
+  coding trong môi trường kiểm thử và chưa có lượt workflow coding trên GitHub. Lượt sinh mã,
+  phát hành Draft PR và dispatch CI ứng viên chưa được nghiệm thu live.
+
 ## Lệnh Telegram, nhận Issue và launchd (2026-12-07)
 
 - Python 3.14.10 trên Mac chạy **210 regression**, gồm **209 đạt** và **1 bỏ qua** do thiếu

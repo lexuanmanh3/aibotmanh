@@ -191,9 +191,13 @@ def publish():
     branch='bot/coding-'+value['request_id']
     # Create only. An existing branch is a conflict, never force-update or delete it.
     github('POST','/git/refs',{'ref':'refs/heads/'+branch,'sha':new['sha']})
+    if github('GET','/git/ref/heads/'+branch)['object']['sha']!=new['sha']:
+        raise ValueError('Published branch does not match the validated commit')
     pr=github('POST','/pulls',{'title':'Coding proposal '+value['request_id'][:8],'head':branch,'base':'main','draft':True,
         'body':'Owner-requested coding proposal. Baseline/candidate regression, HTTP and browser checks ran in a separate runner. Review the actual diff before merging.\n\nValidated content SHA256: `'+fingerprint+'`\n\nNo automatic merge or deployment.'})
     print('Draft PR: https://github.com/'+REPOSITORY+'/pull/'+str(pr['number']))
+    github('POST','/actions/workflows/ci.yml/dispatches',{'ref':branch,'inputs':{
+        'coding_id':value['request_id'],'candidate_sha':new['sha']}})
 
 
 if __name__=='__main__':

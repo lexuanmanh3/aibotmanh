@@ -7,6 +7,7 @@ import re
 
 REPOSITORY='lexuanmanh3/aibotmanh'
 WORKFLOW='coding-agent.yml'
+CONTROLLER_LABEL='aibotmanh-controller-ready'
 MAX_RESULT_BYTES=24000
 DENY_NAMES={'agents.md','agents.override.md','skill.md','__init__.py'}
 DENY_PREFIXES=('aibotmanh/coding','aibotmanh/dev_','scripts/','.github/','.agents/','data/','backups/')
@@ -28,7 +29,9 @@ def safe_path(value):
     if path.is_absolute() or any(part in ('','.','..') or part.startswith('.') or part.endswith('.') or part.lower().split('.')[0] in ('con','prn','aux','nul',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))) for part in value.split('/')):
         raise ValueError('Unsafe coding path')
     lowered=value.lower()
-    if lowered.startswith(DENY_PREFIXES) or path.name.lower() in DENY_NAMES:
+    if lowered.startswith(DENY_PREFIXES) or path.name.lower() in DENY_NAMES or lowered in {
+        'docs/master_tasks.md', 'aibotmanh/issue_bridge.py',
+    }:
         raise ValueError('Protected coding path')
     if value not in ('index.html','README.md') and not lowered.startswith(('aibotmanh/','web/','tests/test_','docs/')):
         raise ValueError('Path outside coding scope')

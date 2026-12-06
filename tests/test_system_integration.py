@@ -321,6 +321,29 @@ class SystemIntegrationTests(TestCase):
             gateway.assert_not_called()
         self.assertEqual(self.client.get(endpoint).json()['receipts'], [])
 
+    def test_bridge_and_coding_share_exclusive_issue_claim_in_both_orders(self):
+        endpoint = '/api/local-bridge' + self.query
+        poll_path = '/api/local-bridge/poll' + self.query
+        self.client.put(endpoint, json={'mode': 'running'})
+        self.client.put('/api/coding/settings' + self.query, json={'enabled': True})
+
+        def coding(issue):
+            return self.client.post('/api/coding/tasks' + self.query,
+                                    headers={'Idempotency-Key': f'dev-controller:issue:{issue}'},
+                                    json={'instruction': 'FIXTURE ordinary code change', 'paths': ['web/app.js'],
+                                          'expected_base': 'a' * 40})
+
+        with patch.dict('os.environ', {'CODING_GITHUB_TOKEN': 'Fixture only'}), \
+                patch('aibotmanh.coding.GithubCoding.request', return_value={'commit': {'sha': 'a' * 40}}):
+            with patch('aibotmanh.issue_bridge._github_issues', return_value=[self.issue(201)]):
+                self.assertEqual(self.client.post(poll_path, json={}).json()['imported'], 1)
+            self.assertEqual(coding(201).status_code, 409)
+            self.assertEqual(coding(202).json()['status'], 'dispatched')
+            dual = self.issue(203, labels=[{'name': LABEL}, {'name': 'AIBotManh-Controller-Ready'}])
+            with patch('aibotmanh.issue_bridge._github_issues', return_value=[self.issue(202), dual]):
+                result = self.client.post(poll_path, json={}).json()
+                self.assertEqual((result['imported'], result['duplicates'], result['ignored']), (0, 1, 1))
+
     def test_v10_upgrade_is_idempotent_and_backup_preserves_plan_data(self):
         with connect(self.path) as db:
             for table in ('agent_workflows', 'agent_workflow_results', 'issue_bridge_controls', 'issue_bridge_receipts'):

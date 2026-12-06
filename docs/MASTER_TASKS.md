@@ -56,9 +56,12 @@ Bằng chứng nhánh tích hợp: **159 regression / 36 HTTP / 38 Chrome** qua,
 - [x] Kiểm bằng fixture chín lệnh Telegram, câu tiếng Việt, chuyển chế độ từ chat riêng,
   giữ state cũ, tự nhận Issue theo project và duyệt đúng SHA. Đã kiểm plist chạy nền
   bằng `plutil` trên Mac. [Báo cáo kiểm thử](TEST_REPORT.md)
-- [ ] Telegram live, LaunchAgent đang chạy, coding live và nghiệm thu Antigravity. Phải có
-  token của bot đã liên kết nạp được từ Keychain, runner đã duyệt và Issue đúng phạm vi.
-  [Hướng dẫn](DEVELOPMENT_CONTROLLER.md)
+- [x] Telegram live trên LaunchAgent macOS. Controller đang polling bằng token Keychain và đã
+  ghi nhận phản hồi lệnh tiếng Việt. [Hướng dẫn](DEVELOPMENT_CONTROLLER.md)
+- [x] Kiểm theo fixture luồng Autonomous Development gồm phê duyệt theo đợt, phụ thuộc,
+  không claim trùng với Local Bridge, đối soát CI và tự dừng khi checklist/CI đạt.
+- [ ] Coding live từ Issue đến Draft PR và CI ứng viên. Cần runtime API, credential coding và
+  Issue đúng phạm vi. Nghiệm thu Antigravity không nằm trong lượt dùng GitHub Codex này.
 
 ### C01 — Coding agent bổ sung theo yêu cầu owner (P1)
 
