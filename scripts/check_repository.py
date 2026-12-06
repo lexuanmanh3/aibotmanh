@@ -12,6 +12,7 @@ PATTERNS = {
     "provider_api_key": re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}"),
     "aws_access_key": re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    "telegram_bot_token": re.compile(r"\b[0-9]{6,16}:[A-Za-z0-9_-]{30,100}\b"),
     "github_token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b"),
 }
 

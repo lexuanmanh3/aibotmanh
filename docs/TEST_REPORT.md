@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Development Controller (2026-12-06)
+
+- Controller chạy một pilot end-to-end trên bản sao Git sạch của `main` `8d8d9db`, đối chiếu
+  SHA qua GitHub thật. Repository scan, regression và Uvicorn HTTP smoke kết thúc thành công.
+  Quyết định pilot nhập qua điều khiển local.
+- Mac chạy **196 regression** gồm **195 đạt, 1 bỏ qua** do chưa cấp PostgreSQL fixture cho
+  đợt kiểm này, và **36 HTTP smoke** đạt. Kiểm Telegram bằng fixture cho phép/deny đúng cả ID
+  user và chat, hết hạn, replay, và khôi phục từ state. Kiểm Coding Agent fixture chống
+  dispatch lệch base, nhận trùng Issue, dùng receipt thay vì gọi lại POST và CI đúng head SHA.
+- Đã đọc hai Issue mở và xác minh CI `47671238941` của baseline. Telegram bot thật,
+  Antigravity, workflow coding live và kích hoạt launchd còn chờ điều kiện vận hành.
+
 ## Google Sheets cho AI Chat (2026-12-06)
 
 - Mac qua **188 regression**, **36 HTTP smoke** và **51 kiểm tra Chrome**. Chrome chạy qua

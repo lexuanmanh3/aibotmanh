@@ -64,21 +64,33 @@ class CodingService:
             db.execute('INSERT INTO coding_settings VALUES(?,?,?) ON CONFLICT(project_id) DO UPDATE SET enabled=excluded.enabled,daily_limit=excluded.daily_limit',(project_id,int(enabled),daily_limit))
             return settings(db,project_id)
 
-    def create(self,project_id,instruction,paths,key):
+    def create(self,project_id,instruction,paths,key, *, expected_base=None):
         reject_secrets(instruction+'\n'+'\n'.join(paths)+'\n'+(key or ''))
         try:
             request_data({'request_id':'0'*32,'base_sha':'0'*40,'instruction':instruction,'paths':paths})
         except ValueError:raise HTTPException(422,'Coding paths must be exact allowed source files; workflow/config/secret/controller files are protected') from None
         if not key or not 1<=len(key)<=128:raise HTTPException(422,'Idempotency-Key is required')
         import hashlib
-        payload_hash=hashlib.sha256(json.dumps([instruction,paths],ensure_ascii=False).encode()).hexdigest()
+        identity = [instruction, paths] if expected_base is None else [instruction, paths, expected_base]
+        payload_hash=hashlib.sha256(json.dumps(identity,ensure_ascii=False).encode()).hexdigest()
         run_id=secrets.token_hex(16);now=time.time()
         with connect(self.path) as db:
             db.execute('BEGIN IMMEDIATE');project_exists(db,project_id)
+            if key.startswith('dev-controller:'):
+                if not re.fullmatch(r'dev-controller:issue:[1-9][0-9]{0,9}',key) or expected_base is None:
+                    raise HTTPException(422,'A controller request needs its issue key and approved base SHA')
+                if db.execute('SELECT 1 FROM coding_runs WHERE idempotency_key=? AND project_id<>?',
+                              (key,project_id)).fetchone():
+                    raise HTTPException(409,'Development Controller Issue already belongs to another project')
             existing=db.execute('SELECT * FROM coding_runs WHERE project_id=? AND idempotency_key=?',(project_id,key)).fetchone()
             if existing:
                 if existing['payload_hash']!=payload_hash:raise HTTPException(409,'Idempotency key reused with different coding request')
                 return self.public(existing)
+            active = db.execute("""SELECT 1 FROM coding_runs WHERE status IN
+                  ('preparing','dispatching','dispatched','dispatch_unknown','queued','in_progress','waiting','pending','requested')
+                  AND (?=1 OR idempotency_key LIKE 'dev-controller:%') LIMIT 1""", (int(expected_base is not None),)).fetchone()
+            if active:
+                raise HTTPException(409, 'An active Development Controller or Coding Agent run already exists')
             config=settings(db,project_id)
             if not config['enabled']:raise HTTPException(403,'Coding is disabled; owner must explicitly enable it')
             if not config['credential_configured']:raise HTTPException(503,'Configure CODING_GITHUB_TOKEN outside repository; GitHub Actions also needs its API secret/model variable')
@@ -90,6 +102,9 @@ class CodingService:
         try:
             branch=self.remote.request('GET','/branches/main')
             base_sha=branch['commit']['sha']
+            if expected_base is not None and base_sha != expected_base:
+                self._update(run_id,project_id,'blocked_ref_changed')
+                return self.get(run_id,project_id)
             payload=request_data({'request_id':run_id,'base_sha':base_sha,'instruction':instruction,'paths':paths})
             with connect(self.path) as db:
                 db.execute('BEGIN IMMEDIATE')
@@ -119,6 +134,14 @@ class CodingService:
         with connect(self.path) as db:
             row=db.execute('SELECT * FROM coding_runs WHERE id=? AND project_id=?',(run_id,project_id)).fetchone()
             if not row:raise HTTPException(404,'Coding run not found in project')
+            return self.public(row)
+
+    def controller_issue(self, issue, project_id):
+        with connect(self.path) as db:
+            row = db.execute('SELECT * FROM coding_runs WHERE project_id=? AND idempotency_key=?',
+                             (project_id, f'dev-controller:issue:{issue}')).fetchone()
+            if not row:
+                raise HTTPException(404, 'No Development Controller receipt for this Issue in the project')
             return self.public(row)
 
     def refresh(self,run_id,project_id):

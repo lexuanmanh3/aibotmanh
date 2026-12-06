@@ -1,0 +1,281 @@
+"""Durable operator state for the standalone development controller."""
+
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import time
+
+
+class ControlError(RuntimeError):
+    pass
+
+
+MODES = {'paused', 'running', 'stopped'}
+PENDING = ('approved', 'awaiting_approval')
+APPROVAL_SECONDS = 900
+RUN_BUDGET = 8
+REPOSITORY = 'lexuanmanh3/aibotmanh'
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+
+
+def digest(value):
+    return hashlib.sha256(canonical(value).encode()).hexdigest()
+
+
+class State:
+    def __init__(self, directory, repository_root):
+        self.directory = Path(directory).expanduser().absolute()
+        root = Path(repository_root).resolve()
+        if self.directory.resolve().is_relative_to(root) or self.directory.is_symlink():
+            raise ControlError('Thư mục controller phải nằm ngoài repository và có quyền riêng.')
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        stat = self.directory.stat()
+        if os.name == 'posix' and (stat.st_uid != os.getuid() or stat.st_mode & 0o077):
+            raise ControlError('Chỉ tài khoản chạy controller được truy cập thư mục trạng thái (chmod 700).')
+        self.path = self.directory / 'controller.sqlite3'
+        if self.path.is_symlink() or (self.path.exists() and not self.path.is_file()):
+            raise ControlError('State controller phải là file thường.')
+        with self.db() as db:
+            db.executescript("""
+              CREATE TABLE IF NOT EXISTS control (
+                  id INTEGER PRIMARY KEY CHECK(id=1), mode TEXT NOT NULL,
+                  heartbeat REAL, owner_user INTEGER, owner_chat INTEGER, bot_id INTEGER,
+                  offset INTEGER NOT NULL DEFAULT 0
+              );
+              INSERT OR IGNORE INTO control(id,mode) VALUES (1,'paused');
+              CREATE TABLE IF NOT EXISTS jobs (
+                  id TEXT PRIMARY KEY, action TEXT NOT NULL, scope TEXT NOT NULL, base_sha TEXT NOT NULL,
+                  fingerprint TEXT NOT NULL, state TEXT NOT NULL, expires_at REAL NOT NULL,
+                  created_at REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+                  claimed_at REAL, run_token TEXT, evidence TEXT NOT NULL DEFAULT '', remote_run_id TEXT,
+                  issue INTEGER, announced INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0
+              );
+              CREATE TABLE IF NOT EXISTS events (
+                  id INTEGER PRIMARY KEY, at REAL NOT NULL, code TEXT NOT NULL, job_id TEXT
+              );
+            """)
+        if os.name == 'posix':
+            self.path.chmod(0o600)
+
+    @contextmanager
+    def db(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        db.row_factory = sqlite3.Row
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    @staticmethod
+    def event(db, code, job_id=None):
+        db.execute('INSERT INTO events(at,code,job_id) VALUES(?,?,?)', (time.time(), code, job_id))
+
+    def control(self):
+        with self.db() as db:
+            return dict(db.execute('SELECT * FROM control WHERE id=1').fetchone())
+
+    def pair(self, bot_id, user_id, chat_id, offset):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('''UPDATE control SET mode='paused',owner_user=?,owner_chat=?,bot_id=?,offset=?
+                          WHERE id=1''', (user_id, chat_id, bot_id, offset))
+            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved')""")
+            self.event(db, 'telegram_paired')
+
+    def mode(self, value):
+        if value not in MODES:
+            raise ControlError('Trạng thái controller không hợp lệ.')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            self._set_mode(db, value)
+
+    def _set_mode(self, db, value):
+        db.execute('UPDATE control SET mode=? WHERE id=1', (value,))
+        if value == 'stopped':
+            db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved')""")
+        self.event(db, 'mode_' + value)
+
+    def beat(self):
+        with self.db() as db:
+            db.execute('UPDATE control SET heartbeat=? WHERE id=1', (time.time(),))
+
+    def queue(self, action, base_sha, scope, *, issue=None):
+        if action not in {'verify', 'coding'} or not re.fullmatch(r'[0-9a-f]{40}', base_sha):
+            raise ControlError('Cần loại tác vụ đã hỗ trợ và SHA Git đầy đủ.')
+        if action == 'coding' and (type(issue) is not int or issue <= 0):
+            raise ControlError('Tác vụ coding phải gắn một GitHub Issue.')
+        fingerprint = digest([REPOSITORY, action, base_sha, scope, issue])
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            control = db.execute('SELECT mode FROM control').fetchone()
+            if control['mode'] == 'stopped':
+                raise ControlError('Controller đã dừng. Hãy tiếp tục trước khi thêm công việc.')
+            db.execute("UPDATE jobs SET state='expired' WHERE expires_at<=? AND state IN ('awaiting_approval','approved')",
+                       (time.time(),))
+            same = db.execute('SELECT * FROM jobs WHERE fingerprint=? ORDER BY created_at DESC LIMIT 1',
+                              (fingerprint,)).fetchone()
+            if same:
+                can_request_again = same['state'] in {'expired','rejected'} or (
+                    action == 'verify' and same['state'] in {'failed','interrupted','stale','blocked'})
+                if not can_request_again:
+                    return dict(same)
+            if issue and db.execute("""SELECT 1 FROM jobs WHERE issue=?
+                              AND state NOT IN ('stale','rejected','expired') LIMIT 1""", (issue,)).fetchone():
+                raise ControlError('Issue đã có yêu cầu hoạt động hoặc đã dispatch trong controller.')
+            for dependency in scope.get('after', []):
+                if not db.execute('SELECT 1 FROM jobs WHERE id=?', (dependency,)).fetchone():
+                    raise ControlError('Không tìm thấy công việc phụ thuộc.')
+            now = time.time()
+            job_id = secrets.token_hex(16)
+            db.execute('''INSERT INTO jobs(id,action,scope,base_sha,fingerprint,state,expires_at,created_at,issue)
+                          VALUES(?,?,?,?,?,'awaiting_approval',?,?,?)''',
+                       (job_id, action, canonical(scope), base_sha, fingerprint, now + APPROVAL_SECONDS, now, issue))
+            self.event(db, 'approval_requested', job_id)
+            return dict(db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone())
+
+    def _decide(self, db, job_id, decision, expected=None):
+        job = db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
+        if (not job or decision not in {'approved', 'rejected'} or job['state'] != 'awaiting_approval'
+                or job['expires_at'] <= time.time() or job['announced'] != 1 and expected is None
+                or expected is not None and expected != job['fingerprint']):
+            return False
+        db.execute('UPDATE jobs SET state=? WHERE id=?', (decision, job_id))
+        self.event(db, decision, job_id)
+        return True
+
+    def decide_local(self, job_id, fingerprint, decision):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            return self._decide(db, job_id, decision, fingerprint)
+
+    def telegram(self, update_id, user_id, chat_id, *, mode=None, decision=None):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            control = db.execute('SELECT * FROM control WHERE id=1').fetchone()
+            if type(update_id) is not int or update_id < control['offset'] or update_id >= 2**63 - 1:
+                return 'duplicate'
+            db.execute('UPDATE control SET offset=? WHERE id=1', (update_id + 1,))
+            if type(user_id) is not int or type(chat_id) is not int or user_id != control['owner_user'] or chat_id != control['owner_chat']:
+                return 'denied'
+            if mode in MODES:
+                self._set_mode(db, mode)
+            if decision:
+                return 'accepted' if self._decide(db, *decision) else 'expired_or_used'
+            return 'accepted'
+
+    def pending_notice(self):
+        with self.db() as db:
+            row = db.execute('''SELECT * FROM jobs WHERE state='awaiting_approval' AND announced=0
+                                AND expires_at>? ORDER BY created_at LIMIT 1''', (time.time(),)).fetchone()
+            return dict(row) if row else None
+
+    def mark_announced(self, job_id):
+        with self.db() as db:
+            db.execute('UPDATE jobs SET announced=1 WHERE id=?', (job_id,))
+
+    def claim(self):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            now = time.time()
+            db.execute("""UPDATE jobs SET state='expired' WHERE expires_at<=?
+                          AND state IN ('awaiting_approval','approved')""", (now,))
+            if db.execute('SELECT mode FROM control').fetchone()['mode'] != 'running':
+                return None
+            if db.execute("""SELECT 1 FROM jobs WHERE state IN
+                             ('running','remote_pending','dispatch_unknown','waiting_ci','review_required') LIMIT 1""").fetchone():
+                return None
+            count = db.execute("SELECT count(*) FROM events WHERE code='claimed' AND at>?", (now - 86400,)).fetchone()[0]
+            if count >= RUN_BUDGET:
+                return None
+            rows = db.execute("SELECT * FROM jobs WHERE state='approved' ORDER BY created_at")
+            row = next((job for job in rows if all(
+                db.execute("SELECT 1 FROM jobs WHERE id=? AND state IN ('verified','reviewed')", (dependency,)).fetchone()
+                for dependency in json.loads(job['scope']).get('after', [])
+            )), None)
+            if not row:
+                return None
+            run_token = secrets.token_hex(16)
+            db.execute("""UPDATE jobs SET state='running',run_token=?,attempts=attempts+1,
+                          claimed_at=? WHERE id=?""", (run_token, now, row['id']))
+            self.event(db, 'claimed', row['id'])
+            return {**dict(row), 'run_token': run_token, 'attempts': row['attempts'] + 1}
+
+    def finish(self, job, status, evidence=''):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('''UPDATE jobs SET state=?,evidence=?,run_token=NULL,remote_run_id=? WHERE id=?
+                             AND run_token=? AND state='running' ''',
+                          (status, evidence, evidence if status == 'remote_pending' else None,
+                           job['id'], job['run_token'])).rowcount:
+                self.event(db, status, job['id'])
+
+    def remote_job(self):
+        with self.db() as db:
+            row = db.execute("""SELECT * FROM jobs WHERE state IN
+                ('remote_pending','waiting_ci','review_required','dispatch_unknown') ORDER BY created_at LIMIT 1""").fetchone()
+            return dict(row) if row else None
+
+    def remote_transition(self, job, status, evidence):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            remote_id = evidence if status == 'remote_pending' else job['remote_run_id']
+            if db.execute('UPDATE jobs SET state=?,evidence=?,reported=0,remote_run_id=? WHERE id=? AND state=? AND evidence=?',
+                          (status, evidence, remote_id, job['id'], job['state'], job['evidence'])).rowcount:
+                self.event(db, status, job['id'])
+
+    def pending_report(self):
+        with self.db() as db:
+            row = db.execute("""SELECT id,action,base_sha,state,evidence FROM jobs
+                WHERE reported=0 AND state NOT IN ('awaiting_approval','approved','running','remote_pending','waiting_ci')
+                ORDER BY created_at LIMIT 1""").fetchone()
+            return dict(row) if row else None
+
+    def mark_reported(self, job):
+        with self.db() as db:
+            db.execute('UPDATE jobs SET reported=1 WHERE id=? AND state=? AND evidence=?',
+                       (job['id'],job['state'],job['evidence']))
+
+    def recover(self):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            jobs = db.execute("SELECT * FROM jobs WHERE state='running'").fetchall()
+            for job in jobs:
+                if job['action'] == 'coding':
+                    status = 'dispatch_unknown'
+                elif job['attempts'] < 2 and job['expires_at'] > time.time():
+                    status = 'approved'
+                else:
+                    status = 'interrupted'
+                db.execute('UPDATE jobs SET state=?,run_token=NULL WHERE id=?', (status, job['id']))
+                self.event(db, 'recovered_' + status, job['id'])
+
+    def status(self):
+        with self.db() as db:
+            row = db.execute('SELECT mode,heartbeat FROM control WHERE id=1').fetchone()
+            counts = {item['state']: item['total'] for item in db.execute('SELECT state,count(*) total FROM jobs GROUP BY state')}
+            jobs = [dict(item) for item in db.execute('''SELECT id,action,base_sha,state,evidence,issue
+                    FROM jobs ORDER BY created_at DESC LIMIT 6''')]
+            return {**dict(row), 'counts': counts, 'recent': jobs}
+
+
+@contextmanager
+def controller_lock(state):
+    if os.name != 'posix':
+        raise ControlError('Tiến trình nền controller hiện hỗ trợ macOS và POSIX.')
+    import fcntl
+    fd = os.open(state.directory / 'controller.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'wb') as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ControlError('Controller đang chạy trong một tiến trình khác.') from None
+        yield

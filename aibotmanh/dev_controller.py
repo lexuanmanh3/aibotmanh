@@ -1,0 +1,377 @@
+"""Standalone controller orchestration. All external write paths are explicit."""
+
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import build_opener, ProxyHandler, Request
+
+from aibotmanh.coding_contract import request_data
+from aibotmanh.dev_control_state import ControlError, REPOSITORY, controller_lock, digest
+from aibotmanh.dev_telegram import deliver_notice, handle_update
+from aibotmanh.oauth_http import json_response, request as https_request
+from aibotmanh.providers import NoRedirect, ProviderError
+from aibotmanh.sensitive import reject_secrets
+
+
+OWNER_GITHUB_ID = 121114933
+CODING_LABEL = 'aibotmanh-controller-ready'
+SHA = r'[a-f0-9]{40}'
+APP_TOKEN_ENV = 'AIBOTMANH_DEV_APP_TOKEN'
+VERIFY_STEPS = (
+    ('repository', ('scripts/check_repository.py',)),
+    ('regression', ('-m', 'unittest', 'discover', '-s', 'tests')),
+    ('http', ('scripts/smoke_http.py',)),
+)
+REMOTE_INTERVAL = 30
+
+
+def git(root, *args):
+    process = subprocess.run(['git', '-C', str(root), *args], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=False,
+                             env={'PATH': os.defpath, 'GIT_CONFIG_NOSYSTEM': '1',
+                                  'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_TERMINAL_PROMPT': '0'})
+    if process.returncode or len(process.stdout) > 25_000_000:
+        raise ControlError('Không kiểm tra được bản Git của repository.')
+    return process.stdout
+
+
+def repository_sha(root):
+    top = Path(os.fsdecode(git(root, 'rev-parse', '--show-toplevel').strip())).resolve()
+    if root.resolve() != top:
+        raise ControlError('Chạy controller từ repository AIBotManh đã cấu hình.')
+    sha = git(root, 'rev-parse', 'HEAD').decode('ascii').strip()
+    if not re.fullmatch(SHA, sha):
+        raise ControlError('Git HEAD không hợp lệ.')
+    return sha
+
+
+def _verification_process(args, cwd, env, stop, timeout, pulse):
+    with subprocess.Popen(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) as child:
+        deadline = time.monotonic() + timeout
+        next_beat = 0
+        try:
+            while child.poll() is None:
+                if time.monotonic() >= next_beat:
+                    pulse()
+                    next_beat = time.monotonic() + 1
+                if stop() or time.monotonic() >= deadline:
+                    return 'stopped' if stop() else 'timeout'
+                time.sleep(0.15)
+            return 'pass' if child.returncode == 0 else 'fail'
+        finally:
+            if child.poll() is None:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                child.wait(timeout=5)
+
+
+def verify(root, state, job, stop):
+    if repository_sha(root) != job['base_sha']:
+        return 'stale', 'local_head_changed'
+    if git(root, 'status', '--porcelain'):
+        return 'blocked', 'local_worktree_dirty'
+    if github_read('/branches/main').get('commit', {}).get('sha') != job['base_sha']:
+        return 'blocked', 'baseline_is_not_official_main'
+    with tempfile.TemporaryDirectory(prefix='verify-', dir=state.directory) as temporary:
+        snapshot = Path(temporary)
+        archive = git(root, 'archive', '--format=tar', job['base_sha'])
+        with tarfile.open(fileobj=io.BytesIO(archive)) as bundle:
+            members = bundle.getmembers()
+            if any(not (member.isfile() or member.isdir()) for member in members):
+                return 'blocked', 'snapshot_contains_links_or_special_files'
+            bundle.extractall(snapshot, filter='data')
+        git(snapshot, 'init', '--quiet')
+        # The source scan uses ordinary git ignore rules and excludes its transient reports.
+        env = {'PATH': os.defpath, 'HOME': temporary, 'TMPDIR': temporary,
+               'PYTHONIOENCODING': 'utf-8', 'PYTHONDONTWRITEBYTECODE': '1',
+               'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
+        for name, args in VERIFY_STEPS:
+            result = _verification_process([sys.executable, *args], snapshot, env, stop, 180, state.beat)
+            if result != 'pass':
+                return ('interrupted' if result == 'stopped' else 'failed'), name + '_' + result
+    if repository_sha(root) != job['base_sha']:
+        return 'stale', 'local_head_changed_during_checks'
+    return 'verified', 'repository_scan_regression_http_pass'
+
+
+def github_read(path):
+    try:
+        return json_response('https://api.github.com/repos/' + REPOSITORY + path,
+                             {'Accept': 'application/vnd.github+json', 'User-Agent': 'AIBotManh-Dev-Controller'},
+                             timeout=10, limit=1000000)
+    except ProviderError:
+        raise ControlError('Không đọc được GitHub repository chính thức.') from None
+
+
+def qualified_issue(issue):
+    if type(issue) is not int or not 1 <= issue <= 2**31 - 1:
+        raise ControlError('Issue number không hợp lệ.')
+    item = github_read('/issues/' + str(issue))
+    labels = item.get('labels') if isinstance(item, dict) else None
+    author = item.get('user') if isinstance(item, dict) else None
+    if (not isinstance(labels, list) or not isinstance(author, dict)
+            or item.get('number') != issue or item.get('state') != 'open' or 'pull_request' in item
+            or author.get('id') != OWNER_GITHUB_ID or item.get('assignee') is not None
+            or item.get('comments') != 0 or any(label.get('name') == 'aibotmanh-ready'
+                                               for label in labels if isinstance(label, dict))
+            or not any(label.get('name') == CODING_LABEL for label in labels if isinstance(label, dict))):
+        raise ControlError('Issue cần owner tạo, mở, chưa được nhận và có nhãn controller riêng.')
+    return digest([item.get('title'), item.get('body'), item.get('updated_at')])
+
+
+def coding_scope(root, project, issue, instruction, paths):
+    if type(project) is not int or not 1 <= project <= 2**63 - 1:
+        raise ControlError('Project ID không hợp lệ.')
+    sha = repository_sha(root)
+    reject_secrets(instruction + '\n' + '\n'.join(paths))
+    try:
+        request_data({'request_id': '0' * 32, 'base_sha': sha, 'instruction': instruction, 'paths': paths})
+    except ValueError:
+        raise ControlError('Nội dung hoặc đường dẫn coding không nằm trong phạm vi Coding Agent.') from None
+    return sha, {'project_id': project, 'issue_version': qualified_issue(issue), 'instruction': instruction, 'paths': paths}
+
+
+def _local_api(port, path, *, payload=None, key=None):
+    token = os.getenv(APP_TOKEN_ENV, '')
+    if len(token) < 32 or '\n' in token or '\r' in token:
+        raise ControlError('Chưa cấu hình token owner của AIBotManh API cho controller.')
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ControlError('Cổng API local không hợp lệ.')
+    headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}
+    if key:
+        headers['Idempotency-Key'] = key
+    request = Request(f'http://127.0.0.1:{port}/api/' + path,
+                      headers=headers, data=None if payload is None else json.dumps(payload).encode())
+    try:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=52) as reply:
+            raw = reply.read(512001)
+        if len(raw) > 512000:
+            raise ValueError()
+        return json.loads(raw)
+    except HTTPError as error:
+        status = error.code
+        error.close()
+        raise ControlError('local_api_http_' + str(status)) from None
+    except (ValueError, URLError, OSError):
+        raise ControlError('local_api_response_unknown') from None
+
+
+def submit_coding(root, port, job, state):
+    scope = json.loads(job['scope'])
+    if repository_sha(root) != job['base_sha']:
+        return 'stale', 'local_head_changed'
+    if qualified_issue(job['issue']) != scope['issue_version']:
+        return 'stale', 'github_issue_changed'
+    branch = github_read('/branches/main')
+    if branch.get('commit', {}).get('sha') != job['base_sha']:
+        return 'stale', 'github_main_changed'
+    project = scope['project_id']
+    try:
+        latest = _local_api(port, f'coding/tasks?project_id={project}&limit=100')
+    except ControlError:
+        return 'blocked', 'coding_api_unavailable'
+    if not isinstance(latest, list) or any(not isinstance(run, dict) or run.get('status') in {
+        'preparing', 'dispatching', 'dispatched', 'dispatch_unknown', 'queued', 'in_progress',
+        'waiting', 'pending', 'requested',
+    } for run in latest):
+        return 'blocked', 'another_coding_worker_active'
+    if state.control()['mode'] != 'running' or time.time() >= job['expires_at']:
+        return 'interrupted', 'paused_before_dispatch'
+    try:
+        receipt = _local_api(port, f'coding/tasks?project_id={project}', payload={
+            'instruction': scope['instruction'], 'paths': scope['paths'], 'expected_base': job['base_sha'],
+        }, key=f"dev-controller:issue:{job['issue']}")
+    except ControlError as error:
+        reason = str(error)
+        if reason == 'local_api_response_unknown' or reason.startswith('local_api_http_5'):
+            return 'dispatch_unknown', 'coding_dispatch_outcome_unknown'
+        return 'blocked', 'coding_api_rejected'
+    run_id = receipt.get('id') if isinstance(receipt, dict) else None
+    if not isinstance(run_id, str) or not re.fullmatch(r'[a-f0-9]{32}', run_id):
+        return 'dispatch_unknown', 'coding_receipt_missing'
+    if receipt.get('status') in {'dispatched', 'dispatching', 'dispatch_unknown'}:
+        return 'remote_pending', run_id
+    return 'blocked', 'coding_pipeline_blocked'
+
+
+def reconcile(state, port, job):
+    scope = json.loads(job['scope'])
+    if job['state'] == 'dispatch_unknown' and not job['remote_run_id']:
+        receipt = _local_api(port, f"coding/controller-issues/{job['issue']}?project_id={scope['project_id']}")
+        if not isinstance(receipt, dict) or receipt.get('status') in {'preparing', 'dispatching'}:
+            return
+        if receipt.get('status') in {'blocked', 'blocked_ref_changed'}:
+            state.remote_transition(job, 'blocked', 'recovered_pre_dispatch_failure')
+            return
+        run_id = receipt.get('id')
+        if (isinstance(run_id, str) and re.fullmatch(r'[a-f0-9]{32}', run_id)
+                and receipt.get('base_sha') == job['base_sha'] and receipt.get('instruction') == scope['instruction']
+                and receipt.get('paths') == scope['paths']):
+            state.remote_transition(job, 'remote_pending', run_id)
+        return
+    run_id = job['remote_run_id']
+    run = _local_api(port, f"coding/tasks/{run_id}/refresh?project_id={scope['project_id']}", payload={})
+    if not isinstance(run, dict) or run.get('id') != run_id or run.get('base_sha') != job['base_sha']:
+        state.remote_transition(job, 'blocked', 'remote_receipt_scope_mismatch')
+        return
+    status = run.get('status')
+    if status in {'queued', 'in_progress', 'waiting', 'pending', 'requested', 'dispatch_unknown', 'dispatched', 'dispatching'}:
+        if job['state'] != 'dispatch_unknown' and time.time() - job['claimed_at'] > 3600:
+            state.remote_transition(job, 'dispatch_unknown', 'remote_observation_timeout')
+        return
+    if status not in {'draft_pr_ready', 'pr_open'}:
+        state.remote_transition(job, 'blocked', 'draft_pr_not_verified')
+        return
+    candidate = run.get('remote', {}).get('current_pr_head_sha')
+    if not isinstance(candidate, str) or not re.fullmatch(SHA, candidate):
+        state.remote_transition(job, 'blocked', 'candidate_sha_not_verified')
+        return
+    runs = github_read(f'/actions/workflows/ci.yml/runs?head_sha={candidate}&event=pull_request&per_page=20')
+    exact = [item for item in runs.get('workflow_runs', []) if isinstance(item, dict) and item.get('head_sha') == candidate
+             and type(item.get('id')) is int]
+    latest = max(exact, key=lambda item: item['id'], default={})
+    if latest.get('status') == 'completed' and latest.get('conclusion') == 'success':
+        if job['state'] != 'review_required':
+            state.remote_transition(job, 'review_required', 'candidate_ci_pass:' + candidate)
+        elif job['evidence'] != 'candidate_ci_pass:' + candidate:
+            state.remote_transition(job, 'blocked', 'candidate_changed_after_ci')
+        elif owner_approved(run['remote'].get('pull_request_url'), candidate):
+            state.remote_transition(job, 'reviewed', 'candidate_owner_reviewed:' + candidate)
+    elif latest.get('status') == 'completed':
+        state.remote_transition(job, 'blocked', 'candidate_ci_failed:' + candidate)
+    elif time.time() - job['claimed_at'] > 3600:
+        state.remote_transition(job, 'blocked', 'candidate_ci_missing:' + candidate)
+    elif job['state'] != 'waiting_ci':
+        state.remote_transition(job, 'waiting_ci', run_id)
+
+
+def owner_approved(url, candidate):
+    if not isinstance(url, str) or not (match := re.fullmatch(
+            r'https://github\.com/' + re.escape(REPOSITORY) + r'/pull/([1-9][0-9]{0,9})', url)):
+        raise ControlError('Không xác định được Draft PR từ receipt.')
+    try:
+        path = f'https://api.github.com/repos/{REPOSITORY}/pulls/{match[1]}/reviews?per_page=100'
+        with https_request(path, {'Accept': 'application/vnd.github+json', 'User-Agent': 'AIBotManh-Dev-Controller'},
+                           timeout=10) as response:
+            raw = response.read(500001)
+            link = response.headers.get('Link', '')
+        # A later review may revoke an earlier approval. Do not qualify a partial list.
+        if len(raw) > 500000 or 'rel="next"' in link:
+            return False
+        reviews = json.loads(raw)
+        if not isinstance(reviews, list):
+            return False
+    except (ProviderError, ValueError, RecursionError):
+        raise ControlError('Chưa xác minh được review của owner trên GitHub.') from None
+    significant = [review for review in reviews if isinstance(review, dict) and type(review.get('id')) is int
+                   and isinstance(review.get('user'), dict) and review['user'].get('id') == OWNER_GITHUB_ID
+                   and review.get('state') in {'APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'}]
+    latest = max(significant, key=lambda review: review['id'], default={})
+    return latest.get('state') == 'APPROVED' and latest.get('commit_id') == candidate
+
+
+def system_summary(port, project_id):
+    try:
+        reports = _local_api(port, f'system-checks?project_id={project_id}&limit=1')
+    except ControlError:
+        return 'System Auditor: chưa truy cập được runtime local.'
+    first = reports[0] if isinstance(reports, list) and reports else None
+    state = first.get('status') if isinstance(first, dict) else None
+    labels = {'ok': 'ổn trong phạm vi đã kiểm', 'attention': 'có điểm cần xem',
+              'blocked': 'đang bị chặn', 'incomplete': 'chưa đủ dữ liệu'}
+    return 'System Auditor: ' + labels.get(state, 'chưa có báo cáo đã xác minh') + '.'
+
+
+def _worker(root, state, port, quit_flag, *, once):
+    last_remote = -REMOTE_INTERVAL
+    while not quit_flag.is_set():
+        state.beat()
+        mode = state.control()['mode']
+        if mode == 'stopped':
+            return
+        if time.monotonic() - last_remote >= REMOTE_INTERVAL:
+            last_remote = time.monotonic()
+            if job := state.remote_job():
+                try:
+                    reconcile(state, port, job)
+                except (ControlError, KeyError, TypeError, AttributeError, ValueError):
+                    pass
+        if job := state.claim():
+            try:
+                if job['action'] == 'verify':
+                    status, evidence = verify(root, state, job, lambda: quit_flag.is_set() or state.control()['mode'] == 'stopped')
+                else:
+                    status, evidence = submit_coding(root, port, job, state)
+            except (ControlError, OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError, tarfile.TarError):
+                status, evidence = 'blocked', 'controller_operation_failed'
+            state.finish(job, status, evidence)
+        if once:
+            return
+        quit_flag.wait(1)
+
+
+def run(root, state, bot=None, *, port=8000, once=False, audit_project=None):
+    with controller_lock(state):
+        state.recover()
+        quit_flag = threading.Event()
+        if once:
+            _worker(root, state, port, quit_flag, once=True)
+            return
+        owner = state.control()
+        if bot is not None:
+            configured = bot.call('getMe')
+            if not owner['bot_id'] or not isinstance(configured, dict) or configured.get('id') != owner['bot_id']:
+                raise ControlError('Chạy setup-telegram trước để liên kết đúng bot và owner.')
+        failed = threading.Event()
+
+        def work():
+            try:
+                _worker(root, state, port, quit_flag, once=False)
+            except Exception:
+                failed.set()
+
+        worker = threading.Thread(target=work)
+        worker.start()
+        try:
+            while worker.is_alive():
+                owner = state.control()
+                if owner['mode'] == 'stopped':
+                    break
+                if bot is None:
+                    quit_flag.wait(1)
+                    continue
+                try:
+                    deliver_notice(bot, state, owner['owner_chat'])
+                    if report := state.pending_report():
+                        bot.send(owner['owner_chat'], f"{report['action']} · {report['base_sha'][:12]}\n"
+                                 f"{report['state']} · {report['evidence']}")
+                        state.mark_reported(report)
+                    for update in bot.updates(owner['offset']):
+                        handle_update(bot, state, update, security_summary=lambda: system_summary(port, audit_project)
+                                      if audit_project else 'System Auditor: chưa chọn dự án.')
+                except ControlError:
+                    quit_flag.wait(5)
+        finally:
+            quit_flag.set()
+            worker.join()
+        if failed.is_set():
+            raise ControlError('Luồng xử lý controller gặp lỗi. Khởi động lại để đối soát trạng thái.')
+
+
+def runner_availability():
+    # Local presence is a diagnostic only. Candidate execution is delegated to the isolated workflow.
+    return {name: bool(shutil.which(name)) for name in ('codex', 'agy', 'launchctl')}

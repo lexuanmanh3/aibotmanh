@@ -10,6 +10,7 @@ PATTERNS = [
     re.compile(r'\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}'),
     re.compile(r'\b(?:AIza[A-Za-z0-9_-]{35}|ya29\.[A-Za-z0-9_.-]{20,}|1//[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{12,})'),
     re.compile(r'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b'),
+    re.compile(r'\b[0-9]{6,16}:[A-Za-z0-9_-]{30,100}\b'),
     re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'),
     re.compile(r'(?i)\b(?:password|api[_ -]?key|access[_ -]?token)\s*[:=]\s*[\"\x27]?[A-Za-z0-9_+/=-]{20,}'),
 ]
@@ -18,7 +19,8 @@ SECRET_NAMES = ('APP_TOKEN', 'LLM_API_KEY', 'OPENAI_API_KEY', 'CODING_GITHUB_TOK
                 'AIBOTMANH_OPENAI_API_KEY', 'AIBOTMANH_GEMINI_API_KEY', 'AIBOTMANH_OAUTH_VAULT_KEY', 'AIBOTMANH_PROVIDER_VAULT_KEY',
                 'AIBOTMANH_GOOGLE_CLIENT_SECRET', 'AIBOTMANH_BRIDGE_GITHUB_TOKEN', 'OPENCLAW_GATEWAY_TOKEN',
                 'AIBOTMANH_VILAO_API_KEY', 'VILAO_API_KEY', 'AIBOTMANH_DATABASE_URL',
-                'AIBOTMANH_POSTGRES_IMPORT_URL', 'AIBOTMANH_POSTGRES_TEST_URL')
+                'AIBOTMANH_POSTGRES_IMPORT_URL', 'AIBOTMANH_POSTGRES_TEST_URL',
+                'AIBOTMANH_DEV_APP_TOKEN', 'AIBOTMANH_DEV_TELEGRAM_TOKEN')
 
 
 def reject_secrets(text, configured=None, *, additional=()):

@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — Development Controller
+
+- Thêm tiến trình riêng có hàng đợi, heartbeat, giới hạn claim và phục hồi, CLI điều khiển,
+  Telegram xác minh owner và phê duyệt một lần theo SHA, cùng LaunchAgent cài theo xác nhận.
+- Giữ một đường dispatch qua Coding Agent. Mỗi Issue có khóa ổn định, chặn nhầm base và
+  đối soát receipt khi chưa rõ kết quả. Đọc CI và review của owner theo SHA ứng viên.
+
 ## 2026-12-06 — Đọc Google Sheets để lập kế hoạch SEO
 
 - Thêm nguồn Google Sheets chỉ đọc theo dự án. Owner nhập link tab và vùng ô, xem trước

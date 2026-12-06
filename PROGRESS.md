@@ -1,5 +1,16 @@
 # Tiến độ AIBotManh
 
+## Development Controller (2026-12-06)
+
+- Controller chạy riêng với Telegram Control Center, setup ghép cặp, hàng đợi và phê duyệt lưu
+  bền vững. Có CLI và LaunchAgent theo xác nhận. Coding dùng chung workflow GitHub hiện có.
+- Đã audit GitHub thật. Issue #3 là preflight chỉ đọc, #4 chưa mang nhãn nhận việc của
+  controller. CI baseline `8d8d9db` thành công. Pilot kiểm tra thật trên bản sao sạch của
+  commit đó đã qua repository scan, regression và HTTP smoke.
+- Telegram live và launchd chờ owner ghép bot/cấp quyền chạy. Coding live qua controller và
+  Antigravity CLI còn chờ cấu hình runner và phạm vi Issue đã duyệt. Các mục nghiệp vụ vẫn
+  theo tiêu chí nghiệm thu hiện có. [Hướng dẫn](docs/DEVELOPMENT_CONTROLLER.md)
+
 ## Đọc Google Sheets cho kế hoạch SEO tuần (2026-12-06)
 
 - Owner thêm các nguồn bằng link tab và vùng ô, kiểm tra dữ liệu qua Xem trước và chọn nguồn

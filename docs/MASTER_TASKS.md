@@ -49,6 +49,13 @@ Bằng chứng nhánh tích hợp: **159 regression / 36 HTTP / 38 Chrome** qua,
 
 ## Release discipline
 
+### Development Controller
+
+- [x] Pilot local của tiến trình riêng, CLI, phê duyệt SHA và state ngoài repo đã kiểm
+  repository scan, regression và HTTP trên baseline `8d8d9db`.
+- [ ] Telegram live, LaunchAgent đang chạy, coding live và nghiệm thu Antigravity. Phải có
+  bot owner đã liên kết, runner đã duyệt và Issue đúng phạm vi. [Hướng dẫn](DEVELOPMENT_CONTROLLER.md)
+
 ### C01 — Coding agent bổ sung theo yêu cầu owner (P1)
 
 - [x] C01a Owner/project-scoped API, default-off, quota, pause/idempotency, migration giữ Chat; contract/security regression qua.
