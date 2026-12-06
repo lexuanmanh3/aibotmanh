@@ -53,8 +53,12 @@ Bằng chứng nhánh tích hợp: **159 regression / 36 HTTP / 38 Chrome** qua,
 
 - [x] Pilot local của tiến trình riêng, CLI, phê duyệt SHA và state ngoài repo đã kiểm
   repository scan, regression và HTTP trên baseline `8d8d9db`.
+- [x] Kiểm bằng fixture chín lệnh Telegram, câu tiếng Việt, chuyển chế độ từ chat riêng,
+  giữ state cũ, tự nhận Issue theo project và duyệt đúng SHA. Đã kiểm plist chạy nền
+  bằng `plutil` trên Mac. [Báo cáo kiểm thử](TEST_REPORT.md)
 - [ ] Telegram live, LaunchAgent đang chạy, coding live và nghiệm thu Antigravity. Phải có
-  bot owner đã liên kết, runner đã duyệt và Issue đúng phạm vi. [Hướng dẫn](DEVELOPMENT_CONTROLLER.md)
+  token của bot đã liên kết nạp được từ Keychain, runner đã duyệt và Issue đúng phạm vi.
+  [Hướng dẫn](DEVELOPMENT_CONTROLLER.md)
 
 ### C01 — Coding agent bổ sung theo yêu cầu owner (P1)
 

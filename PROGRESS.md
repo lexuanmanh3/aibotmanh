@@ -1,5 +1,18 @@
 # Tiến độ AIBotManh
 
+## Lệnh Telegram, nhận Issue và vận hành trên Mac (2026-12-07)
+
+- `/help` và `/tasks` đã có phản hồi. Chín lệnh và năm câu mẫu tiếng Việt đọc dữ liệu
+  hoặc điều khiển hàng đợi theo liên kết owner. `/stop` hủy duyệt còn chờ và bot vẫn nghe
+  `/resume`. Báo cáo hiển thị số việc, kết quả kiểm tra và mã lỗi đã ghi nhận.
+- Có thể bật nhận Issue owner theo project. Workflow giữ duyệt SHA/phạm vi, quota, kiểm tra
+  ứng viên độc lập và Draft PR. Tùy chọn sửa một lượt khi bản gốc qua regression và ứng viên
+  lỗi regression. Sau review hoặc kết quả lỗi rõ ràng, controller xét việc kế tiếp.
+- Mac qua 209/210 regression, bỏ qua một PostgreSQL fixture, 36 HTTP và 51 Chrome. Đã
+  kiểm plist bằng `plutil` và đọc endpoint Issue thật, kết quả không có Issue mang nhãn.
+  LaunchAgent chưa nạp. Liên kết Telegram cũ còn lưu, lần xác minh bot mới và workflow
+  coding có model thật còn chờ nghiệm thu. [Hướng dẫn](docs/DEVELOPMENT_CONTROLLER.md)
+
 ## Khắc phục Telegram im lặng khi chạy controller (2026-12-07)
 
 - Runtime cũ đang `paused` và có heartbeat, owner đã liên kết nhưng tiến trình `run` chưa

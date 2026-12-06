@@ -68,6 +68,15 @@ class State:
                   command TEXT, outcome TEXT, error_operation TEXT, error_code TEXT, last_error_at REAL
               );
               INSERT OR IGNORE INTO telegram_health(id) VALUES(1);
+              CREATE TABLE IF NOT EXISTS intake (
+                  id INTEGER PRIMARY KEY CHECK(id=1), checked_at REAL, outcome TEXT,
+                  next_page INTEGER NOT NULL DEFAULT 1
+              );
+              INSERT OR IGNORE INTO intake(id) VALUES(1);
+              CREATE TABLE IF NOT EXISTS reconciliation (
+                  id INTEGER PRIMARY KEY CHECK(id=1), issue INTEGER, error TEXT
+              );
+              INSERT OR IGNORE INTO reconciliation(id) VALUES(1);
             """)
         if os.name == 'posix':
             self.path.chmod(0o600)
@@ -111,13 +120,45 @@ class State:
         db.execute('UPDATE control SET mode=? WHERE id=1', (value,))
         if value == 'stopped':
             db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved')""")
+            db.execute("""UPDATE jobs SET state='interrupted',evidence='stopped_during_verification',run_token=NULL
+                          WHERE state='running' AND action='verify'""")
         self.event(db, 'mode_' + value)
 
     def beat(self):
         with self.db() as db:
             db.execute('UPDATE control SET heartbeat=? WHERE id=1', (time.time(),))
 
-    def queue(self, action, base_sha, scope, *, issue=None):
+    def intake_slot(self):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("UPDATE jobs SET state='expired' WHERE expires_at<=? AND state IN ('awaiting_approval','approved')",
+                       (time.time(),))
+            if db.execute('SELECT mode FROM control').fetchone()['mode'] != 'running' or db.execute('''
+                SELECT 1 FROM jobs WHERE state IN ('awaiting_approval','approved','running','remote_pending',
+                    'waiting_ci','review_required','dispatch_unknown') LIMIT 1''').fetchone():
+                return None
+            return db.execute('SELECT next_page FROM intake').fetchone()[0]
+
+    def intake_result(self, outcome, *, next_page=None):
+        with self.db() as db:
+            db.execute('UPDATE intake SET checked_at=?,outcome=?,next_page=COALESCE(?,next_page) WHERE id=1',
+                       (time.time(), outcome, next_page))
+
+    def known_issue(self, issue):
+        with self.db() as db:
+            return bool(db.execute('SELECT 1 FROM jobs WHERE issue=? LIMIT 1', (issue,)).fetchone())
+
+    def reconcile_error(self, issue=None):
+        with self.db() as db:
+            db.execute('UPDATE reconciliation SET issue=?,error=? WHERE id=1',
+                       (issue, 'Chưa truy cập hoặc xác minh được lượt GitHub' if issue else None))
+
+    def stop_requested(self, job):
+        with self.db() as db:
+            return bool(db.execute("SELECT 1 FROM events WHERE code='mode_stopped' AND at>=? LIMIT 1",
+                                   (job['claimed_at'],)).fetchone())
+
+    def queue(self, action, base_sha, scope, *, issue=None, intake=False):
         if action not in {'verify', 'coding'} or not re.fullmatch(r'[0-9a-f]{40}', base_sha):
             raise ControlError('Cần loại tác vụ đã hỗ trợ và SHA Git đầy đủ.')
         if action == 'coding' and (type(issue) is not int or issue <= 0):
@@ -128,6 +169,10 @@ class State:
             control = db.execute('SELECT mode FROM control').fetchone()
             if control['mode'] == 'stopped':
                 raise ControlError('Controller đã dừng. Hãy tiếp tục trước khi thêm công việc.')
+            if intake and control['mode'] != 'running':
+                raise ControlError('Controller đang tạm dừng nhận Issue.')
+            if intake and (previous := db.execute('SELECT * FROM jobs WHERE issue=? LIMIT 1', (issue,)).fetchone()):
+                return dict(previous)
             db.execute("UPDATE jobs SET state='expired' WHERE expires_at<=? AND state IN ('awaiting_approval','approved')",
                        (time.time(),))
             same = db.execute('SELECT * FROM jobs WHERE fingerprint=? ORDER BY created_at DESC LIMIT 1',
@@ -253,7 +298,7 @@ class State:
             db.execute("""UPDATE jobs SET state='running',run_token=?,attempts=attempts+1,
                           claimed_at=? WHERE id=?""", (run_token, now, row['id']))
             self.event(db, 'claimed', row['id'])
-            return {**dict(row), 'run_token': run_token, 'attempts': row['attempts'] + 1}
+            return {**dict(row), 'run_token': run_token, 'attempts': row['attempts'] + 1, 'claimed_at': now}
 
     def finish(self, job, status, evidence=''):
         with self.db() as db:
@@ -280,8 +325,9 @@ class State:
 
     def pending_report(self):
         with self.db() as db:
-            row = db.execute("""SELECT id,action,base_sha,state,evidence FROM jobs
-                WHERE reported=0 AND state NOT IN ('awaiting_approval','approved','running','remote_pending','waiting_ci')
+            row = db.execute("""SELECT id,action,base_sha,state,evidence,issue FROM jobs
+                WHERE reported=0 AND (state NOT IN ('awaiting_approval','approved','running','remote_pending','waiting_ci')
+                    OR (state='waiting_ci' AND evidence LIKE 'github_ci_requires_approval:%'))
                 ORDER BY created_at LIMIT 1""").fetchone()
             return dict(row) if row else None
 
@@ -306,15 +352,24 @@ class State:
 
     def status(self):
         with self.db() as db:
+            db.execute('BEGIN')
             row = db.execute('SELECT mode,heartbeat FROM control WHERE id=1').fetchone()
-            counts = {item['state']: item['total'] for item in db.execute('SELECT state,count(*) total FROM jobs GROUP BY state')}
-            jobs = [dict(item) for item in db.execute('''SELECT id,action,base_sha,state,evidence,issue
-                    FROM jobs ORDER BY created_at DESC LIMIT 6''')]
+            counts = {item['state']: item['total'] for item in db.execute('''SELECT state,count(*) total FROM jobs
+                GROUP BY state''')}
+            def jobs(where='1', limit=6):
+                return [dict(item) for item in db.execute('''SELECT id,action,base_sha,state,evidence,issue
+                    FROM jobs WHERE ''' + where + ' ORDER BY created_at DESC LIMIT ?', (limit,))]
+            last_verification = jobs("action='verify' AND state IN ('verified','blocked','failed','interrupted','stale')", 1)
             telegram = dict(db.execute('SELECT * FROM telegram_health WHERE id=1').fetchone())
             telegram.pop('id')
             telegram['paired'] = bool(db.execute('SELECT bot_id FROM control WHERE id=1').fetchone()[0])
             telegram['offset'] = db.execute('SELECT offset FROM control WHERE id=1').fetchone()[0]
-            return {**dict(row), 'counts': counts, 'recent': jobs, 'telegram': telegram}
+            return {**dict(row), 'counts': counts, 'recent': jobs(), 'telegram': telegram,
+                    'active': jobs("state NOT IN ('verified','reviewed','expired','rejected')"),
+                    'problems': jobs("state IN ('blocked','failed','stale','interrupted','dispatch_unknown')", 3),
+                    'last_verification': last_verification[0] if last_verification else None,
+                    'intake': dict(db.execute('SELECT checked_at,outcome FROM intake').fetchone()),
+                    'reconciliation': dict(db.execute('SELECT issue,error FROM reconciliation').fetchone())}
 
 
 @contextmanager

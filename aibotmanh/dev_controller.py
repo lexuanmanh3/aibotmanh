@@ -17,9 +17,10 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, ProxyHandler, Request
 
+from fastapi import HTTPException
 from aibotmanh.coding_contract import request_data
 from aibotmanh.dev_control_state import ControlError, REPOSITORY, controller_lock, digest
-from aibotmanh.dev_telegram import TelegramError, deliver_notice, handle_update, verify_connection
+from aibotmanh.dev_telegram import TelegramError, deliver_notice, handle_update, job_line, verify_connection
 from aibotmanh.oauth_http import json_response, request as https_request
 from aibotmanh.providers import NoRedirect, ProviderError
 from aibotmanh.sensitive import reject_secrets
@@ -34,8 +35,29 @@ VERIFY_STEPS = (
     ('regression', ('-m', 'unittest', 'discover', '-s', 'tests')),
     ('http', ('scripts/smoke_http.py',)),
 )
-REMOTE_INTERVAL = 30
+REMOTE_INTERVAL = 90
+INTAKE_INTERVAL = 120
+ISSUE_PAGE_SIZE = 25
+GITHUB_HEADERS = {'Accept': 'application/vnd.github+json', 'User-Agent': 'AIBotManh-Dev-Controller',
+                  'X-GitHub-Api-Version': '2022-11-28'}
+PR_URL = r'https://github\.com/' + re.escape(REPOSITORY) + r'/pull/([1-9][0-9]{0,9})'
+AUDIT_FINDINGS = {
+    'stored_sensitive_content': 'Bản ghi có dấu hiệu chứa dữ liệu nhạy cảm',
+    'snapshot_hash_mismatch': 'Nội dung đã lưu lệch mã kiểm tra',
+    'schema_version_mismatch': 'Sai phiên bản cơ sở dữ liệu',
+    'worker_task_fence_mismatch': 'Job và task không khớp quyền xử lý',
+    'blocked_jobs': 'Job runtime bị chặn',
+    'coding_dispatch_requires_reconciliation': 'Lượt coding cần đối soát',
+    'unknown_model_usage': 'Lượt model chưa rõ mức sử dụng',
+    'budget_at_or_over_limit': 'Đã chạm giới hạn ngân sách',
+    'content_scan_incomplete': 'Chưa quét hết phạm vi báo cáo',
+    'database_check_incomplete': 'Chưa kiểm xong cơ sở dữ liệu',
+}
 LOG = logging.getLogger(__name__)
+
+
+class IneligibleIssue(ControlError):
+    pass
 
 
 def git(root, *args):
@@ -112,42 +134,95 @@ def verify(root, state, job, stop):
 
 def github_read(path):
     try:
-        return json_response('https://api.github.com/repos/' + REPOSITORY + path,
-                             {'Accept': 'application/vnd.github+json', 'User-Agent': 'AIBotManh-Dev-Controller'},
+        return json_response('https://api.github.com/repos/' + REPOSITORY + path, GITHUB_HEADERS,
                              timeout=10, limit=1000000)
     except ProviderError:
         raise ControlError('Không đọc được GitHub repository chính thức.') from None
 
 
-def qualified_issue(issue):
-    if type(issue) is not int or not 1 <= issue <= 2**31 - 1:
-        raise ControlError('Issue number không hợp lệ.')
-    item = github_read('/issues/' + str(issue))
+def issue_version(item, issue):
     labels = item.get('labels') if isinstance(item, dict) else None
     author = item.get('user') if isinstance(item, dict) else None
     if (not isinstance(labels, list) or not isinstance(author, dict)
-            or item.get('number') != issue or item.get('state') != 'open' or 'pull_request' in item
-            or author.get('id') != OWNER_GITHUB_ID or item.get('assignee') is not None
+            or type(issue) is not int or not 1 <= issue <= 2**31 - 1 or item.get('number') != issue
+            or item.get('state') != 'open' or 'pull_request' in item
+            or author.get('id') != OWNER_GITHUB_ID or item.get('assignee') is not None or item.get('assignees')
             or item.get('comments') != 0 or any(label.get('name') == 'aibotmanh-ready'
                                                for label in labels if isinstance(label, dict))
             or not any(label.get('name') == CODING_LABEL for label in labels if isinstance(label, dict))):
-        raise ControlError('Issue cần owner tạo, mở, chưa được nhận và có nhãn controller riêng.')
+        raise IneligibleIssue('Issue cần owner tạo, mở, chưa được nhận và có nhãn controller riêng.')
     return digest([item.get('title'), item.get('body'), item.get('updated_at')])
 
 
-def coding_scope(root, project, issue, instruction, paths):
+def qualified_issue(issue):
+    if type(issue) is not int or not 1 <= issue <= 2**31 - 1:
+        raise ControlError('Issue number không hợp lệ.')
+    return issue_version(github_read('/issues/' + str(issue)), issue)
+
+
+def validated_scope(sha, project, version, instruction, paths):
     if type(project) is not int or not 1 <= project <= 2**63 - 1:
         raise ControlError('Project ID không hợp lệ.')
-    sha = repository_sha(root)
-    reject_secrets(instruction + '\n' + '\n'.join(paths))
     try:
         request_data({'request_id': '0' * 32, 'base_sha': sha, 'instruction': instruction, 'paths': paths})
-    except ValueError:
-        raise ControlError('Nội dung hoặc đường dẫn coding không nằm trong phạm vi Coding Agent.') from None
-    return sha, {'project_id': project, 'issue_version': qualified_issue(issue), 'instruction': instruction, 'paths': paths}
+        reject_secrets(instruction + '\n' + '\n'.join(paths))
+    except (ValueError, HTTPException):
+        raise ControlError('Nội dung hoặc đường dẫn nằm ngoài phạm vi Coding Agent.') from None
+    return {'project_id': project, 'issue_version': version, 'instruction': instruction, 'paths': paths}
 
 
-def _local_api(port, path, *, payload=None, key=None):
+def coding_scope(root, project, issue, instruction, paths):
+    sha = repository_sha(root)
+    return sha, validated_scope(sha, project, qualified_issue(issue), instruction, paths)
+
+
+def issue_page(page):
+    path = (f'/issues?state=open&labels={CODING_LABEL}&sort=created&direction=asc'
+            f'&per_page={ISSUE_PAGE_SIZE}&page={page}')
+    try:
+        with https_request('https://api.github.com/repos/' + REPOSITORY + path, GITHUB_HEADERS, timeout=10) as response:
+            raw = response.read(1_000_001)
+            more = 'rel="next"' in response.headers.get('Link', '')
+        if len(raw) <= 1_000_000:
+            items = json.loads(raw)
+            if isinstance(items, list) and len(items) <= ISSUE_PAGE_SIZE:
+                return items, more
+    except (ProviderError, ValueError, RecursionError):
+        pass
+    raise ControlError('Không đọc được danh sách Issue GitHub.')
+
+
+def discover_issue(state, project, page):
+    items, more = issue_page(page)
+    invalid = False
+    for item in items:
+        if not isinstance(item, dict) or type(item.get('number')) is not int or state.known_issue(item['number']):
+            continue
+        number = item['number']
+        try:
+            version = issue_version(item, number)
+            body = item.get('body')
+            if not isinstance(body, str) or len(body) > 20000:
+                raise ValueError()
+            spec = json.loads(body)
+            if (not isinstance(spec, dict) or set(spec) != {'project_id', 'instruction', 'paths'}
+                    or type(spec['project_id']) is not int or spec['project_id'] != project):
+                raise ValueError()
+            scope = validated_scope('0' * 40, project, version, spec['instruction'], spec['paths'])
+        except (ControlError, ValueError, RecursionError):
+            invalid = True
+            continue
+        sha = github_read('/branches/main').get('commit', {}).get('sha')
+        if not isinstance(sha, str) or not re.fullmatch(SHA, sha):
+            raise ControlError('Không xác minh được SHA GitHub main.')
+        state.queue('coding', sha, {**scope, 'github_intake': True}, issue=number, intake=True)
+        state.intake_result(f'Issue #{number} đã vào hàng đợi', next_page=1)
+        return
+    state.intake_result('Có Issue sai phạm vi hoặc định dạng' if invalid else 'Chưa có Issue mới phù hợp',
+                        next_page=page + 1 if more else 1)
+
+
+def _local_api(port, path, *, payload=None, key=None, timeout=52):
     token = os.getenv(APP_TOKEN_ENV, '')
     if len(token) < 32 or '\n' in token or '\r' in token:
         raise ControlError('Chưa cấu hình token owner của AIBotManh API cho controller.')
@@ -159,7 +234,7 @@ def _local_api(port, path, *, payload=None, key=None):
     request = Request(f'http://127.0.0.1:{port}/api/' + path,
                       headers=headers, data=None if payload is None else json.dumps(payload).encode())
     try:
-        with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=52) as reply:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=timeout) as reply:
             raw = reply.read(512001)
         if len(raw) > 512000:
             raise ValueError()
@@ -168,15 +243,19 @@ def _local_api(port, path, *, payload=None, key=None):
         status = error.code
         error.close()
         raise ControlError('local_api_http_' + str(status)) from None
-    except (ValueError, URLError, OSError):
+    except (ValueError, RecursionError, URLError, OSError):
         raise ControlError('local_api_response_unknown') from None
 
 
 def submit_coding(root, port, job, state):
     scope = json.loads(job['scope'])
-    if repository_sha(root) != job['base_sha']:
+    if not scope.get('github_intake') and repository_sha(root) != job['base_sha']:
         return 'stale', 'local_head_changed'
-    if qualified_issue(job['issue']) != scope['issue_version']:
+    try:
+        issue_is_current = qualified_issue(job['issue']) == scope['issue_version']
+    except IneligibleIssue:
+        issue_is_current = False
+    if not issue_is_current:
         return 'stale', 'github_issue_changed'
     branch = github_read('/branches/main')
     if branch.get('commit', {}).get('sha') != job['base_sha']:
@@ -191,7 +270,7 @@ def submit_coding(root, port, job, state):
         'waiting', 'pending', 'requested',
     } for run in latest):
         return 'blocked', 'another_coding_worker_active'
-    if state.control()['mode'] != 'running' or time.time() >= job['expires_at']:
+    if state.control()['mode'] != 'running' or state.stop_requested(job) or time.time() >= job['expires_at']:
         return 'interrupted', 'paused_before_dispatch'
     try:
         receipt = _local_api(port, f'coding/tasks?project_id={project}', payload={
@@ -235,24 +314,36 @@ def reconcile(state, port, job):
         if job['state'] != 'dispatch_unknown' and time.time() - job['claimed_at'] > 3600:
             state.remote_transition(job, 'dispatch_unknown', 'remote_observation_timeout')
         return
-    if status not in {'draft_pr_ready', 'pr_open'}:
-        state.remote_transition(job, 'blocked', 'draft_pr_not_verified')
+    if status not in {'draft_pr_ready', 'pr_open', 'pr_merged'}:
+        reason = {'failure': 'coding_workflow_failed', 'cancelled': 'coding_workflow_cancelled',
+                  'completed_without_pr': 'coding_workflow_completed_without_pr',
+                  'blocked_ref_changed': 'github_main_changed', 'pr_closed': 'candidate_pr_closed'}
+        state.remote_transition(job, 'blocked', reason.get(status, 'draft_pr_not_verified'))
         return
     candidate = run.get('remote', {}).get('current_pr_head_sha')
     if not isinstance(candidate, str) or not re.fullmatch(SHA, candidate):
         state.remote_transition(job, 'blocked', 'candidate_sha_not_verified')
         return
+    url = run['remote'].get('pull_request_url')
+    suffix = ' · ' + url if isinstance(url, str) and re.fullmatch(PR_URL, url) else ''
     runs = github_read(f'/actions/workflows/ci.yml/runs?head_sha={candidate}&event=pull_request&per_page=20')
     exact = [item for item in runs.get('workflow_runs', []) if isinstance(item, dict) and item.get('head_sha') == candidate
              and type(item.get('id')) is int]
     latest = max(exact, key=lambda item: item['id'], default={})
     if latest.get('status') == 'completed' and latest.get('conclusion') == 'success':
-        if job['state'] != 'review_required':
-            state.remote_transition(job, 'review_required', 'candidate_ci_pass:' + candidate)
-        elif job['evidence'] != 'candidate_ci_pass:' + candidate:
+        if job['state'] == 'review_required' and not job['evidence'].startswith('candidate_ci_pass:' + candidate):
             state.remote_transition(job, 'blocked', 'candidate_changed_after_ci')
-        elif owner_approved(run['remote'].get('pull_request_url'), candidate):
-            state.remote_transition(job, 'reviewed', 'candidate_owner_reviewed:' + candidate)
+        elif job['state'] == 'review_required' or status == 'pr_merged':
+            if owner_approved(url, candidate):
+                state.remote_transition(job, 'reviewed', 'candidate_owner_reviewed:' + candidate)
+            elif status == 'pr_merged':
+                state.remote_transition(job, 'blocked', 'merged_without_verified_owner_review')
+        else:
+            state.remote_transition(job, 'review_required', 'candidate_ci_pass:' + candidate + suffix)
+    elif latest.get('status') == 'action_required' or latest.get('conclusion') == 'action_required':
+        evidence = 'github_ci_requires_approval:' + candidate + suffix
+        if job['state'] != 'waiting_ci' or job['evidence'] != evidence:
+            state.remote_transition(job, 'waiting_ci', evidence)
     elif latest.get('status') == 'completed':
         state.remote_transition(job, 'blocked', 'candidate_ci_failed:' + candidate)
     elif time.time() - job['claimed_at'] > 3600:
@@ -262,13 +353,11 @@ def reconcile(state, port, job):
 
 
 def owner_approved(url, candidate):
-    if not isinstance(url, str) or not (match := re.fullmatch(
-            r'https://github\.com/' + re.escape(REPOSITORY) + r'/pull/([1-9][0-9]{0,9})', url)):
+    if not isinstance(url, str) or not (match := re.fullmatch(PR_URL, url)):
         raise ControlError('Không xác định được Draft PR từ receipt.')
     try:
         path = f'https://api.github.com/repos/{REPOSITORY}/pulls/{match[1]}/reviews?per_page=100'
-        with https_request(path, {'Accept': 'application/vnd.github+json', 'User-Agent': 'AIBotManh-Dev-Controller'},
-                           timeout=10) as response:
+        with https_request(path, GITHUB_HEADERS, timeout=10) as response:
             raw = response.read(500001)
             link = response.headers.get('Link', '')
         # A later review may revoke an earlier approval. Do not qualify a partial list.
@@ -288,34 +377,56 @@ def owner_approved(url, candidate):
 
 def system_summary(port, project_id):
     try:
-        reports = _local_api(port, f'system-checks?project_id={project_id}&limit=1')
+        reports = _local_api(port, f'system-checks?project_id={project_id}&limit=1', timeout=3)
     except ControlError:
         return 'System Auditor: chưa truy cập được runtime local.'
     first = reports[0] if isinstance(reports, list) and reports else None
     state = first.get('status') if isinstance(first, dict) else None
+    state = state if isinstance(state, str) else None
     labels = {'ok': 'ổn trong phạm vi đã kiểm', 'attention': 'có điểm cần xem',
               'blocked': 'đang bị chặn', 'incomplete': 'chưa đủ dữ liệu'}
-    return 'System Auditor: ' + labels.get(state, 'chưa có báo cáo đã xác minh') + '.'
+    summary = f"System Auditor · dự án {project_id} · " + labels.get(state, 'chưa có báo cáo đã xác minh')
+    report = first.get('report') if isinstance(first, dict) else None
+    checks = report.get('checks') if isinstance(report, dict) else None
+    findings = []
+    for check in checks if isinstance(checks, list) else []:
+        if not isinstance(check, dict) or check.get('status') not in ('warning', 'error', 'unknown'):
+            continue
+        code, count = check.get('code'), check.get('count')
+        if isinstance(code, str) and code in AUDIT_FINDINGS:
+            findings.append(AUDIT_FINDINGS[code] + (f' · {count}' if type(count) is int and count >= 0 else ''))
+    return '\n'.join([summary, *findings[:5]])
 
 
-def _worker(root, state, port, quit_flag, *, once):
+def _worker(root, state, port, quit_flag, *, once, stay_alive=False, github_project=None, refresh_audit=None):
     last_remote = -REMOTE_INTERVAL
+    last_intake = -INTAKE_INTERVAL
     while not quit_flag.is_set():
         state.beat()
         mode = state.control()['mode']
-        if mode == 'stopped':
+        if mode == 'stopped' and not stay_alive:
             return
         if time.monotonic() - last_remote >= REMOTE_INTERVAL:
             last_remote = time.monotonic()
             if job := state.remote_job():
                 try:
                     reconcile(state, port, job)
+                    state.reconcile_error()
                 except (ControlError, KeyError, TypeError, AttributeError, ValueError):
-                    pass
+                    state.reconcile_error(job['issue'])
+                    LOG.warning('Không đối soát được Issue #%s', job['issue'])
+        if github_project and time.monotonic() - last_intake >= INTAKE_INTERVAL and (page := state.intake_slot()):
+            last_intake = time.monotonic()
+            try:
+                discover_issue(state, github_project, page)
+            except (ControlError, TypeError, AttributeError):
+                state.intake_result('Chưa đọc hoặc xác minh được Issue GitHub')
+        if refresh_audit:
+            refresh_audit()
         if job := state.claim():
             try:
                 if job['action'] == 'verify':
-                    status, evidence = verify(root, state, job, lambda: quit_flag.is_set() or state.control()['mode'] == 'stopped')
+                    status, evidence = verify(root, state, job, lambda: quit_flag.is_set() or state.stop_requested(job))
                 else:
                     status, evidence = submit_coding(root, port, job, state)
             except (ControlError, OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError, tarfile.TarError):
@@ -357,14 +468,11 @@ def _telegram_tick(bot, state, owner, username, security_summary):
             handle_update(bot, state, update, username=username, security_summary=security_summary)
         except ControlError as error:
             _telegram_fault(state, error, 'sendMessage')
-        if state.control()['mode'] == 'stopped':
-            return True
     if state.control()['mode'] != 'stopped':
         try:
             deliver_notice(bot, state, owner['owner_chat'])
             if report := state.pending_report():
-                bot.send(owner['owner_chat'], f"{report['action']} · {report['base_sha'][:12]}\n"
-                         f"{report['state']} · {report['evidence']}")
+                bot.send(owner['owner_chat'], job_line(report))
                 state.mark_reported(report)
         except ControlError as error:
             _telegram_fault(state, error, 'sendMessage')
@@ -372,7 +480,7 @@ def _telegram_tick(bot, state, owner, username, security_summary):
     return True
 
 
-def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, token_source=None):
+def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, token_source=None, github_project=None):
     with controller_lock(state):
         state.recover()
         quit_flag = threading.Event()
@@ -393,10 +501,19 @@ def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, tok
         else:
             state.telegram_diagnostic(phase='disabled')
         failed = threading.Event()
+        audit = 'System Auditor: đang chờ đọc báo cáo runtime.'
+        last_audit = -INTAKE_INTERVAL
+
+        def refresh_audit():
+            nonlocal audit, last_audit
+            if time.monotonic() - last_audit >= INTAKE_INTERVAL:
+                last_audit = time.monotonic()
+                audit = system_summary(port, audit_project)
 
         def work():
             try:
-                _worker(root, state, port, quit_flag, once=False)
+                _worker(root, state, port, quit_flag, once=False, stay_alive=bot is not None,
+                        github_project=github_project, refresh_audit=refresh_audit if audit_project else None)
             except Exception:
                 failed.set()
 
@@ -405,12 +522,10 @@ def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, tok
         try:
             while worker.is_alive():
                 owner = state.control()
-                if owner['mode'] == 'stopped':
-                    break
                 if bot is None:
                     quit_flag.wait(1)
                     continue
-                summary = (lambda: system_summary(port, audit_project)) if audit_project else None
+                summary = (lambda: audit) if audit_project else None
                 if not _telegram_tick(bot, state, owner, username, summary):
                     quit_flag.wait(5)
         finally:

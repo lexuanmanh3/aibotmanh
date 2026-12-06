@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import os
+import plistlib
 import subprocess
 import tempfile
 import time
@@ -14,10 +15,10 @@ from fastapi.testclient import TestClient
 
 from aibotmanh.api import create_app
 from aibotmanh.dev_control_state import ControlError, State, controller_lock
-from aibotmanh.dev_controller import _telegram_tick, reconcile, repository_sha, run
-from aibotmanh.dev_telegram import Telegram, TelegramError, deliver_notice, handle_update, paired_bot, verify_connection
+from aibotmanh.dev_controller import _telegram_tick, discover_issue, reconcile, repository_sha, run, system_summary
+from aibotmanh.dev_telegram import COMMANDS, Telegram, TelegramError, deliver_notice, handle_update, paired_bot, verify_connection
 from aibotmanh.providers import ProviderError
-from scripts.dev_controller import use_telegram
+from scripts.dev_controller import launch_config, use_telegram
 
 
 class DevelopmentControllerTests(unittest.TestCase):
@@ -160,6 +161,110 @@ class DevelopmentControllerTests(unittest.TestCase):
         handle_update(bot, self.state, update(13, '/stop'))
         self.assertEqual(self.state.control()['mode'], 'stopped')
 
+    def test_paired_bot_supports_all_commands_and_vietnamese_while_stopped(self):
+        self.state.pair(55, 77, 77, 0)
+        job = self.state.queue('verify', self.sha, {})
+        self.state.mark_announced(job['id'])
+        bot = Mock()
+        now = int(time.time())
+        phrases = {'Hệ thống làm đến đâu rồi?': '/progress', 'Con bao nhieu nhiem vu?': '/tasks',
+                   'Đang gặp lỗi gì?': '/report', 'Tiếp tục hoàn thiện hệ thống.': '/resume',
+                   'Gửi báo cáo bảo mật.': '/security'}
+        messages = [(command, command) for command in COMMANDS] + list(phrases.items())
+        for index, (text, expected) in enumerate(messages, 1):
+            with self.subTest(text=text):
+                message = {'text': text, 'date': now, 'from': {'id': 77}, 'chat': {'id': 77, 'type': 'private'}}
+                bot.updates.return_value = [{'update_id': index, 'message': message}]
+                _telegram_tick(bot, self.state, self.state.control(), 'TestBot', None)
+                self.assertEqual(self.state.status()['telegram']['command'], expected)
+                if expected == '/help':
+                    self.assertTrue(all(command in bot.send.call_args.args[1] for command in COMMANDS))
+                elif expected == '/tasks' and text == '/tasks':
+                    self.assertIn('còn 1 việc', bot.send.call_args.args[1])
+        self.assertEqual(self.state.control()['mode'], 'running')
+        self.assertFalse(self.state.decide_local(job['id'], job['fingerprint'], 'approved'))
+
+    def test_forwarded_and_unpaired_natural_commands_cannot_resume(self):
+        self.state.pair(55, 77, 77, 0)
+        bot = Mock()
+        message = {'text': 'Tiếp tục hoàn thiện hệ thống.', 'date': int(time.time()), 'from': {'id': 77},
+                   'chat': {'id': 77, 'type': 'private'}}
+        for index, changes in enumerate(({'forward_origin': {'type': 'user'}}, {'from': {'id': 78}},
+                                         {'text': 'Không tiếp tục hoàn thiện hệ thống.'}), 1):
+            handle_update(bot, self.state, {'update_id': index, 'message': {**message, **changes}})
+        self.assertEqual(self.state.control()['mode'], 'paused')
+        bot.send.assert_called_once()
+        self.assertIn('/help', bot.send.call_args.args[1])
+
+    def test_quick_resume_cannot_reenable_stopped_verification(self):
+        job = self.state.queue('verify', self.sha, {})
+        self.state.decide_local(job['id'], job['fingerprint'], 'approved')
+        self.state.mode('running')
+        claim = self.state.claim()
+        self.state.mode('stopped')
+        self.state.mode('running')
+        self.assertTrue(self.state.stop_requested(claim))
+        self.state.finish(claim, 'verified')
+        self.assertEqual(self.state.status()['counts'], {'interrupted': 1})
+
+    def test_intake_only_persists_qualified_issue_once_with_exact_remote_sha(self):
+        body = {'project_id': 1, 'instruction': 'Improve fixture text', 'paths': ['web/app.js']}
+        issue = {'number': 4, 'user': {'id': 121114933}, 'state': 'open', 'comments': 0,
+                 'labels': [{'name': 'aibotmanh-controller-ready'}], 'body': json.dumps(body)}
+        protected = {**issue, 'number': 3, 'body': json.dumps({**body, 'paths': ['aibotmanh/dev_telegram.py']})}
+        other = {**issue, 'number': 2, 'body': json.dumps({**body, 'project_id': 2})}
+        external = {**issue, 'number': 1, 'user': {'id': 121}}
+        self.assertIsNone(self.state.intake_slot())
+        self.state.mode('running')
+        self.assertEqual(self.state.intake_slot(), 1)
+        with patch('aibotmanh.dev_controller.issue_page', return_value=([external, other, protected, issue], False)), \
+                patch('aibotmanh.dev_controller.github_read', return_value={'commit': {'sha': self.sha}}) as github:
+            discover_issue(self.state, 1, 1)
+            self.assertIsNone(self.state.intake_slot())
+            job = self.state.pending_notice()
+            self.assertEqual((job['issue'], job['base_sha'], job['state']), (4, self.sha, 'awaiting_approval'))
+            self.assertEqual(json.loads(job['scope'])['project_id'], 1)
+            self.state.decide_local(job['id'], job['fingerprint'], 'rejected')
+            discover_issue(self.state, 1, 1)
+        github.assert_called_once_with('/branches/main')
+        self.assertEqual(self.state.status()['counts'], {'rejected': 1})
+
+    def test_launch_config_round_trips_existing_state_and_private_credential_names(self):
+        config = plistlib.loads(plistlib.dumps(launch_config(self.state, 8000, True, 1, 1)))
+        args = config['ProgramArguments']
+        self.assertIn(str(self.state.directory), args)
+        self.assertIn('--keychain', args)
+        self.assertIn('--coding-keychain', args)
+        self.assertEqual(args[args.index('--github-project') + 1], '1')
+        self.assertNotIn('EnvironmentVariables', config)
+
+    def test_state_upgrade_preserves_pairing_offset_and_jobs(self):
+        self.state.pair(55, 77, 77, 19)
+        job = self.state.queue('verify', self.sha, {})
+        with self.state.db() as db:
+            db.execute('DROP TABLE intake')
+            db.execute('DROP TABLE reconciliation')
+        upgraded = State(self.path, self.root)
+        with upgraded.db() as db:
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+        self.assertEqual(upgraded.control()['bot_id'], 55)
+        self.assertEqual(upgraded.control()['owner_chat'], 77)
+        self.assertEqual(upgraded.telegram_offset(), 19)
+        self.assertEqual(upgraded.pending_notice()['fingerprint'], job['fingerprint'])
+
+    def test_security_summary_includes_only_known_findings_from_selected_project(self):
+        reports = [{'status': 'attention', 'report': {'checks': [
+            {'code': 'stored_sensitive_content', 'status': 'error', 'count': 2, 'details': 'fixture private'},
+            {'code': 'fixture private', 'status': 'error', 'count': 1},
+        ]}}]
+        with patch('aibotmanh.dev_controller._local_api', return_value=reports) as api:
+            summary = system_summary(8000, 1)
+        api.assert_called_once_with(8000, 'system-checks?project_id=1&limit=1', timeout=3)
+        self.assertIn('Bản ghi có dấu hiệu chứa dữ liệu nhạy cảm · 2', summary)
+        self.assertNotIn('fixture private', summary)
+        with patch('aibotmanh.dev_controller._local_api', return_value=[{'status': []}]):
+            self.assertIn('chưa có báo cáo đã xác minh', system_summary(8000, 1))
+
     def test_expiry_stop_lock_retry_and_dispatch_unknown(self):
         audit = self.state.queue('verify', self.sha, {})
         self.assertFalse(self.state.decide_local(audit['id'], 'wrong', 'approved'))
@@ -221,12 +326,21 @@ class DevelopmentControllerTests(unittest.TestCase):
                   'remote': {'current_pr_head_sha': candidate}}
         unrelated = {'id': 1, 'head_sha': self.sha, 'status': 'completed', 'conclusion': 'success'}
         exact = {**unrelated, 'id': 2, 'head_sha': candidate}
+        action_required = {**exact, 'status': 'action_required', 'conclusion': None}
         with patch('aibotmanh.dev_controller._local_api', return_value=remote), \
                 patch('aibotmanh.dev_controller.github_read', side_effect=[
-                    {'workflow_runs': [unrelated]}, {'workflow_runs': [unrelated, exact]},
+                    {'workflow_runs': [unrelated]}, {'workflow_runs': [action_required]},
+                    {'workflow_runs': [action_required]}, {'workflow_runs': [unrelated, exact]},
                 ]):
             reconcile(self.state, 8000, self.state.remote_job())
             self.assertEqual(self.state.status()['counts'], {'waiting_ci': 1})
+            self.assertIsNone(self.state.pending_report())
+            reconcile(self.state, 8000, self.state.remote_job())
+            notice = self.state.pending_report()
+            self.assertIn('github_ci_requires_approval:', notice['evidence'])
+            self.state.mark_reported(notice)
+            reconcile(self.state, 8000, self.state.remote_job())
+            self.assertIsNone(self.state.pending_report())
             reconcile(self.state, 8000, self.state.remote_job())
             self.assertEqual(self.state.status()['counts'], {'review_required': 1})
 

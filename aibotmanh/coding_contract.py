@@ -9,9 +9,10 @@ REPOSITORY='lexuanmanh3/aibotmanh'
 WORKFLOW='coding-agent.yml'
 MAX_RESULT_BYTES=24000
 DENY_NAMES={'agents.md','agents.override.md','skill.md','__init__.py'}
-DENY_PREFIXES=('aibotmanh/coding','scripts/','.github/','.agents/','data/','backups/')
+DENY_PREFIXES=('aibotmanh/coding','aibotmanh/dev_','scripts/','.github/','.agents/','data/','backups/')
 SECRET_PATTERNS=[r'\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}',r'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b',
-                 r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',r'\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{25,}']
+                 r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',r'\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{25,}',
+                 r'\b[0-9]{6,16}:[A-Za-z0-9_-]{30,100}\b']
 
 
 def safe_text(value):

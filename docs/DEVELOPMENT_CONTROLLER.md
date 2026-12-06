@@ -1,26 +1,29 @@
 # Development Controller
 
-Controller là tiến trình vận hành riêng của AIBotManh. Nó nhận lệnh điều khiển cố định,
-lưu hàng đợi và phê duyệt, kiểm tra commit và chuyển coding đến workflow GitHub hiện có.
+Controller là tiến trình vận hành riêng của AIBotManh. Nó nhận lệnh và câu tiếng Việt đã định tuyến,
+lưu hàng đợi và phê duyệt, kiểm tra commit và chuyển coding đến workflow GitHub.
 Trạng thái mặc định là tạm dừng. Dashboard nghiệp vụ vẫn dùng DB của nó.
 
-## Thiết lập Telegram trên Mac
+## Dùng bot đã liên kết
 
-1. Tạo một bot riêng qua BotFather. Dùng bot trong chat riêng với owner. Nếu bot đã có webhook,
-   dùng bot khác cho controller.
-2. Từ thư mục AIBotManh chạy `.venv/bin/python scripts/dev_controller.py setup-telegram`.
-   Nhập token ở ô ẩn trong Terminal. Dán lệnh `/pair …` mà Terminal hiển thị vào chat riêng
-   với bot. Đối chiếu User ID và Chat ID trên Terminal rồi nhập `YES`. Setup gửi một tin thử.
-3. Chạy `.venv/bin/python scripts/dev_controller.py run`. Với liên kết owner đã lưu, lệnh này
-   tự bật Telegram. Controller lấy token từ `AIBOTMANH_DEV_TELEGRAM_TOKEN`, mục Keychain đúng
-   tên hoặc ô nhập ẩn trong Terminal theo thứ tự đó. Dùng `run --keychain` để chỉ lấy từ
-   Keychain, hoặc `run --local-only` để chạy riêng hàng đợi local.
-4. Dùng `/status` để xem heartbeat, `/progress` hoặc `/report` để xem các job, và
-   `/security` để xem kết quả kiểm gần nhất. Với `--audit-project 1` và token owner
-   AIBotManh, `/security` đọc thêm trạng thái báo cáo System Auditor đã lưu qua API local.
-5. Dùng `/pause` để chặn claim và dispatch mới, `/resume` để tiếp tục, `/stop` để
-   hủy lượt đang chờ và dừng tiến trình. Sau `/stop`, chạy lệnh `resume` tại Terminal,
-   rồi khởi động lại tiến trình. Lượt đã gửi GitHub được đối soát khi khởi động lại.
+Chạy `.venv/bin/python scripts/dev_controller.py run` để dùng lại liên kết owner đang lưu.
+Controller lấy token từ `AIBOTMANH_DEV_TELEGRAM_TOKEN`, mục Keychain đúng tên hoặc ô nhập ẩn
+trong Terminal theo thứ tự đó. `run --keychain` chỉ đọc Keychain. `run --local-only` chỉ chạy
+hàng đợi local. `setup-telegram` dành cho lần liên kết đầu tiên hoặc khi chủ động đổi bot.
+
+| Lệnh | Kết quả |
+|---|---|
+| `/help` | Danh sách lệnh và ví dụ tiếng Việt. |
+| `/status` | Chế độ, heartbeat và số việc theo trạng thái. |
+| `/progress`, `/tasks` | Tiến độ đã ghi nhận, số việc còn lại và tối đa sáu mục trong hàng đợi. |
+| `/report` | Tiến độ, lỗi job, lỗi Telegram gần nhất và kết quả nhận Issue. |
+| `/security` | Kết quả kiểm tra repository và các việc lỗi hoặc bị chặn. Với `--audit-project 1` và token owner, thêm trạng thái báo cáo System Auditor đã lưu qua API local. |
+| `/pause`, `/resume` | Tạm dừng hoặc tiếp tục nhận và gửi việc. |
+| `/stop` | Hủy phê duyệt chưa dùng, dừng kiểm thử local đang chạy và chặn lượt gửi mới. Bot tiếp tục nghe `/resume`, controller vẫn đối soát lượt GitHub đã gửi. |
+
+Bot nhận các cách diễn đạt tiếng Việt như “Hệ thống làm đến đâu rồi?”, “Còn bao nhiêu nhiệm vụ?”,
+“Đang gặp lỗi gì?”, “Tiếp tục hoàn thiện hệ thống.” và “Gửi báo cáo bảo mật.”. Các câu được nhận
+diện theo danh sách, có thể bỏ dấu. Lệnh đổi chế độ có hiệu lực trong 5 phút kể từ lúc gửi.
 
 Mỗi quyết định qua nút **Duyệt** hoặc **Từ chối** gắn với yêu cầu, commit, project và phạm vi
 đã hiển thị. Nút hết hạn sau 15 phút. Telegram lặp lại update hoặc bấm lần nữa không lặp
@@ -59,55 +62,82 @@ quét mẫu credential, regression và HTTP smoke thật trong bản sao tạm. 
 nghiệp vụ và cấu hình của người dùng nằm ngoài bản sao. Các kết quả ở đây là kiểm tra phần mềm
 với dữ liệu kiểm thử riêng. Controller giữ kết quả và mã lỗi, tránh đưa log thô lên Telegram.
 
-## Gửi tác vụ coding đến GitHub
+## Tự nhận và xử lý Issue GitHub
 
 - Bật và xác thực [Coding Agent](CODING_AGENT.md) trên project đích. Controller gọi API
   `127.0.0.1` của AIBotManh với `AIBOTMANH_DEV_APP_TOKEN` là token owner; runtime giữ
   credential GitHub và cấu hình model. Có thể chỉ định cổng bằng `--api-port`.
-- Điều phối trước khi gắn nhãn `aibotmanh-controller-ready` cho một Issue mở, do owner tạo,
-  chưa được người khác nhận, có ngân sách và phạm vi coding đã xác nhận. Nhãn này dành cho
-  controller. Giữ `aibotmanh-ready` của Local Bridge cho đầu việc nghiệp vụ.
+- Bật nhận Issue bằng `run --github-project 1`. Controller chỉ đọc repo chính thức, lần lượt
+  xét Issue mở do owner tạo, chưa có assignee hoặc comment và mang nhãn
+  `aibotmanh-controller-ready`. Dùng object JSON thuần làm nội dung Issue.
+
+  ```json
+  {"project_id": 1, "instruction": "Sửa mô tả trạng thái trong dashboard và kiểm tra hồi quy.", "paths": ["web/app.js"]}
+  ```
+
+  `project_id` phải khớp với lựa chọn khi chạy. Nêu tiêu chí hoàn thành trong `instruction`,
+  ghi đường dẫn cụ thể và dùng Issue công khai cho yêu cầu có thể công khai. Issue từng được nhận
+  không tự xin duyệt lại. Khi cần gửi lại một Issue hết hạn hoặc đã từ chối, dùng `queue-coding`.
+  `aibotmanh-ready` của Local Bridge dành cho đầu việc nghiệp vụ.
 - Tạo nội dung yêu cầu không nhạy cảm trong workspace hoặc thư mục controller. Dùng ví dụ
   `queue-coding --project-id 1 --issue ISSUE_NUMBER --instruction-file PATH web/app.js`.
   Tùy chọn `--after JOB_ID` chờ một công việc đã xác minh hoặc review. Controller tự nhận
   lần lượt các yêu cầu đã duyệt khi đủ điều kiện.
-- Controller kiểm lại Issue, owner, phiên bản Issue, SHA đích và Coding Agent đang hoạt động
+- Controller gửi yêu cầu duyệt qua Telegram gắn với Issue, project, phiên bản Issue, SHA và phạm vi.
+  Đây là bước xác nhận gửi coding có thể tốn phí và tạo Draft PR. Controller kiểm lại phạm vi
   trước khi dispatch. Cùng một Issue dùng cùng khóa idempotency trong runtime. Workflow
   hiện hành tạo commit ứng viên và Draft PR trong GitHub-hosted VM. CI phải khớp head SHA
   của ứng viên. Nếu GitHub cần duyệt cho chạy CI, thao tác đó thực hiện ở GitHub.
-- Khi có CI thành công, trạng thái `review_required` chờ owner đọc diff và review trên
+- Khi có CI thành công, trạng thái `review_required` kèm link để owner đọc diff và review trên
   GitHub. Controller xác nhận **APPROVED** từ đúng owner trên đúng SHA và chuyển sang
   `reviewed`. Bằng chứng này không tự thay checklist. Kiểm thử có lỗi hoặc chưa rõ dispatch
   cần được đọc và xử lý trước khi tiếp tục. Sau lỗi chưa rõ POST, controller tìm receipt
-  bằng mã Issue và đối soát, không gửi lại POST.
+  bằng mã Issue và đối soát. Khi job đã review hoặc kết thúc với lỗi rõ ràng, controller xét
+  Issue hợp lệ tiếp theo. Các job khai báo phụ thuộc vẫn chờ điều kiện `--after`.
+
+Mặc định chạy một lần sinh bản sửa. Owner có thể đặt Actions variable
+`AIBOTMANH_CODING_REPAIR_ONCE=true` để cho phép thêm tối đa một lượt model trong cùng workflow.
+Điều kiện là bộ regression gốc chạy đạt trên base và ứng viên lỗi ở bộ regression đó.
+Ứng viên sửa dùng cùng base, chỉ sửa đường dẫn cũ và chạy lại toàn bộ validator độc lập. Cấu hình
+lỗi, timeout, lỗi HTTP/browser và kết quả dispatch chưa rõ cần xử lý theo mã trạng thái.
+[GitHub Issues REST API](https://docs.github.com/en/rest/issues/issues) ·
+[Quy tắc kích hoạt CI của GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 
 Codex chạy trong GitHub-hosted runner qua official Codex Action đã pin của repo.
-Antigravity CLI có chế độ headless chính thức `agy -p --mode default --sandbox --output-format json`.
-Nghiệm thu Antigravity cần binary đã duyệt và runner cô lập có cấu hình xác thực riêng.
-Máy hiện tại chưa có `agy`, nên luồng review/sửa tự động bằng Antigravity chưa hoạt động.
-Workflow hiện tại vẫn kết thúc ở Draft PR hoặc trạng thái cần người kiểm tra.
+Workflow kết thúc ở Draft PR hoặc trạng thái cần người kiểm tra. Controller có thể
+chạy độc lập với cửa sổ Antigravity.
 [Codex non-interactive](https://developers.openai.com/codex/noninteractive) ·
-[Antigravity headless](https://antigravity.google/docs/cli/headless/) ·
 [Review theo commit](https://docs.github.com/en/rest/pulls/reviews)
 
 ## Chạy nền bằng launchd
 
-Trong **Keychain Access**, lưu mục mật khẩu riêng có tên dịch vụ
-`com.aibotmanh.development-controller.telegram`, tài khoản là username macOS và mật khẩu
-là Bot Token. Nếu cần coding qua runtime local, mục riêng
-`com.aibotmanh.development-controller.app` chứa token owner.
-
-Chạy lại `setup-telegram --keychain` khi cần đổi bot. Kiểm tra chạy foreground trước khi cài.
-Khi đã xác nhận cài chạy nền, dùng lệnh dưới đây. Thêm `--coding-keychain` nếu đã chuẩn bị
-token owner trong Keychain.
+LaunchAgent dùng lại state đã ghép và cần đọc token của **chính bot hiện tại** từ Keychain.
+Nếu trước đây token chỉ nhập ẩn trong Terminal, lưu lại token đó trong Keychain Access với tên
+dịch vụ `com.aibotmanh.development-controller.telegram`, tài khoản là username macOS.
+Thoát controller foreground bằng **Ctrl+C** trước khi nạp LaunchAgent.
 
 ```sh
 .venv/bin/python scripts/dev_controller.py install-launchd --confirm
+launchctl print "gui/$(id -u)/com.aibotmanh.development-controller"
+.venv/bin/python scripts/dev_controller.py status
 ```
 
-Lệnh tạo và nạp LaunchAgent cho phiên đăng nhập macOS. Máy ngủ, tắt hoặc chưa đăng nhập thì
-controller local chưa thể chạy. Có thể khởi động lại LaunchAgent đã cài bằng
-`launchctl kickstart gui/$(id -u)/com.aibotmanh.development-controller`.
+Với lần cài đầu có nhận Issue, API AIBotManh cần chạy riêng ở `127.0.0.1:8000`, bật Coding Agent
+cho project 1 và có GitHub credential. Có thể chạy API bằng `.venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8000`
+trong môi trường AIBotManh đã cấu hình. Mục Keychain riêng
+`com.aibotmanh.development-controller.app` giữ token owner của API local.
+
+```sh
+.venv/bin/python scripts/dev_controller.py install-launchd --confirm --coding-keychain --github-project 1 --audit-project 1
+```
+
+Gửi `/help` và `/status` sau khi nạp. Gửi `/resume` khi muốn bắt đầu nhận việc. Để nạp lại mã
+mới trong LaunchAgent đang chạy, dùng `launchctl kickstart -k "gui/$(id -u)/com.aibotmanh.development-controller"`.
+Nếu lệnh cài bị gián đoạn sau khi ghi plist, có thể thử lại cùng tham số. Nếu plist đang dùng
+cấu hình khác, giữ file để kiểm tra trước khi thay. `/stop` dừng hàng đợi, còn `launchctl bootout
+"gui/$(id -u)/com.aibotmanh.development-controller"` dừng cả tiến trình nền của phiên hiện tại.
+LaunchAgent chỉ chạy trong phiên đăng nhập, khi Mac đang thức. Kiểm `status` để xác nhận heartbeat
+và thời điểm Telegram phản hồi. [Hướng dẫn launchd của Apple](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
 
 Thư mục mặc định là `~/Library/Application Support/AIBotManh/DevelopmentController` với
 quyền riêng. SQLite tại đây giữ hàng đợi, trạng thái Telegram, quyết định và sự kiện.

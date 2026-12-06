@@ -1,5 +1,22 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Lệnh Telegram, nhận Issue và launchd (2026-12-07)
+
+- Python 3.14.10 trên Mac chạy **210 regression**, gồm **209 đạt** và **1 bỏ qua** do thiếu
+  PostgreSQL fixture. **36 HTTP smoke** và **51 kiểm tra Chrome** đạt trên loopback. Lần đầu
+  sandbox chặn mở cổng loopback. Chạy lại với quyền được cấp cho các lệnh kiểm thử. `pip check`,
+  rà repository và `git diff --check` đạt.
+- Fixture bao phủ chín lệnh, năm câu tiếng Việt, lệnh chuyển tiếp, người gửi sai, `/stop` rồi
+  `/resume`, state cũ còn ghép cặp sau khi nâng cấp và báo cáo từ các mã auditor đã biết.
+  Kiểm nhận Issue sai tác giả, sai project, file controller và nhận trùng. Kiểm bản sửa chỉ
+  được tạo khi base qua regression và ứng viên lỗi regression. Reviewer độc lập tái hiện
+  bộ regression ghim chạy đúng bằng tiến trình Python thật.
+- Hai workflow YAML đã phân tích cú pháp. `plutil -lint` đạt với plist tạo trong thư mục tạm.
+  Domain GUI hiện chưa nạp LaunchAgent. Bot đã ghép, mục Keychain theo tên controller chưa
+  có. Chủ bot xác nhận `/status` hoạt động trước thay đổi. Lượt polling bản mới, bootstrap
+  thực và lượt coding dùng model thật chưa chạy. API GitHub chỉ đọc trả về **0 Issue** có
+  nhãn nhận việc khi kiểm tra.
+
 ## Polling Telegram của Development Controller (2026-12-07)
 
 - Quan sát tiến trình thực chạy `run` theo thiết lập cũ. Tiến trình có heartbeat khi paused,

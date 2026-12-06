@@ -1,5 +1,6 @@
 """Telegram transport and operator commands for the development controller."""
 
+from datetime import datetime, timedelta, timezone
 from getpass import getpass
 import json
 import os
@@ -7,6 +8,7 @@ import re
 import secrets
 import sys
 import time
+import unicodedata
 
 from aibotmanh.dev_control_state import ControlError
 from aibotmanh.oauth_http import json_response
@@ -18,8 +20,37 @@ API_METHODS = {'getMe', 'getWebhookInfo', 'getUpdates', 'sendMessage', 'answerCa
 SAFE_CODES = {'http_400', 'http_401', 'http_403', 'http_404', 'http_409', 'http_429', 'http_5xx',
               'timeout', 'network_error', 'invalid_response', 'response_too_large', 'redirect_rejected',
               'webhook_enabled', 'bot_mismatch', 'telegram_transport', 'rejected'}
-READ_COMMANDS = {'/status', '/progress', '/report', '/security'}
+COMMANDS = {
+    '/help': 'Xem lệnh và ví dụ tiếng Việt',
+    '/status': 'Xem chế độ và tình trạng controller',
+    '/progress': 'Xem tiến độ đã ghi nhận',
+    '/tasks': 'Đếm việc còn lại và liệt kê việc chưa xong',
+    '/pause': 'Tạm dừng nhận và gửi việc mới',
+    '/resume': 'Tiếp tục xử lý hàng đợi',
+    '/stop': 'Dừng hàng đợi và hủy duyệt chưa sử dụng',
+    '/security': 'Xem kết quả kiểm tra và vấn đề an toàn',
+    '/report': 'Xem báo cáo tiến độ và lỗi gần đây',
+}
 MODE_COMMANDS = {'/pause': 'paused', '/resume': 'running', '/stop': 'stopped'}
+PHRASES = {
+    'huong dan': '/help', 'tro giup': '/help', 'trang thai he thong': '/status',
+    'he thong lam den dau roi': '/progress', 'tien do the nao roi': '/progress',
+    'con bao nhieu nhiem vu': '/tasks', 'con bao nhieu viec': '/tasks',
+    'dang gap loi gi': '/report', 'gui bao cao': '/report',
+    'tiep tuc hoan thien he thong': '/resume', 'tiep tuc': '/resume',
+    'tam dung': '/pause', 'tam dung he thong': '/pause',
+    'dung he thong': '/stop', 'dung han': '/stop',
+    'gui bao cao bao mat': '/security', 'bao cao bao mat': '/security',
+}
+JOB_LABELS = {
+    'awaiting_approval': 'chờ duyệt', 'approved': 'đã duyệt', 'running': 'đang chạy',
+    'remote_pending': 'đang chờ GitHub', 'waiting_ci': 'chờ CI',
+    'review_required': 'chờ owner review', 'dispatch_unknown': 'đang đối soát lượt gửi',
+    'verified': 'đã kiểm thử', 'reviewed': 'đã review', 'blocked': 'bị chặn',
+    'stale': 'SHA hoặc Issue đã đổi', 'failed': 'thất bại', 'interrupted': 'bị ngắt',
+    'rejected': 'đã hủy hoặc từ chối', 'expired': 'hết hạn duyệt',
+}
+COMPLETE_STATES = {'verified', 'reviewed', 'rejected', 'expired'}
 
 
 class TelegramError(ControlError):
@@ -132,18 +163,52 @@ def token_from_environment(*, prompt=False):
 
 
 def report(state, command):
+    if command == '/help':
+        return ('AIBotManh Development Controller\n' + '\n'.join(f'{key} — {label}' for key, label in COMMANDS.items())
+                + '\n\nCâu nhắn mẫu\nHệ thống làm đến đâu rồi?\nCòn bao nhiêu nhiệm vụ?\n'
+                'Đang gặp lỗi gì?\nTiếp tục hoàn thiện hệ thống.\nGửi báo cáo bảo mật.')
     status = state.status()
     age = time.time() - status['heartbeat'] if status['heartbeat'] else None
     health = 'đang phản hồi' if age is not None and 0 <= age < 20 else 'chưa thấy heartbeat mới'
     mode = {'paused': 'tạm dừng', 'running': 'đang nhận việc', 'stopped': 'đã dừng'}[status['mode']]
-    counts = ', '.join(f'{key}: {value}' for key, value in sorted(status['counts'].items())) or 'chưa có tác vụ'
-    lines = [f'Controller {mode} · {health}', counts]
-    if command in {'/progress', '/report', '/security'}:
-        for job in status['recent']:
-            lines.append(f"{job['action']} · {job['base_sha'][:12]} · {job['state']} · {job['evidence'] or 'chưa có bằng chứng'}")
+    counts = status['counts']
+    remaining = sum(count for key, count in counts.items() if key not in COMPLETE_STATES)
+    completed = counts.get('verified', 0) + counts.get('reviewed', 0)
+    lines = [f'Controller {mode} · {health}',
+             f'Hàng đợi controller còn {remaining} việc · {completed} việc đã kiểm thử hoặc review']
+    if counts:
+        lines.append(' · '.join(f'{value} {JOB_LABELS.get(key, key)}' for key, value in sorted(counts.items())))
+    if command == '/pause':
+        lines.append('Đã tạm dừng nhận và gửi việc mới. Lượt đã gửi vẫn được đối soát.')
+    elif command == '/stop':
+        lines.append('Đã dừng hàng đợi và hủy duyệt chưa dùng. Lượt đã gửi vẫn được đối soát. Dùng /resume để tiếp tục.')
+    if command in {'/progress', '/tasks', '/report', '/security'}:
+        jobs = status['active'] if command == '/tasks' else status['recent']
+        lines.extend(job_line(job) for job in jobs)
+    if command in {'/report', '/security'}:
+        lines.append('Vấn đề gần đây')
+        lines.extend([job_line(job) for job in status['problems']] or ['Chưa ghi nhận tác vụ lỗi hoặc bị chặn.'])
+        if status['intake']['outcome']:
+            lines.append('Nhận Issue GitHub · ' + status['intake']['outcome'])
+        if status['reconciliation']['error']:
+            lines.append(f"Issue #{status['reconciliation']['issue']} · {status['reconciliation']['error']}")
+        if status['telegram']['error_code']:
+            lines.append(f"Lỗi Telegram gần nhất · {status['telegram']['error_operation']} / {status['telegram']['error_code']}")
     if command == '/security':
-        lines.append('Các lệnh Telegram được giới hạn. Quyền phát hành gắn với SHA và yêu cầu duyệt.')
+        verified = status['last_verification']
+        lines.append('Kiểm tra repository gần nhất · ' + (job_line(verified) if verified else 'chưa chạy'))
     return '\n'.join(lines)
+
+
+def job_line(job):
+    task = f"Issue #{job['issue']}" if job['issue'] else 'Kiểm tra repository'
+    evidence = job['evidence']
+    if evidence.startswith('github_ci_requires_approval:'):
+        evidence = 'GitHub yêu cầu cho phép chạy CI · ' + evidence.partition(':')[2]
+    elif evidence.startswith('candidate_ci_pass:'):
+        evidence = 'CI đã qua · xem diff và review SHA ' + evidence.partition(':')[2]
+    suffix = f' · {evidence}' if evidence else ''
+    return f"{task} · {job['base_sha'][:12]} · {JOB_LABELS.get(job['state'], job['state'])}{suffix}"
 
 
 def deliver_notice(bot, state, chat):
@@ -152,10 +217,13 @@ def deliver_notice(bot, state, chat):
     scope = json.loads(job['scope'])
     detail = ("Kiểm regression, HTTP, credential patterns trên bản Git đã duyệt."
               if job['action'] == 'verify' else
-              f"Issue #{job['issue']} · Project {scope['project_id']}\n"
-              f"Phạm vi: {', '.join(scope['paths'])}")
+              f"https://github.com/lexuanmanh3/aibotmanh/issues/{job['issue']}\n"
+              f"Project {scope['project_id']} · Phạm vi {', '.join(scope['paths'])}\n"
+              f"Tóm tắt yêu cầu · {scope['instruction'][:600]}" + ('…' if len(scope['instruction']) > 600 else '')
+              + '\nWorkflow có thể phát sinh phí model, gồm tối đa một bản sửa bổ sung nếu đã bật.')
+    deadline = datetime.fromtimestamp(job['expires_at'], timezone(timedelta(hours=7)))
     text = (f"Yêu cầu duyệt {job['action']}\n{detail}\nSHA {job['base_sha']}\n"
-            f"Fingerprint {job['fingerprint']}\nHạn {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(job['expires_at']))}")
+            f"Fingerprint {job['fingerprint']}\nHạn {deadline:%d/%m/%Y %H:%M} (giờ Việt Nam)")
     bot.send(chat, text, reply_markup={'inline_keyboard': [[
         {'text': 'Duyệt', 'callback_data': 'a:' + job['id']},
         {'text': 'Từ chối', 'callback_data': 'r:' + job['id']},
@@ -168,16 +236,26 @@ def _command(message, username):
     date = message.get('date')
     if not isinstance(text, str) or type(date) is not int:
         return None
-    command, separator, mention = text.strip().partition('@')
-    if separator and (not username or mention.casefold() != username.casefold()):
-        return None
-    if command in READ_COMMANDS:
-        age_limit = 86400
-    elif command in MODE_COMMANDS:
-        age_limit = 300
+    text = text.strip()
+    if text.startswith('/'):
+        name = text.split(maxsplit=1)[0]
+        command, separator, mention = name.casefold().partition('@')
+        if separator and (not username or mention != username.casefold()):
+            return None
+        if name != text or command not in COMMANDS:
+            command = '/help'
     else:
+        text = unicodedata.normalize('NFD', text.casefold().replace('đ', 'd'))
+        text = ''.join(char for char in text if not unicodedata.combining(char))
+        command = PHRASES.get(' '.join(text.rstrip(' .?!').split()))
+    age = time.time() - date
+    if not -5 <= age <= 86400:
         return None
-    return command if -5 <= time.time() - date <= age_limit else None
+    if not command and not text:
+        return None
+    if command in MODE_COMMANDS and (age > 300 or message.get('forward_origin') or message.get('via_bot')):
+        return None
+    return command or '/help'
 
 
 def handle_update(bot, state, update, *, username=None, security_summary=None):
@@ -208,7 +286,7 @@ def handle_update(bot, state, update, *, username=None, security_summary=None):
                  text='Đã ghi nhận.' if result == 'accepted' else 'Yêu cầu hết hạn hoặc đã xử lý.')
     elif command:
         text = report(state, command)
-        if command == '/security' and security_summary is not None:
+        if command in {'/security', '/report'} and security_summary is not None:
             text += '\n' + security_summary()
         bot.send(chat, text)
         state.telegram_diagnostic(command=command, outcome='replied', replied=True)

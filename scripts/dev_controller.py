@@ -60,16 +60,7 @@ def use_telegram(args, state):
         args.telegram or args.keychain or bool(state.control()['bot_id']))
 
 
-def launch_agent(state, port, confirmed, coding_keychain, audit_project):
-    if sys.platform != 'darwin' or not confirmed:
-        raise ControlError('Cần macOS và xác nhận rõ bằng --confirm để cài LaunchAgent.')
-    if not state.control()['bot_id']:
-        raise ControlError('Liên kết bot bằng setup-telegram trước khi cài LaunchAgent.')
-    Telegram(keychain_token(LABEL + '.telegram'))
-    path = Path.home() / 'Library' / 'LaunchAgents' / (LABEL + '.plist')
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if path.exists() or path.is_symlink():
-        raise ControlError('LaunchAgent đã tồn tại. Giữ nguyên cấu hình hiện có.')
+def launch_config(state, port, coding_keychain, audit_project, github_project):
     config = {
         'Label': LABEL,
         'ProgramArguments': [sys.executable, str(Path(__file__).resolve()), '--state-dir', str(state.directory),
@@ -78,19 +69,56 @@ def launch_agent(state, port, confirmed, coding_keychain, audit_project):
         'ThrottleInterval': 10,
     }
     if coding_keychain:
-        if len(keychain_token(LABEL + '.app')) < 32:
-            raise ControlError('Token owner AIBotManh trong Keychain chưa hợp lệ.')
         config['ProgramArguments'].append('--coding-keychain')
     if audit_project:
         config['ProgramArguments'].extend(['--audit-project', str(audit_project)])
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(descriptor, 'wb') as stream:
-        plistlib.dump(config, stream)
-    result = subprocess.run(['/bin/launchctl', 'bootstrap', f'gui/{os.getuid()}', str(path)],
+    if github_project:
+        config['ProgramArguments'].extend(['--github-project', str(github_project)])
+    return config
+
+
+def launch_agent(state, port, confirmed, coding_keychain, audit_project, github_project):
+    if sys.platform != 'darwin' or not confirmed:
+        raise ControlError('Cần macOS và xác nhận rõ bằng --confirm để cài LaunchAgent.')
+    bot_id = state.control()['bot_id']
+    if not bot_id:
+        raise ControlError('Không tìm thấy liên kết Telegram trong thư mục trạng thái đã chọn.')
+    if github_project and not coding_keychain:
+        raise ControlError('Nhận Issue chạy nền cần --coding-keychain để gọi API local.')
+    verify_connection(Telegram(keychain_token(LABEL + '.telegram')), bot_id)
+    if coding_keychain and len(keychain_token(LABEL + '.app')) < 32:
+        raise ControlError('Token owner AIBotManh trong Keychain chưa hợp lệ.')
+    path = Path.home() / 'Library' / 'LaunchAgents' / (LABEL + '.plist')
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    config = launch_config(state, port, coding_keychain, audit_project, github_project)
+    if path.is_symlink():
+        raise ControlError('LaunchAgent hiện có là symlink.')
+    if path.exists():
+        with path.open('rb') as stream:
+            existing = stream.read(16385)
+        if len(existing) > 16384 or plistlib.loads(existing) != config:
+            raise ControlError('LaunchAgent hiện có dùng cấu hình khác. Cần xem lại plist trước khi thay đổi.')
+    else:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, 'wb') as stream:
+            plistlib.dump(config, stream)
+    domain = f'gui/{os.getuid()}'
+    if launchctl_loaded(domain):
+        print('LaunchAgent của controller đã được nạp.')
+        return
+    with controller_lock(state):
+        pass
+    result = subprocess.run(['/bin/launchctl', 'bootstrap', domain, str(path)],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
-    if result.returncode:
-        raise ControlError('launchctl từ chối bootstrap. Kiểm tra LaunchAgent đã ghi trước khi thử lại.')
+    if result.returncode or not launchctl_loaded(domain):
+        raise ControlError('Chưa xác minh được bootstrap. Kiểm tra launchctl và chạy lại cùng lệnh khi sẵn sàng.')
     print('Đã nạp LaunchAgent của controller.')
+
+
+def launchctl_loaded(domain):
+    return subprocess.run(['/bin/launchctl', 'print', f'{domain}/{LABEL}'], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                          check=False).returncode == 0
 
 
 def show_job(job):
@@ -116,12 +144,14 @@ def main():
     start.add_argument('--keychain', action='store_true')
     start.add_argument('--coding-keychain', action='store_true')
     start.add_argument('--audit-project', type=int)
+    start.add_argument('--github-project', type=int)
     start.add_argument('--api-port', type=int, default=8000)
     launch = sub.add_parser('install-launchd')
     launch.add_argument('--api-port', type=int, default=8000)
     launch.add_argument('--confirm', action='store_true')
     launch.add_argument('--coding-keychain', action='store_true')
     launch.add_argument('--audit-project', type=int)
+    launch.add_argument('--github-project', type=int)
     coding = sub.add_parser('queue-coding')
     coding.add_argument('--project-id', required=True, type=int)
     coding.add_argument('--issue', required=True, type=int)
@@ -134,8 +164,11 @@ def main():
         decision.add_argument('fingerprint')
     args = parser.parse_args()
     try:
-        if getattr(args, 'audit_project', None) is not None and not 1 <= args.audit_project <= 2**63 - 1:
-            raise ControlError('Project ID của System Auditor không hợp lệ.')
+        for project in (getattr(args, 'audit_project', None), getattr(args, 'github_project', None)):
+            if project is not None and not 1 <= project <= 2**63 - 1:
+                raise ControlError('Project ID không hợp lệ.')
+        if not 1 <= getattr(args, 'api_port', 8000) <= 65535:
+            raise ControlError('Cổng API local không hợp lệ.')
         state = State(args.state_dir, ROOT)
         if args.command == 'status':
             print(json.dumps({**state.status(), 'executables_on_path': runner_availability()}, ensure_ascii=False, indent=2))
@@ -174,7 +207,7 @@ def main():
             print(json.dumps({'token_source': source, 'paired_bot_verified': True, 'webhook_active': False,
                               'runtime': state.status()['telegram']}, ensure_ascii=False, indent=2))
         elif args.command == 'install-launchd':
-            launch_agent(state, args.api_port, args.confirm, args.coding_keychain, args.audit_project)
+            launch_agent(state, args.api_port, args.confirm, args.coding_keychain, args.audit_project, args.github_project)
         else:
             bot = None
             source = None
@@ -185,13 +218,15 @@ def main():
                 bot = Telegram(token)
             if args.coding_keychain:
                 os.environ[APP_TOKEN_ENV] = keychain_token(LABEL + '.app')
+            if args.github_project and (args.once or len(os.getenv(APP_TOKEN_ENV, '')) < 32):
+                raise ControlError('Nhận Issue GitHub cần tiến trình liên tục và token owner API local.')
 
             def terminate(_signum, _frame):
-                raise KeyboardInterrupt()
+                raise SystemExit(0)
 
             signal.signal(signal.SIGTERM, terminate)
             run(ROOT, state, bot, port=args.api_port, once=args.once, audit_project=args.audit_project,
-                token_source=source)
+                token_source=source, github_project=args.github_project)
         return 0
     except (KeyboardInterrupt, EOFError):
         return 130

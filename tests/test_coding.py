@@ -200,6 +200,36 @@ class CodingContractTests(unittest.TestCase):
                 output.assert_any_call('fingerprint','fixture-hash')
                 output.assert_any_call('has_changes','true')
 
+    def test_repair_requires_passing_pristine_baseline_and_failed_candidate_regression(self):
+        value=self.request();value['paths']=['web/app.js']
+        proposal={'summary':'FIXTURE','changes':[{'path':'web/app.js','content':'candidate'}]}
+
+        def snapshot(base,target):
+            (target/'tests').mkdir(parents=True)
+            (target/'web').mkdir()
+            (target/'web/app.js').write_text('baseline')
+
+        for failing_directory in ('coding-base','coding-validation'):
+            with self.subTest(failing_directory=failing_directory),tempfile.TemporaryDirectory() as folder:
+                (Path(folder)/'coding-validation'/'.venv').mkdir(parents=True)
+
+                def check(args,cwd,env):
+                    if cwd.name==failing_directory:
+                        raise coding_pipeline.CheckFailed('regression failed')
+
+                with patch.dict(os.environ,{'RUNNER_TEMP':folder,'CODING_REPAIR_ONCE':'true'}), \
+                        patch.object(coding_pipeline,'request',return_value=value), \
+                        patch.object(coding_pipeline,'validated_result',return_value=(proposal,'fixture-hash')), \
+                        patch.object(coding_pipeline,'snapshot',side_effect=snapshot), \
+                        patch.object(coding_pipeline,'bounded_command',side_effect=check), \
+                        patch.object(coding_pipeline,'write_output') as output:
+                    if failing_directory=='coding-base':
+                        with self.assertRaises(coding_pipeline.CheckFailed):coding_pipeline.validate()
+                        output.assert_not_called()
+                    else:
+                        coding_pipeline.validate()
+                        output.assert_called_once_with('repair_needed','true')
+
     def test_hash_scope_size_and_secrets_are_checked_without_executing_candidate(self):
         before=b'original = 1\n';value=self.request()
         change={'path':'aibotmanh/example.py','before_sha256':hashlib.sha256(before).hexdigest(),'content':'raise RuntimeError("MUST NEVER EXECUTE IN CONTROLLER")\n'}

@@ -1,5 +1,16 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Hoàn thiện lệnh Telegram và nhận Issue theo project
+
+- Bổ sung `/help`, `/tasks`, câu lệnh tiếng Việt và báo cáo từ dữ liệu job đã lưu. Sau `/stop`,
+  bot tiếp tục nghe lệnh trong khi hàng đợi đã dừng.
+- Tự tìm Issue có nhãn và phạm vi hợp lệ, xin duyệt trước dispatch, giữ đúng một receipt
+  mỗi Issue. Tùy chọn tạo một bản sửa khi ứng viên lỗi bộ regression gốc. Validator và
+  publisher vẫn kiểm SHA, dấu vân tay và phạm vi độc lập.
+- LaunchAgent dùng lại liên kết Telegram, kiểm đúng bot trước khi nạp và cho thử lại bằng
+  cùng cấu hình nếu bootstrap gián đoạn. Đã kiểm plist và regression local. Chi tiết kết quả
+  và giới hạn vận hành tại [báo cáo](docs/TEST_REPORT.md).
+
 ## 2026-12-07 — Sửa polling Telegram của Development Controller
 
 - `run` tự bật Telegram khi đã liên kết owner, kể cả lúc hàng đợi đang `paused`.
