@@ -32,11 +32,13 @@ class LocalTestTests(unittest.TestCase):
         return LaunchOptions(port=free_port(),db_path=self.path,auto_audit=False,auto_worker=False,enable_vimicro=False,**extra)
 
     def test_environment_isolated_no_model_fixture_or_silent_owner_override(self):
-        original={**self.base,'APP_TOKEN':'OWNER-TEST-FIXTURE-'+'a'*32,'DB_PATH':'must-not-touch.db','OPENAI_API_KEY':'synthetic-private-value','LLM_MODEL':'private-model'}
+        original={**self.base,'APP_TOKEN':'OWNER-TEST-FIXTURE-'+'a'*32,'DB_PATH':'must-not-touch.db','OPENAI_API_KEY':'synthetic-private-value','LLM_MODEL':'private-model',
+                  'AIBOTMANH_DATABASE_URL':'postgresql://fixture.invalid/never-use-from-launcher'}
         env=prepare_environment(self.options(),original)
         self.assertEqual(env['APP_TOKEN'],original['APP_TOKEN'])
         self.assertEqual(env['DB_PATH'],str(self.path.resolve()))
         self.assertNotIn('LLM_MODEL',env);self.assertNotIn('OPENAI_API_KEY',env)
+        self.assertNotIn('AIBOTMANH_DATABASE_URL',env)
         self.assertEqual(original['DB_PATH'],'must-not-touch.db')
         self.assertEqual(len(env['AIBOTMANH_INSTANCE_ID']),32)
         with self.assertRaises(LaunchError):prepare_environment(self.options(),{**self.base,'APP_TOKEN':'short'})

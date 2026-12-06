@@ -28,6 +28,7 @@ Bộ khởi tạo ngày 2026-11-30, múi giờ Asia/Bangkok. Thiết kế đích
 | [Luồng Agent và Local Bridge](SYSTEM_INTEGRATION.md) | Kế hoạch, hàng đợi, bản nháp, QA và nhận GitHub Issues |
 | [OpenClaw Gateway](OPENCLAW_INTEGRATION.md) | Runtime tạo văn bản tùy chọn của dự án qua WebSocket loopback |
 | [Vận hành](OPERATIONS.md) | Khởi chạy, backup/restore, phục hồi và xử lý lỗi |
+| [PostgreSQL](POSTGRESQL.md) | Cấu hình VPS, chuyển dữ liệu SQLite và kiểm thử khôi phục |
 | [Bản test local](LOCAL_TEST.md) | Launcher giao diện, DB test riêng và quy trình thao tác thử trên máy hiện tại |
 | [CI/config/Docker](CI_SETUP.md) | Các bước tái lập và cổng container/CI còn blocked |
 | [Nghiệm thu](ACCEPTANCE.md) | Tiêu chí có thể đo cho từng module |

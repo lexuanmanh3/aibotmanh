@@ -1,18 +1,16 @@
 """Deterministic runtime observer. No model, shell, network or business-data repair."""
 
-from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
 import secrets
-import sqlite3
 import time
 
 from fastapi import HTTPException
 
 from aibotmanh.providers import ConfigurationError, ModelSettings
 from aibotmanh.sensitive import reject_secrets
-from aibotmanh.storage import SCHEMA_VERSION, connect
+from aibotmanh.storage import DATABASE_ERRORS, SCHEMA_VERSION, connect, insertion_order, is_postgres, schema_version
 from aibotmanh.tasks import project_exists
 
 COOLDOWN_SECONDS = 30
@@ -28,18 +26,17 @@ def inspect_project(path: Path, project_id: int):
               'coverage': {'record_limit_per_content_table': ROW_LIMIT, 'byte_limit': BYTE_LIMIT,
                            'sql_time_limit_seconds': 2, 'truncated_tables': []},
               'limitations': ['Không thay thế pentest hoặc code review.',
-                  'Không gọi model, mạng, shell hoặc tự sửa dữ liệu.',
+                  'Đọc snapshot database trong lúc kiểm, không gọi model hay chạy shell.',
                   'Pattern scan không phát hiện mọi secret; không chứng minh chất lượng AI/SEO.']}
     def add(code, count, severity='warning'):
         checks.append({'code': code, 'status': severity if count else 'passed', 'count': count})
     try:
-        with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=2)) as db:
-            db.row_factory = sqlite3.Row
-            db.execute('PRAGMA query_only=ON')
-            db.set_progress_handler(lambda: int(time.monotonic()-started > 2), 1000)
-            db.execute('BEGIN')  # One consistent read snapshot; checks cannot write.
+        with connect(path, read_only=True) as db:
+            if not is_postgres(db):
+                db.set_progress_handler(lambda: int(time.monotonic()-started > 2), 1000)
+            order = insertion_order(db)
             project_exists(db, project_id)
-            add('schema_version_mismatch',int(db.execute('PRAGMA user_version').fetchone()[0]!=SCHEMA_VERSION),'error')
+            add('schema_version_mismatch',int(schema_version(db)!=SCHEMA_VERSION),'error')
             def count(sql, params=None):
                 return db.execute(sql,params if params is not None else (project_id,)).fetchone()[0]
             add('expired_worker_leases',count("SELECT count(*) FROM jobs WHERE project_id=? AND status='running' AND (lease_until IS NULL OR lease_until<=?)",(project_id,time.time())))
@@ -80,15 +77,15 @@ def inspect_project(path: Path, project_id: int):
                 'memory': ('SELECT content FROM memory WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'tasks': ('SELECT request,result FROM tasks WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'coding_runs': ('SELECT instruction,paths_json FROM coding_runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
-                'approvals': ('SELECT destination FROM approvals WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
-                'knowledge_items': ('SELECT title,attestation FROM knowledge_items WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'approvals': (f'SELECT destination FROM approvals WHERE project_id=? ORDER BY {order} DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'knowledge_items': (f'SELECT title,attestation FROM knowledge_items WHERE project_id=? ORDER BY {order} DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'research_settings': ('SELECT hosts_json,attestation FROM research_settings WHERE project_id=?',(project_id,)),
                 'research_runs': ('SELECT report_json FROM research_runs WHERE project_id=? ORDER BY started_at DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'chat_messages': ('SELECT content FROM chat_messages WHERE project_id=? ORDER BY id DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
                 'task_reviews': ('''SELECT r.feedback FROM task_reviews r JOIN tasks t ON t.id=r.task_id
                     WHERE t.project_id=? ORDER BY r.id DESC LIMIT ?''',(project_id,ROW_LIMIT+1)),
-                'artifact_versions': ('SELECT content,content_hash FROM artifact_versions WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
-                'knowledge_versions': ('SELECT content,content_hash,source_label,source_url FROM knowledge_versions WHERE project_id=? ORDER BY rowid DESC LIMIT ?',(project_id,ROW_LIMIT+1))}
+                'artifact_versions': (f'SELECT content,content_hash FROM artifact_versions WHERE project_id=? ORDER BY {order} DESC LIMIT ?',(project_id,ROW_LIMIT+1)),
+                'knowledge_versions': (f'SELECT content,content_hash,source_label,source_url FROM knowledge_versions WHERE project_id=? ORDER BY {order} DESC LIMIT ?',(project_id,ROW_LIMIT+1))}
             for table,(sql,params) in sources.items():
                 for index,row in enumerate(db.execute(sql,params)):
                     if index>=ROW_LIMIT or scanned_bytes>=BYTE_LIMIT or time.monotonic()-started>2:
@@ -117,7 +114,7 @@ def inspect_project(path: Path, project_id: int):
                 checks.append({'code':'content_type_scan_incomplete','status':'unknown','count':None})
             if report['coverage']['truncated_tables']:
                 checks.append({'code':'content_scan_incomplete','status':'unknown','count':None})
-    except sqlite3.Error:
+    except DATABASE_ERRORS:
         checks.append({'code':'database_check_incomplete','status':'unknown','count':None})
     report['status']='attention' if any(c['status'] in ('error','warning') for c in checks) else 'incomplete' if any(c['status']=='unknown' for c in checks) else 'ok'
     report['coverage']['complete']=not any(c['status']=='unknown' for c in checks)
@@ -144,7 +141,7 @@ class SystemCheckService:
                 db.execute('UPDATE system_check_reports SET status=?,report_json=? WHERE id=? AND project_id=?',
                     (report['status'],json.dumps(report,ensure_ascii=False),check_id,project_id))
             return {'id':check_id,'created_at':now,**report}
-        except sqlite3.Error:
+        except DATABASE_ERRORS:
             raise HTTPException(503,'System check storage unavailable') from None
 
 

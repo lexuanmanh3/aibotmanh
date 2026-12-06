@@ -270,7 +270,7 @@ def configure(path, project_id, value):
             if managed and (managed["project_id"] != project_id or managed["gateway_url"] != url
                             or managed["status"] != "ready" or managed["model"] != value.model):
                 raise HTTPException(409, "Managed OpenClaw agent must be ready in this project with its registered model")
-            db.execute("INSERT OR IGNORE INTO openclaw_agent_owners VALUES(?,?,?)", (url, value.agent_id, project_id))
+            db.execute("INSERT INTO openclaw_agent_owners VALUES(?,?,?) ON CONFLICT DO NOTHING", (url, value.agent_id, project_id))
             actual = db.execute("SELECT project_id FROM openclaw_agent_owners WHERE gateway_url=? AND agent_id=?",
                                 (url, value.agent_id)).fetchone()
             if actual["project_id"] != project_id:

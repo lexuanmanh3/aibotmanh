@@ -43,6 +43,7 @@ async function main(){
   const env={...process.env};for(const key of Object.keys(env))if(/^(LLM_|OPENAI_|VILAO_API_KEY$|CODING_GITHUB_TOKEN$|AIBOTMANH_(OAUTH_|GOOGLE_|CHATGPT_OAUTH_|OPENAI_|GEMINI_|VILAO_|BRIDGE_))/.test(key))delete env[key];
   if(!openClawFixture)for(const key of Object.keys(env))if(key.startsWith('OPENCLAW_'))delete env[key];
   Object.assign(env,{APP_TOKEN:token,DB_PATH:path.join(temp,'browser.db'),LLM_PROVIDER:'openai-compatible',LLM_BASE_URL:'http://127.0.0.1:'+modelPort+'/v1',LLM_MODEL:'explicit-browser-test-fixture'});
+  delete env.AIBOTMANH_DATABASE_URL;
   Object.assign(env,{AIBOTMANH_OAUTH_ORIGIN:base,AIBOTMANH_OAUTH_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),
     AIBOTMANH_PROVIDER_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),AIBOTMANH_RUN_MODE:'local-test',
     AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com'});

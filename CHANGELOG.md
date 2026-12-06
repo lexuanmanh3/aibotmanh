@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — PostgreSQL cho API và worker
+
+- Thêm backend PostgreSQL, tìm Knowledge tiếng Việt và kiểm readiness theo database đang dùng.
+- Thêm công cụ nhập SQLite vào PostgreSQL trống, kiểm từng dòng và giữ dữ liệu nguồn. Giữ cơ
+  chế khóa giao dịch cho hàng đợi, ngân sách, phân quyền và trạng thái sau dispatch.
+
 ## 2026-12-06 — API key trong Cấu hình AI
 
 - Thêm ô API key cho Vilao, OpenAI và Gemini trong dashboard. Khóa nhập qua dashboard

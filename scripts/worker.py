@@ -2,14 +2,13 @@
 
 import argparse
 from pathlib import Path
-import sqlite3
 import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aibotmanh.api import create_app
 from aibotmanh.queue import Worker
-from aibotmanh.storage import initialize
+from aibotmanh.storage import DATABASE_BUSY, initialize
 
 
 if __name__ == "__main__":
@@ -24,7 +23,7 @@ if __name__ == "__main__":
         while True:
             try:
                 result = worker.run_once(args.project_id)
-            except sqlite3.OperationalError:
+            except DATABASE_BUSY:
                 if args.once:
                     raise
                 time.sleep(1)

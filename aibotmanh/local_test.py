@@ -43,6 +43,7 @@ def prepare_environment(options,base=None):
     if isinstance(options.port,bool) or not isinstance(options.port,int) or not 1024<=options.port<=65535:
         raise LaunchError('Cổng phải nằm trong khoảng 1024–65535.')
     env=dict(os.environ if base is None else base)
+    env.pop('AIBOTMANH_DATABASE_URL', None)
     if options.coding_github_token.strip():env['CODING_GITHUB_TOKEN']=options.coding_github_token.strip()
     owner=env.get('APP_TOKEN','')
     if not owner:

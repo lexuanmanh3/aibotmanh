@@ -1,11 +1,9 @@
 """FastAPI routing with authorization on every project retrieval and mutation."""
 
-from contextlib import asynccontextmanager, closing
+from contextlib import asynccontextmanager
 from dataclasses import asdict
-import os
 from pathlib import Path
 import secrets
-import sqlite3
 import time
 from typing import Annotated, Literal
 
@@ -20,13 +18,15 @@ from aibotmanh.middleware import BodyLimitMiddleware
 from aibotmanh.schemas import Budget, ChatMessage, Credential, Dependencies, Enqueue, KnowledgeCreate, KnowledgeReview, KnowledgeRollback, KnowledgeVersion, ManagerRequest, Memory, Pause, Project, ResearchRun, ResearchSettings, Review, Task, ToolPermission
 from aibotmanh.chat import ChatService
 from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
+from aibotmanh.postgres import DatabaseBusy, DatabaseUnavailable
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY, WORKFLOW_MODES
 from aibotmanh.manager import resolve
 from aibotmanh import issue_bridge, workflow
 from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
 from aibotmanh.sensitive import reject_secrets
-from aibotmanh.storage import connect, initialize
+from aibotmanh.storage import (DATABASE_CONFLICT, DATABASE_ERRORS, PostgresTarget, connect,
+                              database_from_env, initialize, insertion_order)
 from aibotmanh.tasks import AGENTS, TaskService, find_task, project_exists, route
 from aibotmanh.system_checks import SystemCheckService, reports as system_reports
 from aibotmanh.coding import CodingService,settings as coding_settings
@@ -45,10 +45,11 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=2**63-1)]
 
 
-def create_app(db_path: Path | None = None):
+def create_app(db_path: Path | PostgresTarget | None = None):
     settings = RuntimeSettings.from_env()
-    configured = Path(os.getenv("DB_PATH", "data/workspace.db")) if db_path is None else Path(db_path)
-    path = configured if configured.is_absolute() else ROOT / configured
+    path = database_from_env(ROOT) if db_path is None else db_path
+    if not isinstance(path, PostgresTarget):
+        path = ROOT / Path(path)
 
     @asynccontextmanager
     async def lifespan(application):
@@ -82,6 +83,11 @@ def create_app(db_path: Path | None = None):
         # Do not reflect credentials or non-finite invalid JSON input into errors.
         return JSONResponse(status_code=422, content={'detail': 'Invalid request parameters'})
 
+    @app.exception_handler(DatabaseBusy)
+    @app.exception_handler(DatabaseUnavailable)
+    async def database_temporarily_unavailable(request, error):
+        return JSONResponse(status_code=503, content={'detail': 'Database temporarily unavailable'})
+
     @app.middleware("http")
     async def private_response_headers(request, call_next):
         response = await call_next(request)
@@ -111,9 +117,9 @@ def create_app(db_path: Path | None = None):
     @app.get('/ready')
     def ready():
         try:
-            with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as connection:
+            with connect(path, read_only=True) as connection:
                 connection.execute('SELECT 1 FROM projects LIMIT 1').fetchone()
-        except sqlite3.Error:
+        except DATABASE_ERRORS:
             raise HTTPException(503, 'Database unavailable') from None
         return {'status': 'ready'}
 
@@ -393,8 +399,8 @@ def create_app(db_path: Path | None = None):
         reject_secrets(project.name+'\n'+project.description)
         try:
             with connect(path) as connection:
-                return {"id": connection.execute("INSERT INTO projects(name,description) VALUES(?,?)", (project.name, project.description)).lastrowid}
-        except sqlite3.IntegrityError:
+                return {"id": connection.execute("INSERT INTO projects(name,description) VALUES(?,?) RETURNING id", (project.name, project.description)).fetchone()[0]}
+        except DATABASE_CONFLICT:
             raise HTTPException(409, "Project exists") from None
 
     @app.get("/api/projects/{project_id}/credentials")
@@ -461,7 +467,7 @@ def create_app(db_path: Path | None = None):
                 return resolution
             project_id = resolution['project_id']
             agent = route(value.request)
-            task_id = connection.execute('INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?)', (project_id, value.request, agent)).lastrowid
+            task_id = connection.execute('INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?) RETURNING id', (project_id, value.request, agent)).fetchone()[0]
             connection.execute('INSERT INTO logs(task_id,event) VALUES(?,?)', (task_id, 'manager_created'))
             return {**resolution, 'task_id': task_id, 'agent': agent, 'task_status': 'pending', 'message': 'Đã tạo nhiệm vụ. Chưa chạy AI; chưa có thao tác bên ngoài.'}
 
@@ -503,7 +509,7 @@ def create_app(db_path: Path | None = None):
         with connect(path) as connection:
             project_exists(connection, task.project_id)
             agent = task.agent or route(task.request)
-            task_id = connection.execute("INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?)", (task.project_id, task.request, agent)).lastrowid
+            task_id = connection.execute("INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?) RETURNING id", (task.project_id, task.request, agent)).fetchone()[0]
             connection.execute("INSERT INTO logs(task_id,event) VALUES(?,?)", (task_id, "created"))
             return {"id": task_id, "agent": agent, "status": "pending"}
 
@@ -520,7 +526,7 @@ def create_app(db_path: Path | None = None):
         reject_secrets(memory.content)
         with connect(path) as connection:
             project_exists(connection, memory.project_id)
-            return {"id": connection.execute("INSERT INTO memory(project_id,content) VALUES(?,?)", (memory.project_id, memory.content)).lastrowid}
+            return {"id": connection.execute("INSERT INTO memory(project_id,content) VALUES(?,?) RETURNING id", (memory.project_id, memory.content)).fetchone()[0]}
 
     @app.get('/api/knowledge')
     def knowledge_items(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):
@@ -529,7 +535,7 @@ def create_app(db_path: Path | None = None):
         with connect(path) as connection:
             project_exists(connection,project_id)
             require_tool(connection,project_id,'knowledge.read')
-            return [dict(row) for row in connection.execute('SELECT * FROM knowledge_items WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?', (project_id,limit,offset))]
+            return [dict(row) for row in connection.execute(f'SELECT * FROM knowledge_items WHERE project_id=? ORDER BY {insertion_order(connection)} DESC LIMIT ? OFFSET ?', (project_id,limit,offset))]
 
     @app.post('/api/knowledge')
     def ingest_knowledge(project_id: ProjectId, value: KnowledgeCreate, principal: Identity):
@@ -640,8 +646,8 @@ def create_app(db_path: Path | None = None):
         authorize(principal, project_id)
         with connect(path) as connection:
             project_exists(connection, project_id)
-            return [dict(row) for row in connection.execute("""SELECT id,task_id,status,attempts,max_attempts,available_at,
-                         lease_until,worker_id,error_code,created_at FROM jobs WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?""", (project_id, limit, offset))]
+            return [dict(row) for row in connection.execute(f"""SELECT id,task_id,status,attempts,max_attempts,available_at,
+                         lease_until,worker_id,error_code,created_at FROM jobs WHERE project_id=? ORDER BY {insertion_order(connection)} DESC LIMIT ? OFFSET ?""", (project_id, limit, offset))]
 
     @app.get('/api/tasks/{task_id}/artifacts')
     def artifacts(task_id: RecordId, project_id: ProjectId, principal: Identity):
@@ -671,14 +677,14 @@ def create_app(db_path: Path | None = None):
         with connect(path) as connection:
             project_exists(connection, project_id)
             result=[]
-            rows = connection.execute("""SELECT task_id,source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at
+            rows = connection.execute(f"""SELECT task_id,source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at
                 FROM (
-                    SELECT task_id,'task' AS source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,rowid AS sort_id
+                    SELECT task_id,'task' AS source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,{insertion_order(connection)} AS sort_id
                     FROM usage_reservations WHERE project_id=?
                     UNION ALL
-                    SELECT NULL AS task_id,'chat' AS source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,rowid AS sort_id
+                    SELECT NULL AS task_id,'chat' AS source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,{insertion_order(connection)} AS sort_id
                     FROM chat_usage WHERE project_id=?
-                ) ORDER BY created_at DESC, sort_id DESC LIMIT ? OFFSET ?""", (project_id, project_id, limit, offset))
+                ) AS ledger ORDER BY created_at DESC, sort_id DESC LIMIT ? OFFSET ?""", (project_id, project_id, limit, offset))
             for row in rows:
                 item=dict(row)
                 try:
@@ -709,7 +715,7 @@ def create_app(db_path: Path | None = None):
         authorize(principal, project_id)
         with connect(path) as connection:
             project_exists(connection, project_id)
-            return [dict(row) for row in connection.execute('SELECT * FROM approvals WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?', (project_id, limit, offset))]
+            return [dict(row) for row in connection.execute(f'SELECT * FROM approvals WHERE project_id=? ORDER BY {insertion_order(connection)} DESC LIMIT ? OFFSET ?', (project_id, limit, offset))]
 
     @app.delete('/api/approvals/{approval_id}')
     def revoke_approval(approval_id: str, project_id: ProjectId, principal: Identity):

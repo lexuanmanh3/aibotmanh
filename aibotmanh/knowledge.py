@@ -1,16 +1,17 @@
-"""Scoped versioned text ingestion, owner verification and actual SQLite FTS retrieval."""
+"""Scoped versioned text ingestion, owner verification and full-text retrieval."""
 
 import hashlib
 from pathlib import Path
 import re
 import secrets
 import time
+import unicodedata
 
 from fastapi import HTTPException
 
 from aibotmanh.policy import require_tool
 from aibotmanh.sensitive import reject_secrets, safe_url
-from aibotmanh.storage import connect
+from aibotmanh.storage import connect, is_postgres
 from aibotmanh.tasks import project_exists
 
 
@@ -21,6 +22,17 @@ def find_item(connection, item_id, project_id):
     return row
 
 
+def search_text(content):
+    plain = unicodedata.normalize('NFKD', content.casefold().replace('đ', 'd'))
+    words = ''.join(char for char in plain if not unicodedata.combining(char))
+    return ' '.join(re.findall(r'[^\W_]+', words))
+
+
+def index_version(connection, version_id, content):
+    indexed = search_text(content) if is_postgres(connection) else content
+    connection.execute('INSERT INTO knowledge_fts(version_id,content) VALUES(?,?)', (version_id, indexed))
+
+
 def write_version(connection, item_id, project_id, value, actor_role):
     reject_secrets(value.content+'\n'+value.source_label+'\n'+value.source_url)
     safe_url(value.source_url)
@@ -28,7 +40,7 @@ def write_version(connection, item_id, project_id, value, actor_role):
     version = connection.execute('SELECT COALESCE(max(version),0)+1 FROM knowledge_versions WHERE item_id=?', (item_id,)).fetchone()[0]
     digest = hashlib.sha256(value.content.encode()).hexdigest()
     connection.execute("INSERT INTO knowledge_versions(id,project_id,item_id,version,content,content_hash,source_label,source_url,source_status) VALUES(?,?,?,?,?,?,?,?,'provided_not_fetched')", (version_id,project_id,item_id,version,value.content,digest,value.source_label,value.source_url))
-    connection.execute('INSERT INTO knowledge_fts(version_id,content) VALUES(?,?)', (version_id,value.content))
+    index_version(connection, version_id, value.content)
     connection.execute("UPDATE knowledge_items SET current_version=?,status='candidate',confirmed_by=NULL,attestation=NULL WHERE id=? AND project_id=?", (version_id,item_id,project_id))
     connection.execute("INSERT INTO knowledge_events(project_id,item_id,version_id,event,actor_role) VALUES(?,?,?,'version_proposed',?)", (project_id,item_id,version_id,actor_role))
     return {'id':item_id,'version_id':version_id,'version':version,'status':'candidate','content_hash':digest,'source_status':'provided_not_fetched'}
@@ -39,14 +51,24 @@ def retrieve(connection, project_id, query, limit=10):
     tokens = re.findall(r'\w+',query,flags=re.UNICODE)[:20]
     if not tokens:
         return []
-    match = ' OR '.join('"'+token.replace('"','""')+'"' for token in tokens)
-    rows = connection.execute("""SELECT k.id,k.title,k.kind,k.status,k.expires_at,k.confirmed_by,k.attestation,
+    if is_postgres(connection):
+        match = ' | '.join(search_text(' '.join(tokens)).split())
+        if not match:
+            return []
+        join_query = "CROSS JOIN to_tsquery('simple', ?) AS search(query)"
+        predicate, rank = 'f.document @@ search.query', 'ts_rank(f.document,search.query) DESC'
+    else:
+        match = ' OR '.join('"'+token.replace('"','""')+'"' for token in tokens)
+        join_query = ''
+        predicate, rank = 'knowledge_fts MATCH ?', 'bm25(knowledge_fts)'
+    rows = connection.execute(f"""SELECT k.id,k.title,k.kind,k.status,k.expires_at,k.confirmed_by,k.attestation,
                       v.id version_id,v.version,v.content,v.content_hash,v.source_label,v.source_url,v.source_status,v.created_at
                       FROM knowledge_fts f JOIN knowledge_versions v ON v.id=f.version_id
                       JOIN knowledge_items k ON k.id=v.item_id AND k.project_id=v.project_id AND k.current_version=v.id
-                      WHERE knowledge_fts MATCH ? AND k.project_id=? AND k.status='confirmed'
+                      {join_query}
+                      WHERE {predicate} AND k.project_id=? AND k.status='confirmed'
                       AND (k.expires_at IS NULL OR k.expires_at>?)
-                      ORDER BY bm25(knowledge_fts),v.created_at DESC LIMIT ?""", (match,project_id,time.time(),limit)).fetchall()
+                      ORDER BY {rank},v.created_at DESC,v.id LIMIT ?""", (match,project_id,time.time(),limit)).fetchall()
     result=[]
     for row in rows:
         item=dict(row)

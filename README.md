@@ -49,6 +49,9 @@ Hoặc đặt `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL` tới endpoint đ
 
 `DB_PATH` mặc định là `data/workspace.db`, được tính từ thư mục repository. Database chỉ khởi tạo khi server startup. Bản nâng cấp schema SQLite giữ dữ liệu cũ; sao lưu riêng trước khi nâng cấp trên dữ liệu thật. Chỉ bind `127.0.0.1`. Thư mục này nằm trong OneDrive: cấu hình nơi lưu database và backup riêng phù hợp dữ liệu cá nhân; `.gitignore` không kiểm soát đồng bộ OneDrive.
 
+Khi chạy với PostgreSQL, dùng `AIBOTMANH_DATABASE_URL` cho API và worker.
+[Chuẩn bị database và chuyển dữ liệu SQLite](docs/POSTGRESQL.md)
+
 ## Kiểm thử và bằng chứng
 
 ```powershell

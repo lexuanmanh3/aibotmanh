@@ -4,8 +4,8 @@ ARG PYTHON_BASE_IMAGE
 FROM ${PYTHON_BASE_IMAGE}
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DB_PATH=/app/data/workspace.db
-COPY requirements-linux.lock.txt requirements-oauth.lock.txt /app/
-RUN python -m pip --isolated install --no-cache-dir --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r /app/requirements-linux.lock.txt \
+COPY requirements-linux.lock.txt requirements-oauth.lock.txt requirements-postgres.lock.txt /app/
+RUN python -m pip --isolated install --no-cache-dir --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r /app/requirements-linux.lock.txt -r /app/requirements-postgres.lock.txt \
     && groupadd --gid 10001 aibotmanh \
     && useradd --uid 10001 --gid 10001 --no-create-home aibotmanh \
     && mkdir -p /app/data && chown 10001:10001 /app/data

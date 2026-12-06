@@ -138,6 +138,8 @@ class ModelSettings:
         owner=environ.get('APP_TOKEN','')
         if len(owner)>=16 and owner in key:
             raise ConfigurationError('Workspace owner token cannot be used as a provider credential')
+        if key.casefold().startswith(('postgresql://', 'postgres://')):
+            raise ConfigurationError('A database URL cannot be used as a provider credential')
         coding_key=environ.get('CODING_GITHUB_TOKEN','')
         if re.search(r'(?:gh[pousr]_[A-Za-z0-9_]{25,}|github_pat_[A-Za-z0-9_]{25,})',key) or (len(coding_key)>=16 and coding_key in key):
             raise ConfigurationError('GitHub credential cannot be used as a provider credential')

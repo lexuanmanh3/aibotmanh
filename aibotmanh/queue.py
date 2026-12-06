@@ -1,4 +1,4 @@
-"""Durable SQLite queue for a local single-host deployment.
+"""Durable queue shared by the API and workers.
 
 Network outcomes are ambiguous: never automatically replay a dispatched model call.
 Retries are bounded and only automatic before external dispatch. Fencing protects late output.
@@ -14,7 +14,7 @@ import time
 from fastapi import HTTPException
 from aibotmanh.openclaw import retire_run
 
-from aibotmanh.storage import connect
+from aibotmanh.storage import connect, insertion_order
 from aibotmanh.tasks import find_task, project_exists
 
 
@@ -77,7 +77,10 @@ class DurableQueue:
         if task["status"] not in ("pending", "revision", "failed", "blocked"):
             raise HTTPException(409, "Task cannot be enqueued in its current state")
         if task["status"] == "blocked" and not acknowledge_ambiguous_cost:
-            previous_dispatch = connection.execute("SELECT external_started_at FROM jobs WHERE task_id=? ORDER BY rowid DESC LIMIT 1", (task_id,)).fetchone()
+            previous_dispatch = connection.execute(
+                f"SELECT external_started_at FROM jobs WHERE task_id=? ORDER BY {insertion_order(connection)} DESC LIMIT 1",
+                (task_id,),
+            ).fetchone()
             uncertain = connection.execute("""SELECT 1 FROM openclaw_runs WHERE project_id=? AND task_id=?
                                                AND status IN ('dispatched','unknown','cancel_requested')""",
                                            (project_id, task_id)).fetchone()
@@ -155,13 +158,14 @@ class DurableQueue:
             event(connection, job["task_id"], code)
 
     def claim(self, worker_id, project_id=None):
-        now = time.time()
         with connect(self.path) as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = time.time()
             self._recover(connection, now, project_id)
             blocked = connection.execute("""SELECT DISTINCT j.id,j.task_id FROM jobs j JOIN task_dependencies d ON d.task_id=j.task_id
                          JOIN tasks p ON p.id=d.depends_on WHERE j.status IN ('queued','retry_wait')
-                         AND p.status IN ('cancelled','failed','blocked') AND (? IS NULL OR j.project_id=?)""", (project_id, project_id)).fetchall()
+                         AND p.status IN ('cancelled','failed','blocked') AND (CAST(? AS BIGINT) IS NULL OR j.project_id=?)""",
+                         (project_id, project_id)).fetchall()
             for child in blocked:
                 connection.execute("UPDATE jobs SET status='blocked',error_code='dependency_not_ready' WHERE id=?", (child['id'],))
                 connection.execute("UPDATE tasks SET status='blocked' WHERE id=? AND status='queued'", (child['task_id'],))
@@ -187,8 +191,9 @@ class DurableQueue:
             return dict(connection.execute("SELECT * FROM jobs WHERE id=?", (job["id"],)).fetchone())
 
     def heartbeat(self, job):
-        now = time.time()
         with connect(self.path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = time.time()
             return connection.execute("""UPDATE jobs SET lease_until=? WHERE id=? AND status='running'
                         AND attempt_token=? AND lease_until>?""", (now + self.lease_seconds, job["id"], job["attempt_token"], now)).rowcount == 1
 

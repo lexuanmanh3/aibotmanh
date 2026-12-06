@@ -108,9 +108,9 @@ class ChatService:
             payload = json.dumps(prompt, ensure_ascii=False)
             user_id = db.execute(
                 """INSERT INTO chat_messages(project_id,role,content,model,actor_role,created_at)
-                   VALUES(?, 'user', ?, '', ?, ?)""",
+                   VALUES(?, 'user', ?, '', ?, ?) RETURNING id""",
                 (project_id, message, actor_role, now),
-            ).lastrowid
+            ).fetchone()[0]
             user_row = dict(db.execute("SELECT * FROM chat_messages WHERE id=?", (user_id,)).fetchone())
             if not openclaw:
                 dispatch_chat_reservation(db, run_token)
@@ -157,9 +157,9 @@ class ChatService:
             else:
                 assistant_id = db.execute(
                     """INSERT INTO chat_messages(project_id,role,content,model,actor_role,created_at)
-                       VALUES(?, 'assistant', ?, ?, 'assistant', ?)""",
+                       VALUES(?, 'assistant', ?, ?, 'assistant', ?) RETURNING id""",
                     (project_id, reply, settings.model, reply_time),
-                ).lastrowid
+                ).fetchone()[0]
                 settle_chat(db, run_token, getattr(provider, "last_usage", None), assistant_id)
                 assistant_row = dict(db.execute("SELECT * FROM chat_messages WHERE id=?", (assistant_id,)).fetchone())
         if not still_present or not accepted:

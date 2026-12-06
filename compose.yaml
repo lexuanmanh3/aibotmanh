@@ -8,6 +8,9 @@ x-runtime: &runtime
   environment:
     APP_TOKEN: ${APP_TOKEN:?Set a random owner token}
     DB_PATH: /app/data/workspace.db
+    AIBOTMANH_DATABASE_URL: ${AIBOTMANH_DATABASE_URL:-}
+    AIBOTMANH_PROVIDER_VAULT_KEY: ${AIBOTMANH_PROVIDER_VAULT_KEY:-}
+    AIBOTMANH_OAUTH_VAULT_KEY: ${AIBOTMANH_OAUTH_VAULT_KEY:-}
     LLM_PROVIDER: ${LLM_PROVIDER:-openai}
     LLM_MODEL: ${LLM_MODEL:-}
     LLM_API_KEY: ${LLM_API_KEY:-}

@@ -17,10 +17,13 @@ PATTERNS = [
 SECRET_NAMES = ('APP_TOKEN', 'LLM_API_KEY', 'OPENAI_API_KEY', 'CODING_GITHUB_TOKEN', 'CODEX_API_KEY',
                 'AIBOTMANH_OPENAI_API_KEY', 'AIBOTMANH_GEMINI_API_KEY', 'AIBOTMANH_OAUTH_VAULT_KEY', 'AIBOTMANH_PROVIDER_VAULT_KEY',
                 'AIBOTMANH_GOOGLE_CLIENT_SECRET', 'AIBOTMANH_BRIDGE_GITHUB_TOKEN', 'OPENCLAW_GATEWAY_TOKEN',
-                'AIBOTMANH_VILAO_API_KEY', 'VILAO_API_KEY')
+                'AIBOTMANH_VILAO_API_KEY', 'VILAO_API_KEY', 'AIBOTMANH_DATABASE_URL',
+                'AIBOTMANH_POSTGRES_IMPORT_URL', 'AIBOTMANH_POSTGRES_TEST_URL')
 
 
 def reject_secrets(text, configured=None, *, additional=()):
+    if '\x00' in text:
+        raise HTTPException(422, 'Text cannot contain null characters')
     configured = [os.getenv(name, '') for name in SECRET_NAMES] if configured is None else configured
     if any(pattern.search(text) for pattern in PATTERNS) or any(len(value)>=16 and value in text for value in (*configured, *additional)):
         raise HTTPException(422, 'Sensitive credential pattern detected; remove secrets before saving or sending to a model')

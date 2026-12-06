@@ -1,7 +1,7 @@
 """Validated API inputs. Unknown fields and whitespace-only text fail closed."""
 
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 MAX_ID = 2**63 - 1
@@ -10,6 +10,14 @@ PositiveId = Annotated[int, Field(gt=0, le=MAX_ID)]
 
 class Input(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", allow_inf_nan=False)
+
+    @field_validator('*', mode='before')
+    @classmethod
+    def reject_null_text(cls, value):
+        values = value if isinstance(value, (tuple, list)) else (value,)
+        if any(isinstance(item, str) and '\x00' in item for item in values):
+            raise ValueError('Text cannot contain null characters')
+        return value
 
 
 class CodingSettings(Input):

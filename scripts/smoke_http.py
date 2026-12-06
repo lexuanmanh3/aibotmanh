@@ -1,5 +1,6 @@
 """Start the actual Uvicorn server on loopback, check real HTTP, stop and clean up."""
 
+import argparse
 from datetime import datetime, timezone
 import json
 import os
@@ -17,6 +18,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--postgres', action='store_true', help='Use a dedicated empty PostgreSQL fixture database')
+    args = parser.parse_args()
+    postgres_url = None
+    if args.postgres:
+        sys.path.insert(0, str(ROOT))
+        from aibotmanh.storage import PostgresTarget, connect, require_empty_postgres
+        postgres_url = os.getenv('AIBOTMANH_POSTGRES_TEST_URL', '')
+        if not postgres_url:
+            parser.error('Set AIBOTMANH_POSTGRES_TEST_URL to a dedicated empty database')
+        with connect(PostgresTarget(postgres_url), read_only=True) as fixture:
+            require_empty_postgres(fixture)
     token = secrets.token_urlsafe(32)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -41,6 +54,9 @@ def main():
                "AIBOTMANH_GOOGLE_", "AIBOTMANH_CHATGPT_OAUTH_", "AIBOTMANH_OPENAI_", "AIBOTMANH_GEMINI_", "AIBOTMANH_BRIDGE_",
                "CODING_GITHUB_TOKEN"))}
         env.update(APP_TOKEN=token, DB_PATH=str(Path(directory) / "smoke.db"))
+        env.pop("AIBOTMANH_DATABASE_URL", None)
+        if postgres_url:
+            env["AIBOTMANH_DATABASE_URL"] = postgres_url
         with tempfile.TemporaryFile() as log:
             server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(port)],
                                       cwd=ROOT, env=env, stdout=log, stderr=log)
@@ -158,10 +174,12 @@ def main():
             check('actual Uvicorn access logs exclude OAuth callback code', callback_fixture.encode() not in log.read())
     report = {"timestamp_utc": datetime.now(timezone.utc).isoformat(), "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
               "passed": len(checks), "checks": checks}
-    destination = ROOT / "docs/reports/http-smoke.json"
+    destination = ROOT / "docs/reports" / ("postgres-http-smoke.json" if postgres_url else "http-smoke.json")
+    if postgres_url:
+        report['backend'] = 'postgresql'
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"PASS: {len(checks)} real HTTP smoke checks; server stopped and test database removed")
+    print(f"PASS: {len(checks)} real HTTP smoke checks; server stopped")
 
 
 if __name__ == "__main__":

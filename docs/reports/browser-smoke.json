@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-06T13:43:11.941Z",
+  "timestamp_utc": "2026-12-06T14:28:37.534Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures.",
   "browser": "Google Chrome",
   "passed": 45,

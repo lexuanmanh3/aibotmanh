@@ -17,6 +17,7 @@ from aibotmanh.policy import save_artifact
 from aibotmanh.queue import event, is_paused
 from aibotmanh.schemas import Input, PositiveId
 from aibotmanh.sensitive import reject_context, reject_secrets
+from aibotmanh.storage import insertion_order
 
 
 # This identity is confined to the stored, scoped plan and never exposed as a credential.
@@ -89,8 +90,8 @@ def create(connection, queue, principal, value, key, *, enqueue=True):
         except ValueError:
             raise HTTPException(422, 'Cần liên kết phản hồi và ca đánh giá Learning hợp lệ.') from None
     agent = 'content' if 'content' in roles else plan.steps[0].agent
-    task_id = connection.execute('INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?)',
-                                 (project_id, value.request, agent)).lastrowid
+    task_id = connection.execute('INSERT INTO tasks(project_id,request,agent) VALUES(?,?,?) RETURNING id',
+                                 (project_id, value.request, agent)).fetchone()[0]
     connection.execute('''INSERT INTO agent_workflows(task_id,project_id,request_key,request_hash,plan,options)
         VALUES(?,?,?,?,?,?)''', (task_id, project_id, key, fingerprint, json_text(public_plan), json_text(options)))
     event(connection, task_id, 'manager_plan_saved')
@@ -109,9 +110,9 @@ def details(connection, project_id, task_id):
     workflow = get(connection, project_id, task_id)
     if not workflow:
         return None
-    latest = connection.execute('''SELECT r.artifact_id,r.report,r.learning_decision,j.error_code
+    latest = connection.execute(f'''SELECT r.artifact_id,r.report,r.learning_decision,j.error_code
         FROM jobs j LEFT JOIN agent_workflow_results r ON j.id=r.job_id
-        WHERE j.task_id=? AND j.project_id=? ORDER BY j.rowid DESC LIMIT 1''', (task_id, project_id)).fetchone()
+        WHERE j.task_id=? AND j.project_id=? ORDER BY j.{insertion_order(connection)} DESC LIMIT 1''', (task_id, project_id)).fetchone()
     response = {'plan': workflow[0]}
     if latest:
         response.update(artifact_version_id=latest['artifact_id'], results=json.loads(latest['report'] or '{}'),

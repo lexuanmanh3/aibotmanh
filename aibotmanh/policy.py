@@ -17,7 +17,7 @@ def require_tool(connection, project_id, tool):
 
 
 def budget_summary(connection, project_id):
-    connection.execute("INSERT OR IGNORE INTO project_budgets(project_id) VALUES(?)", (project_id,))
+    connection.execute("INSERT INTO project_budgets(project_id) VALUES(?) ON CONFLICT DO NOTHING", (project_id,))
     limits = dict(connection.execute("SELECT * FROM project_budgets WHERE project_id=?", (project_id,)).fetchone())
     usage = connection.execute("""SELECT count(*) requests,
                   COALESCE(sum(COALESCE(actual_output_tokens,max_output_tokens)),0) output_tokens,

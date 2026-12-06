@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
 import time
@@ -12,6 +11,7 @@ sys.path.insert(0,str(ROOT))
 
 from fastapi import HTTPException
 from aibotmanh.system_checks import SystemCheckService
+from aibotmanh.storage import database_from_env
 
 
 def main():
@@ -22,11 +22,10 @@ def main():
     args=parser.parse_args()
     if not 1<=args.project_id<=2**63-1 or not 30<=args.interval<=86400:
         parser.error('project-id must be positive signed64; interval must be 30..86400 seconds')
-    path=Path(os.getenv('DB_PATH','data/workspace.db'))
-    path=path if path.is_absolute() else ROOT/path
+    path=database_from_env(ROOT)
     # No initialize: operator must use a migrated existing DB; never bootstrap or
     # create directories/empty databases as a side effect of diagnostics.
-    if not path.is_file():
+    if isinstance(path, Path) and not path.is_file():
         print(json.dumps({'status':'blocked','reason':'database_missing'}));return 1
     try:
         while True:

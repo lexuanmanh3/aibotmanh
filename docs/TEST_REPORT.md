@@ -1,5 +1,18 @@
 # Báo cáo kiểm thử AIBotManh
 
+## PostgreSQL 18.7 (2026-12-06)
+
+- **181 regression** trên Mac với SQLite và PostgreSQL fixture. PostgreSQL chạy bằng role ứng
+  dụng trên Unix socket cục bộ. Kiểm nhập SQLite v13 giữ nguyên file nguồn, đối chiếu dữ liệu,
+  rollback khi schema nguồn không hợp lệ, giữ API key dạng bản mã, tìm Knowledge có dấu và
+  không dấu, và cách ly credential theo dự án. Bốn worker cùng claim chỉ nhận một job. Job hết
+  lease sau dispatch bị chặn để đối soát. Chat và worker chia sẻ đúng giới hạn ngân sách.
+  [Regression](reports/tests.json)
+- **36 HTTP smoke trên PostgreSQL**, **36 trên SQLite** và **45 Chrome trên SQLite**. Khôi phục
+  dump PostgreSQL sang database fixture khác và đối chiếu số dự án, job và bản mã khóa. Model
+  dùng fixture. Chưa nghiệm thu triển khai trên VPS, RLS hoặc kết nối Zalo thật.
+  [HTTP PostgreSQL](reports/postgres-http-smoke.json) · [HTTP SQLite](reports/http-smoke.json) · [Chrome](reports/browser-smoke.json)
+
 ## API key trong Cấu hình AI (2026-12-06)
 
 - Mac qua **180 regression**, **36 HTTP smoke** và **45 kiểm tra Chrome**. Kiểm xử lý khóa

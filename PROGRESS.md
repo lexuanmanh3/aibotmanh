@@ -1,5 +1,15 @@
 # Tiến độ AIBotManh
 
+## PostgreSQL cho VPS (2026-12-06)
+
+- API, worker và System Auditor hỗ trợ PostgreSQL qua `AIBOTMANH_DATABASE_URL`. Launcher Mac
+  dùng SQLite. Công cụ nhập giữ ID, thứ tự lượt chạy và bản mã credential, đồng thời xây lại
+  chỉ mục Knowledge. Khi nhập lỗi, database đích rollback.
+- Kiểm trên PostgreSQL 18.7 thật với dữ liệu fixture. Qua 181 regression, 36 HTTP smoke mỗi
+  backend và 45 kiểm tra Chrome trên SQLite. Kiểm nhiều worker không nhận trùng, ngân sách chung
+  Chat/worker, nhập SQLite v13 và khôi phục từ dump. VPS và dữ liệu nghiệp vụ còn chờ database
+  đích. [Hướng dẫn](docs/POSTGRESQL.md)
+
 ## Nhập API key trong dashboard (2026-12-06)
 
 - Owner nhập API key và Model ID cho Vilao, OpenAI hoặc Gemini ngay trong **Cấu hình AI**.

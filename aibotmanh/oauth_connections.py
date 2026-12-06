@@ -60,7 +60,7 @@ def start(path, project_id, selection, request_origin):
         if not _current(db, project_id, mode, selection['revision']):
             raise ConfigurationError('BLOCKED: project provider changed; restart sign-in')
         if mode == protocol.CHATGPT:
-            db.execute('INSERT OR IGNORE INTO ai_oauth_host VALUES (1,?)', ('urn:uuid:' + str(uuid.uuid4()),))
+            db.execute('INSERT INTO ai_oauth_host VALUES (1,?) ON CONFLICT DO NOTHING', ('urn:uuid:' + str(uuid.uuid4()),))
             pending['host_id'] = db.execute('SELECT host_id FROM ai_oauth_host WHERE id=1').fetchone()[0]
             _, tokens = read_tokens(db, project_id, mode, vault)
             pending['client_id'] = tokens['client_id'] if tokens else 'dynamic_agent_client'

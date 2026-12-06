@@ -9,6 +9,7 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [ ] F05 CI, config validation, local Docker setup and backup/restore; acceptance: documented reproducible run.
 - [x] F06 Agent registry, model adapter, manager/project router and context; acceptance: real draft task or clearly labeled mock, ambiguous project handling.
 - [x] F07 Basic web dashboard showing actual tasks/events; acceptance: S07 state correctness.
+- [x] F08 PostgreSQL cho API và worker, nhập SQLite có đối chiếu và rollback, bảo toàn khóa giao dịch hàng đợi và ngân sách. Đã kiểm PostgreSQL 18.7 với dữ liệu fixture và khôi phục dump. Chuyển dữ liệu thật và triển khai VPS vẫn chờ database đích. [Hướng dẫn](POSTGRESQL.md) · [Báo cáo](TEST_REPORT.md).
 
 ## P1 Research and execution
 - [x] R01 Review OpenClaw/GPT Researcher/n8n/Crawl4AI alternatives and licenses; document ADR and adapter contracts, no redundant orchestration.
