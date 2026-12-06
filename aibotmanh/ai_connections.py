@@ -1,6 +1,7 @@
 """Owner-managed project provider routing. No implicit provider fallback."""
 
 from dataclasses import replace
+import ipaddress
 import os
 import re
 from typing import Annotated, Literal
@@ -8,9 +9,9 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
-from pydantic import Field
+from pydantic import Field, SecretStr
 
-from aibotmanh.auth import Principal, authenticate, authorize, owner_only
+from aibotmanh.auth import Principal, authenticate, authorize, owner_only, token_hash
 from aibotmanh import oauth_connections as oauth
 from aibotmanh.oauth_http import json_response
 from aibotmanh.oauth_protocol import CALLBACK, CHATGPT, OAUTH_MODES, VERTEX, new_pkce as new_pkce, revoke_chatgpt
@@ -40,14 +41,19 @@ class Selection(Input):
     model: str = Field(default='', max_length=120)
     cloud_project: str = Field(default='', max_length=64)
     location: str = Field(default='', max_length=64)
+    api_key: SecretStr | None = Field(default=None, min_length=16, max_length=512, repr=False)
 
 
 def read_selection(path, project_id):
     with connect(path) as db:
+        db.execute('BEGIN')
         if not db.execute('SELECT 1 FROM projects WHERE id=?', (project_id,)).fetchone():
             raise HTTPException(404, 'Project not found')
         row = db.execute('SELECT * FROM ai_project_settings WHERE project_id=?', (project_id,)).fetchone()
-    return dict(row) if row else {'mode': 'legacy', 'model': '', 'cloud_project': '', 'location': '', 'revision': 0}
+        selected = dict(row) if row else {'mode': 'legacy', 'model': '', 'cloud_project': '', 'location': '', 'revision': 0}
+        keys = {row['mode']: row['sealed'] for row in db.execute(
+            'SELECT mode,sealed FROM ai_provider_keys WHERE project_id=?', (project_id,))}
+        return {**selected, 'saved_key_modes': sorted(keys), 'sealed_key': keys.get(selected['mode'])}
 
 
 def _validate_selection(mode, model, cloud_project, location):
@@ -66,11 +72,47 @@ def _validate_selection(mode, model, cloud_project, location):
     reject_context((model, cloud_project, location))
 
 
-def save_selection(path, project_id, selection, *, disconnect=False):
+def _key_settings(mode, model, key):
+    if not key or key != key.strip():
+        raise ConfigurationError('BLOCKED: provider API key is not configured')
+    env = dict(os.environ)
+    if mode == 'vilao_key':
+        env.update(LLM_PROVIDER='vilao', LLM_MODEL=model, **{VILAO_CHAT_KEY: key})
+        return ModelSettings.from_env(env)
+    env.update(LLM_PROVIDER='openai' if mode == 'openai_key' else 'openai-compatible', LLM_API_KEY=key, LLM_MODEL=model)
+    if mode == 'gemini_key':
+        env['LLM_BASE_URL'] = 'https://generativelanguage.googleapis.com/v1beta/openai'
+    return replace(ModelSettings.from_env(env), provider='gemini' if mode == 'gemini_key' else 'openai')
+
+
+def _read_provider_key(vault, project_id, mode, sealed):
+    key = vault.open(sealed, vault.aad('provider-key', project_id, mode, 'key')).get('key')
+    if not isinstance(key, str) or not re.fullmatch(r'[!-~]{16,512}', key):
+        raise ConfigurationError('BLOCKED: invalid saved provider API key')
+    return key
+
+
+def save_selection(path, project_id, selection, *, disconnect=False, remove_dashboard_keys=False):
     try:
         _validate_selection(selection.mode, selection.model, selection.cloud_project, selection.location)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
+    sealed = None
+    if selection.api_key is not None:
+        if selection.mode not in KEYS:
+            raise HTTPException(422, 'Choose an API key connection method')
+        key = selection.api_key.get_secret_value()
+        if not re.fullmatch(r'[!-~]{16,512}', key):
+            raise HTTPException(422, 'Invalid provider API key format')
+        try:
+            _key_settings(selection.mode, selection.model, key)
+        except ConfigurationError as error:
+            raise HTTPException(422, str(error)) from None
+        try:
+            vault = Vault(provider_keys=True)
+        except ConfigurationError as error:
+            raise HTTPException(503, str(error)) from None
+        sealed = vault.seal({'key': key}, vault.aad('provider-key', project_id, selection.mode, 'key'))
     tokens, revoke_status = None, None
     with connect(path) as db:
         db.execute('BEGIN IMMEDIATE')
@@ -90,6 +132,23 @@ def save_selection(path, project_id, selection, *, disconnect=False):
                 revoke_status = 'local_only'
             db.execute('DELETE FROM ai_oauth_tokens WHERE project_id=?', (project_id,))
         db.execute('DELETE FROM ai_oauth_attempts WHERE project_id=?', (project_id,))
+        if remove_dashboard_keys:
+            db.execute('DELETE FROM ai_provider_keys WHERE project_id=?', (project_id,))
+        if sealed is not None:
+            if db.execute('SELECT 1 FROM project_credentials WHERE token_hash=?', (token_hash(key),)).fetchone():
+                raise HTTPException(422, 'AIBotManh project token cannot be used as a provider API key')
+            db.execute('''INSERT INTO ai_provider_keys(project_id,mode,sealed) VALUES(?,?,?)
+                          ON CONFLICT(project_id,mode) DO UPDATE SET sealed=excluded.sealed''',
+                       (project_id, selection.mode, sealed))
+        elif selection.model:
+            row = db.execute('SELECT sealed FROM ai_provider_keys WHERE project_id=? AND mode=?',
+                             (project_id, selection.mode)).fetchone()
+            if row:
+                try:
+                    stored_key = _read_provider_key(Vault(provider_keys=True), project_id, selection.mode, row['sealed'])
+                except ConfigurationError as error:
+                    raise HTTPException(503, str(error)) from None
+                reject_context(selection.model, additional=(stored_key,))
         db.execute('''INSERT INTO ai_project_settings(project_id,mode,model,revision,cloud_project,location)
             VALUES(?,?,?,1,?,?) ON CONFLICT(project_id) DO UPDATE SET mode=excluded.mode,model=excluded.model,
             revision=ai_project_settings.revision+1,cloud_project=excluded.cloud_project,location=excluded.location''',
@@ -117,18 +176,10 @@ def _resolve(path, project_id, selection, *, inference, refresh):
     except ValueError:
         raise ConfigurationError('BLOCKED: invalid project model configuration') from None
     if mode in KEYS:
-        key = os.getenv(KEYS[mode], '')
-        if not key or key != key.strip():
-            raise ConfigurationError('BLOCKED: provider API key is not configured')
-        env = dict(os.environ)
-        if mode == 'vilao_key':
-            env.update(LLM_PROVIDER='vilao', LLM_MODEL=model)
-            return replace(ModelSettings.from_env(env), route_revision=revision)
-        env.update(LLM_PROVIDER='openai' if mode == 'openai_key' else 'openai-compatible', LLM_API_KEY=key, LLM_MODEL=model)
-        if mode == 'gemini_key':
-            env['LLM_BASE_URL'] = 'https://generativelanguage.googleapis.com/v1beta/openai'
-        settings = ModelSettings.from_env(env)
-        return replace(settings, provider='gemini' if mode == 'gemini_key' else 'openai', route_revision=revision)
+        sealed = selection['sealed_key']
+        key = (os.getenv(KEYS[mode], '') if sealed is None
+               else _read_provider_key(Vault(provider_keys=True), project_id, mode, sealed))
+        return replace(_key_settings(mode, model, key), route_revision=revision)
     if mode not in OAUTH_MODES:
         raise ConfigurationError('BLOCKED: unknown project provider')
     token_id, tokens, refresh_required = oauth.credentials(
@@ -169,6 +220,13 @@ def status(path, project_id):
     selected = read_selection(path, project_id)
     mode = selected['mode']
     public = {key: selected[key] for key in ('mode', 'model', 'cloud_project', 'location')}
+    public['saved_key_modes'] = selected['saved_key_modes']
+    try:
+        Vault(provider_keys=True)
+    except ConfigurationError:
+        public['dashboard_key_available'] = False
+    else:
+        public['dashboard_key_available'] = True
     try:
         reject_context(public)
     except HTTPException:
@@ -240,6 +298,15 @@ def get_connection(request: Request, project_id: ProjectId, principal: Identity)
 @router.put('')
 def put_connection(request: Request, project_id: ProjectId, principal: Identity, selection: Selection):
     _owner(principal, project_id)
+    if selection.api_key is not None and request.url.scheme != 'https':
+        try:
+            local = (request.app.state.settings.run_mode == 'local-test'
+                     and request.url.hostname in ('localhost', '127.0.0.1', '::1') and request.client is not None
+                     and ipaddress.ip_address(request.client.host).is_loopback)
+        except ValueError:
+            local = False
+        if not local:
+            raise HTTPException(403, 'Use HTTPS or the local loopback dashboard to save an API key')
     path = request.app.state.db_path
     revoke_status = save_selection(path, project_id, selection, disconnect=selection.mode == 'disabled')
     return {**status(path, project_id), 'upstream_revocation': revoke_status}
@@ -249,7 +316,7 @@ def put_connection(request: Request, project_id: ProjectId, principal: Identity,
 def disconnect_connection(request: Request, project_id: ProjectId, principal: Identity):
     _owner(principal, project_id)
     path = request.app.state.db_path
-    revoke_status = save_selection(path, project_id, Selection(mode='disabled'), disconnect=True)
+    revoke_status = save_selection(path, project_id, Selection(mode='disabled'), disconnect=True, remove_dashboard_keys=True)
     return {**status(path, project_id), 'upstream_revocation': revoke_status}
 
 

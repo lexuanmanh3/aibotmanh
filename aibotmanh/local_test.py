@@ -1,12 +1,14 @@
-"""Own-child lifecycle for a loopback test workspace. Secrets never enter argv/files."""
+"""Own-child lifecycle for a loopback test workspace. Credentials stay out of argv and launcher state."""
 
 from dataclasses import dataclass, field
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -14,6 +16,7 @@ import time
 import urllib.request
 
 from aibotmanh.providers import ConfigurationError, ModelSettings, NoRedirect, VILAO_CHAT_KEY
+from aibotmanh.oauth_vault import PROVIDER_VAULT_KEY
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -81,6 +84,45 @@ def prepare_environment(options,base=None):
     return env
 
 
+def local_provider_vault_key(path):
+    """Read or create the protected POSIX master key without overwriting an existing key."""
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    name = path.name + '.provider-vault.key'
+    read_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        folder = os.fstat(directory)
+        if folder.st_uid != os.getuid() or folder.st_mode & 0o022:
+            raise PermissionError('Provider vault directory must be owner-controlled')
+        try:
+            fd = os.open(name, read_flags, dir_fd=directory)
+        except FileNotFoundError:
+            temporary = '.provider-vault-' + secrets.token_hex(12) + '.key'
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+            try:
+                with os.fdopen(fd, 'w', encoding='ascii') as file:
+                    file.write(secrets.token_urlsafe(32))
+                    file.flush()
+                    os.fsync(file.fileno())
+                try:
+                    os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+                except FileExistsError:
+                    pass  # A concurrent launcher already installed a complete key.
+            finally:
+                os.unlink(temporary, dir_fd=directory)
+            fd = os.open(name, read_flags, dir_fd=directory)
+        with os.fdopen(fd, 'rb') as file:
+            entry = os.fstat(file.fileno())
+            if not stat.S_ISREG(entry.st_mode) or entry.st_uid != os.getuid() or entry.st_mode & 0o077:
+                raise PermissionError('Provider vault key must be a private, owner-owned file')
+            key = file.read(44)
+        if not re.fullmatch(rb'[A-Za-z0-9_-]{43}', key):
+            raise ValueError('Invalid local provider vault key format')
+        return key.decode('ascii')
+    finally:
+        os.close(directory)
+
+
 class LocalTestServer:
     def __init__(self,options,base_environment=None):
         self.options=options
@@ -138,10 +180,16 @@ class LocalTestServer:
             with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as probe:
                 try:probe.bind(('127.0.0.1',self.options.port))
                 except OSError:raise LaunchError('Cổng đang được dùng. Chọn cổng khác; launcher không dừng ứng dụng khác.') from None
+            if os.name == 'posix' and not self._env.get(PROVIDER_VAULT_KEY):
+                try:
+                    self._env[PROVIDER_VAULT_KEY] = local_provider_vault_key(Path(self._env['DB_PATH']))
+                except (OSError, ValueError):
+                    self.warnings.append('Kho khóa AI của dashboard chưa sẵn sàng. Kiểm tra quyền thư mục dữ liệu.')
             python=Path(sys.executable)
             if python.name.lower()=='pythonw.exe':python=python.with_name('python.exe')
             server=self._spawn([str(python),'-m','uvicorn','app:app','--host','127.0.0.1',
-                '--port',str(self.options.port),'--no-access-log','--log-level','error','--timeout-graceful-shutdown','3'])
+                '--port',str(self.options.port),'--no-proxy-headers','--no-access-log','--log-level','error',
+                '--timeout-graceful-shutdown','3'])
             deadline=time.monotonic()+timeout
             while time.monotonic()<deadline and not self._stopped.is_set():
                 if server.poll() is not None:raise LaunchError('Backend không khởi động được. Kiểm dependency, cấu hình hoặc database test.')

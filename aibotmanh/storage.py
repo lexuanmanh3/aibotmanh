@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 
 @contextmanager
@@ -138,6 +138,10 @@ def initialize(path: Path):
             """CREATE TABLE IF NOT EXISTS ai_project_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
                mode TEXT NOT NULL,model TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,
                cloud_project TEXT NOT NULL DEFAULT '',location TEXT NOT NULL DEFAULT '')""",
+            """CREATE TABLE IF NOT EXISTS ai_provider_keys(
+               project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+               mode TEXT NOT NULL CHECK(mode IN ('vilao_key','openai_key','gemini_key')),
+               sealed BLOB NOT NULL, PRIMARY KEY(project_id,mode))""",
             """CREATE TABLE IF NOT EXISTS ai_oauth_host(id INTEGER PRIMARY KEY CHECK(id=1),host_id TEXT NOT NULL)""",
             """CREATE TABLE IF NOT EXISTS ai_oauth_attempts(project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
                mode TEXT NOT NULL,state_hash TEXT NOT NULL UNIQUE,selection_revision INTEGER NOT NULL,

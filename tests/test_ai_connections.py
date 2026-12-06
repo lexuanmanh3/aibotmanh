@@ -8,15 +8,99 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from aibotmanh.ai_connections import new_pkce, read_selection, save_selection, resolve_settings, Selection, status
+from aibotmanh.ai_connections import (Selection, assert_route_current, new_pkce, read_selection,
+                                     resolve_settings, save_selection, status)
 from aibotmanh.api import create_app
+from aibotmanh.oauth_vault import PROVIDER_VAULT_KEY
 from aibotmanh.providers import ConfigurationError, ModelSettings, VILAO_BASE_URL, VILAO_CHAT_KEY
-from aibotmanh.storage import initialize, connect
+from aibotmanh.storage import SCHEMA_VERSION, initialize, connect
+from scripts.backup_database import backup
 
 
 class AIConnectionsTests(unittest.TestCase):
+    def test_dashboard_key_is_encrypted_scoped_and_fenced_by_selection_revision(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "fixture.db"
+        key = "dashboard-vilao-fixture-credential"
+        owner = "dashboard-workspace-fixture-owner"
+        vault = base64.urlsafe_b64encode(bytes(range(32))).decode().rstrip("=")
+        self.enterContext(patch.dict(os.environ, {"APP_TOKEN": owner, PROVIDER_VAULT_KEY: vault}, clear=True))
+        client = self.enterContext(TestClient(create_app(path), base_url="https://testserver"))
+        client.headers["Authorization"] = "Bearer " + owner
+        route = "/api/ai-connections?project_id=1"
+        payload = {"mode": "vilao_key", "model": "fixture-model", "api_key": key}
+        self.assertEqual(client.put("http://testserver"+route, json=payload).status_code, 403)
+        self.assertEqual(client.put(route, json={**payload, "api_key": owner}).status_code, 422)
+        self.assertEqual(client.put(route, json={**payload, "mode": "legacy", "model": ""}).status_code, 422)
+        other = client.post("/api/projects", json={"name": "Dashboard fixture second project"}).json()["id"]
+        editor = client.post("/api/projects/1/credentials", json={"label": "Fixture", "role": "editor"}).json()
+        scoped = {"Authorization":"Bearer "+editor["token"]}
+        self.assertEqual(client.put(route, json=payload, headers=scoped).status_code, 403)
+        reused = client.put(route, json={**payload, "api_key": editor["token"]})
+        self.assertEqual(reused.status_code, 422)
+        self.assertNotIn(editor["token"], reused.text)
+        result = client.put(route, json=payload)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["saved_key_modes"], ["vilao_key"])
+        self.assertNotIn(key, result.text)
+        self.assertNotIn(key, client.get(route, headers=scoped).text)
+        current = resolve_settings(path, 1)
+        self.assertEqual((current.base_url, current.api_key), (VILAO_BASE_URL, key))
+        restored = path.with_name("saved-key-backup.db")
+        backup(path, restored)
+        self.assertNotIn(key.encode(), restored.read_bytes())
+        self.assertEqual(resolve_settings(restored, 1).api_key, key)
+        fixture = MagicMock()
+        fixture.open.return_value.__enter__.return_value.read.return_value = json.dumps({
+            "choices": [{"message": {"content": "DASHBOARD CHAT FIXTURE"}}],
+            "usage": {"prompt_tokens": 4, "completion_tokens": 3},
+        }).encode()
+        with patch("aibotmanh.providers.urllib.request.build_opener", return_value=fixture):
+            chat = client.post("/api/chat?project_id=1", json={"message": "Dashboard fixture chat"})
+        self.assertEqual(chat.status_code, 200, chat.text)
+        self.assertEqual(fixture.open.call_args.args[0].get_header("Authorization"), "Bearer " + key)
+        self.assertNotIn(key, chat.text)
+        with connect(path) as db:
+            ciphertext = db.execute("SELECT sealed FROM ai_provider_keys WHERE project_id=1").fetchone()[0]
+            self.assertNotIn(key.encode(), ciphertext)
+            db.execute("INSERT INTO ai_provider_keys VALUES(?,'vilao_key',?)", (other, ciphertext))
+        other_route = f"/api/ai-connections?project_id={other}"
+        other_result = client.put(other_route, json={"mode": "vilao_key", "model": "fixture-model"})
+        self.assertEqual(other_result.status_code, 503)
+        self.assertEqual(client.get(other_route).json()["mode"], "legacy")
+        with patch.dict(os.environ, {VILAO_CHAT_KEY: "environment-only-fixture", PROVIDER_VAULT_KEY: ""}):
+            with self.assertRaises(ConfigurationError):
+                resolve_settings(path, 1)
+        self.assertEqual(client.put(route, json={"mode": "openai_key", "model": "fixture-model"}).status_code, 200)
+        with self.assertRaises(ConfigurationError):
+            resolve_settings(path, 1)
+        self.assertEqual(client.put(route, json={"mode": "vilao_key", "model": "fixture-next"}).status_code, 200)
+        with connect(path) as db, self.assertRaises(HTTPException) as stale:
+            assert_route_current(db, 1, current)
+        self.assertEqual(stale.exception.status_code, 409)
+        self.assertEqual(resolve_settings(path, 1).api_key, key)
+        self.assertEqual(client.delete(route).json()["saved_key_modes"], [])
+
+    def test_schema_13_adds_provider_vault_storage_and_preserves_provider_on_restore(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "fixture.db"
+        initialize(path)
+        save_selection(path, 1, Selection(mode="vilao_key", model="fixture-model"))
+        with connect(path) as db:
+            db.execute("DROP TABLE ai_provider_keys")
+            db.execute("PRAGMA user_version=13")
+        initialize(path)
+        initialize(path)
+        restored = path.with_name("backup.db")
+        backup(path, restored)
+        with connect(restored) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.assertEqual(read_selection(restored, 1)["model"], "fixture-model")
+        self.assertEqual(read_selection(restored, 1)["saved_key_modes"], [])
+
     def test_pkce_s256(self):
         a, b = new_pkce(), new_pkce()
         self.assertNotEqual(a["state"], b["state"])

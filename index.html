@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>AIBotManh · Personal AI OS</title>
   <link rel="stylesheet" href="/assets/styles.css?v=ai-methods">
-  <script src="/assets/app.js?v=ai-methods" defer></script>
+  <script src="/assets/app.js?v=ai-api-key" defer></script>
 </head>
 <body>
   <section id="login" class="login panel">
@@ -91,6 +91,12 @@
             <div id="ai-model-settings" hidden>
               <label id="ai-model-label" for="ai-model">Model ID</label>
               <input id="ai-model" maxlength="120">
+            </div>
+            <div id="ai-key-settings" hidden>
+              <label for="ai-api-key">API key</label>
+              <input id="ai-api-key" type="password" autocomplete="new-password" spellcheck="false"
+                     maxlength="512" aria-describedby="ai-key-status" disabled>
+              <p id="ai-key-status" class="muted"></p>
             </div>
             <div id="ai-vertex-settings" hidden>
               <label for="ai-cloud-project">Google Cloud Project ID hoặc Project Number</label>

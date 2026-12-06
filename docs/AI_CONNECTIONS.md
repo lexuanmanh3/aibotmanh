@@ -35,14 +35,29 @@ Nguồn chính thức: [Sign in with ChatGPT](https://developers.openai.com/siwc
 
 ### Vilao, OpenAI và Gemini API key
 
-Chọn **Vilao API key** và lưu Model ID cho dự án. Vilao dùng endpoint cố định
-`https://api.vilao.ai/v1` qua Chat Completions. Đặt `AIBOTMANH_VILAO_API_KEY` cho server và worker,
-hoặc chọn `vilao` trong launcher và nhập khóa Chat vào ô mật khẩu. Launcher gợi ý `claude-opus-5`.
-Bạn có thể thay bằng Model ID được tài khoản cấp quyền. Nút kiểm tra đọc danh sách model từ
-`GET /v1/models` và đối chiếu ID. Khóa Vilao Chat và secret `VILAO_API_KEY` của Coding được cấp
-riêng. [Tài liệu API Vilao](https://vilao.ai/docs/api-reference)
+1. Trên Mac, mở lại `start-test.command` khi cập nhật từ phiên bản cũ. Bấm **Khởi động bản test**.
+2. Trong **Cấu hình AI**, chọn dự án và phương thức **Vilao API key**, **OpenAI API key** hoặc
+   **Gemini AI Studio API key**. Điền **Model ID** và **API key**, bấm **Lưu cấu hình**.
+3. Bấm **Kiểm tra quyền đọc model** để xác minh metadata. Với Vilao, adapter đối chiếu Model ID
+   với catalog từ `GET /v1/models`. Endpoint cố định là `https://api.vilao.ai/v1`.
+   Chọn Model ID được tài khoản cấp. Khóa Chat và secret `VILAO_API_KEY` của Coding dùng riêng.
+   [Tài liệu API Vilao](https://vilao.ai/docs/api-reference)
 
-`AIBOTMANH_OPENAI_API_KEY` và `AIBOTMANH_GEMINI_API_KEY` chỉ đọc server-side từ môi trường. Dự án chọn phương thức API key và Model ID tương ứng. Kiểm tra metadata dùng endpoint cố định và xác thực đối tượng model trong response. Gemini AI Studio tiếp tục dùng endpoint OpenAI-compatible hiện có. Dự án tắt, chưa có credential hoặc lỗi OAuth sẽ giữ nguyên phương thức và báo trạng thái hiện tại. Legacy là chế độ riêng, mặc định cho dự án chưa lưu lựa chọn. Khi ngắt dự án, key trong môi trường và quyền upstream của key vẫn do owner quản lý.
+Để trống ô API key khi sửa Model ID để giữ khóa đã lưu. Mỗi dự án lưu riêng một khóa cho mỗi
+phương thức API key. Khi đổi phương thức, adapter dùng khóa của đúng phương thức. Nút **Ngắt kết
+nối dự án** yêu cầu xác nhận rồi xóa các khóa nhập qua dashboard trong dự án ấy.
+
+Nếu chưa lưu khóa qua dashboard, adapter có thể dùng `AIBOTMANH_OPENAI_API_KEY`,
+`AIBOTMANH_GEMINI_API_KEY` hoặc `AIBOTMANH_VILAO_API_KEY` trong môi trường server và worker.
+Khóa đã lưu được ưu tiên. Nếu kho khóa không mở được, runtime báo lỗi để owner xử lý.
+
+Dashboard nhận API key qua HTTPS hoặc HTTP loopback của launcher local. Owner mới có quyền lưu.
+SQLite v14 giữ bản mã AES-GCM ràng buộc theo dự án và phương thức. Launcher trên Mac và POSIX
+tạo khóa mã hóa riêng trong file `<tên-db>.provider-vault.key` quyền `0600`, rồi truyền khóa
+cho API và worker qua môi trường. Khi đưa bản backup sang workspace khác, cấp lại đúng khóa
+mã hóa từ kho riêng. Với Windows hoặc server tự khởi chạy, đặt cùng
+`AIBOTMANH_PROVIDER_VAULT_KEY` cho API và worker bằng khóa base64url ngẫu nhiên 32 byte.
+Kho này dùng khóa riêng với OAuth. [AES-GCM trong cryptography](https://cryptography.io/en/latest/hazmat/primitives/aead/#cryptography.hazmat.primitives.ciphers.aead.AESGCM)
 
 ## Ranh giới lưu trữ và kiểm thử
 

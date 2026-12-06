@@ -2,6 +2,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
+import secrets
 import socket
 import tempfile
 import threading
@@ -12,6 +13,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 from aibotmanh.api import create_app
 from aibotmanh.local_test import LaunchError, LaunchOptions, LocalTestServer, prepare_environment
+from aibotmanh.oauth_vault import PROVIDER_VAULT_KEY
 from aibotmanh.providers import ModelSettings, VILAO_BASE_URL, VILAO_CHAT_KEY
 
 
@@ -75,12 +77,23 @@ class LocalTestTests(unittest.TestCase):
         self.assertEqual(ModelSettings.from_env(prepare_environment(option, {VILAO_CHAT_KEY: key})).api_key, key)
 
     def test_actual_child_identity_shutdown_persistence_and_no_secret_files(self):
+        self.base.pop(PROVIDER_VAULT_KEY, None)
+        if os.name != 'posix':
+            self.base[PROVIDER_VAULT_KEY] = secrets.token_urlsafe(32)
         server=LocalTestServer(self.options(),self.base);self.addCleanup(server.stop)
         server.start()
         self.assertTrue(server.ready)
         self.assertEqual(server.request('/api/runtime')['instance_id'],server.instance_id)
         self.assertEqual(server.request('/api/settings?project_id=1')['runtime']['run_mode'],'local-test')
         self.assertFalse(server.request('/api/settings?project_id=1')['provider']['configured'])
+        key='local-dashboard-provider-fixture'
+        route='/api/ai-connections?project_id=1'
+        sealed=server.request(route,{'mode':'vilao_key','model':'local-fixture-model','api_key':key},'PUT')
+        self.assertEqual(sealed['saved_key_modes'],['vilao_key'])
+        self.assertNotIn(key,str(sealed))
+        if os.name == 'posix':
+            key_file=self.path.with_name(self.path.name+'.provider-vault.key')
+            self.assertEqual(key_file.stat().st_mode & 0o777,0o600)
         server.request('/api/memory',{'project_id':1,'content':'LOCAL TEST ONLY retained across restart'})
         token=server.token
         self.assertNotIn(token,str(server._children[0].args))
@@ -89,10 +102,14 @@ class LocalTestTests(unittest.TestCase):
         server.stop();self.assertFalse(server.alive())
         restarted=LocalTestServer(self.options(),self.base);self.addCleanup(restarted.stop);restarted.start()
         self.assertNotEqual(token,restarted.token)
+        self.assertTrue(restarted.request(route)['configured'])
         self.assertTrue(any('retained across restart' in row['content'] for row in restarted.request('/api/memory?project_id=1')))
         restarted.stop()
         for path in Path(self.temp.name).rglob('*'):
-            if path.is_file():self.assertNotIn(token.encode(),path.read_bytes())
+            if path.is_file():
+                data=path.read_bytes()
+                self.assertNotIn(token.encode(),data)
+                self.assertNotIn(key.encode(),data)
 
     def test_occupied_port_does_not_attach_or_kill_other_service(self):
         for host in ('127.0.0.1','0.0.0.0'):

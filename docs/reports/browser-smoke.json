@@ -1,15 +1,15 @@
 {
-  "timestamp_utc": "2026-12-06T13:31:47.472Z",
+  "timestamp_utc": "2026-12-06T13:43:11.941Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 44,
+  "passed": 45,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
     "VIMICRO local agents idle and external coding scope explicit",
     "coding defaults disabled with no fabricated runs",
     "coding correction after definitive422 uses a fresh idempotency key (intercepted fixture only)",
-    "testing view renders observed status without false local-test banner",
+    "testing view renders the local-test banner backed by the runtime setting",
     "chat sends message and renders fixture reply safely as text",
     "runtime system auditor renders real persisted check results",
     "research owner policy persists through real API",
@@ -37,6 +37,7 @@
     "AI connection methods and OpenClaw settings are visible without opening a dropdown",
     "choosing a provider reveals its model form and credential setup without saving",
     "owner can save Vilao model and Chat is blocked without a key",
+    "dashboard saves a test key without exposing it or invoking the remote provider",
     "ChatGPT OAuth can be configured without a Model ID or an external authorization request",
     "saved Vertex configuration does not imply authorization",
     "OAuth start renders a separate safe Google authorization link without opening it",
@@ -45,7 +46,7 @@
     "AI connection page opens the existing OpenClaw settings",
     "reader sees one project and owner actions disabled",
     "reader cannot start workflows or change bridge controls",
-    "reader cannot edit AI connections or start OAuth",
+    "reader cannot edit AI connections, enter a key or start OAuth",
     "reader cannot view managed Gateway agents",
     "revocation clears private UI state"
   ]

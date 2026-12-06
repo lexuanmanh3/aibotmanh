@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — API key trong Cấu hình AI
+
+- Thêm ô API key cho Vilao, OpenAI và Gemini trong dashboard. Khóa nhập qua dashboard
+  được mã hóa theo dự án và phương thức. Launcher trên Mac và POSIX tạo khóa mã hóa
+  cục bộ cho API và worker, còn cấu hình từ môi trường tiếp tục dùng được.
+
 ## 2026-12-06 — Hiển thị lựa chọn kết nối AI
 
 - Đưa các lựa chọn provider và OAuth ra trang Cấu hình AI, hiển thị trường nhập theo phương thức

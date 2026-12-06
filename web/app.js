@@ -2,12 +2,10 @@
 (() => {
   const $ = id => document.getElementById(id);
   const aiModes = $('ai-connection-form').elements.namedItem('mode');
+  const aiKeyModes = ['openai_key','gemini_key','vilao_key'];
   const aiMethodNames = Object.fromEntries([...aiModes].map(input=>[input.value,input.labels[0].textContent.trim()]));
   const aiMethodHints = {
     legacy:'Dùng model đã cấu hình trong cửa sổ chạy AIBotManh trên máy này.',
-    openai_key:'Đặt AIBOTMANH_OPENAI_API_KEY cho server và worker.',
-    gemini_key:'Đặt AIBOTMANH_GEMINI_API_KEY cho server và worker.',
-    vilao_key:'Nhập khóa Chat trong launcher ở chế độ vilao hoặc đặt AIBOTMANH_VILAO_API_KEY cho server và worker.',
     chatgpt_oauth:'Lưu cấu hình trước khi uỷ quyền. Suy luận qua ChatGPT OAuth hiện chưa khả dụng.',
     vertex_oauth:'Lưu model, Google Cloud Project và vị trí trước khi uỷ quyền.'
   };
@@ -51,6 +49,7 @@
     const headers={...(extraHeaders||{}), Authorization:'Bearer '+token};
     const options={method:method || (body===undefined?'GET':'POST'),headers};
     if(body!==undefined){headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
+    if(body?.api_key)options.redirect='error';
     const response=await fetch('/api/'+path,options);
     const result=await response.json().catch(()=>({detail:'Phản hồi server không hợp lệ.'}));
     if(response.status===401&&state.token===token&&!$('workspace').hidden){disconnect();$('login-error').textContent='Phiên không còn quyền truy cập. Vui lòng đăng nhập lại.';$('login-error').hidden=false;}
@@ -68,6 +67,7 @@
     button.addEventListener('click',()=>safe(callback,button));return button;
   }
   function route(view) {
+    if(view!=='ai-connections')$('ai-api-key').value='';
     state.view=view;
     for(const section of document.querySelectorAll('[data-page]'))section.hidden=section.id!=='view-'+view;
     for(const button of document.querySelectorAll('[data-view]'))button.classList.toggle('active',button.dataset.view===view);
@@ -108,6 +108,17 @@
     $('ai-model').placeholder=mode==='vilao_key'?'Ví dụ: claude-opus-5':'';
     $('ai-method-hint').textContent=aiMethodHints[mode]||'';
     $('ai-method-hint').hidden=!aiMethodHints[mode];
+    const keyVisible=state.me?.owner&&aiKeyModes.includes(mode);
+    const keySaved=ai?.saved_key_modes?.includes(mode);
+    const localKeyTransport=state.data?.settings.runtime.run_mode==='local-test'&&
+      ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+    const keyTransport=location.protocol==='https:'||localKeyTransport;
+    $('ai-key-settings').hidden=!keyVisible;
+    $('ai-api-key').disabled=!keyVisible||!ai?.dashboard_key_available||!keyTransport;
+    $('ai-key-status').textContent=!keyTransport?'Mở qua HTTPS hoặc dùng dashboard local từ launcher.':!ai?.dashboard_key_available?
+      'Kho khóa dashboard chưa sẵn sàng. Trên Mac, hãy khởi động lại bằng start-test.command.':keySaved?
+      'Đã lưu khóa cho dự án. Để trống nếu giữ khóa hiện tại.':
+      'Khóa dành riêng cho dự án này. Để trống nếu dùng khóa từ môi trường server.';
     $('ai-vertex-settings').hidden=mode!=='vertex_oauth';
     $('start-ai-oauth').hidden=!state.me?.owner||!['chatgpt_oauth','vertex_oauth'].includes(mode);
     $('start-ai-oauth').disabled||=ai?.mode!==mode;
@@ -257,6 +268,7 @@
     $('bridge-status').textContent='';$('bridge-receipts').replaceChildren();
     clearOAuthLink();$('ai-connection-status').textContent='';delete $('ai-connection-status').dataset.state;
     aiModes.value='legacy';
+    $('ai-api-key').value='';
     for(const id of ['ai-model','ai-cloud-project','ai-location'])$(id).value='';
     delete $('ai-connection-form').dataset.project;applyPermissions();
     for(const id of ['stats','attention','tasks','mem','agent-cards','approvals','budget-stats','usage','logs','settings-summary','capability-summary','knowledge-list','system-check-reports','research-reports','testing-status','chat-messages'])$(id).replaceChildren(empty('Đang tải dự án…'));
@@ -552,6 +564,7 @@
   submit('knowledge-search-form',async()=>{const project=state.project,query=$('knowledge-query').value;const results=await api('knowledge/search?project_id='+project+'&q='+encodeURIComponent(query));if(project!==state.project)return;$('knowledge-results').replaceChildren(...(results.length?results.map(result=>{const card=element('article',undefined,'task-card');card.append(element('h3',result.title),element('small',result.verification+' · '+result.source_status),element('pre',result.excerpt),element('p',result.content_hash,'hash'),action('Mở nguồn / versions',()=>openKnowledge(result.id)));return card;}):[empty('Không có Knowledge confirmed, còn hiệu lực khớp từ khóa.')]));});
   $('ai-mode').addEventListener('change',()=>{
     clearOAuthLink();
+    $('ai-api-key').value='';
     const saved=state.data?.settings.ai_connection;
     $('ai-model').value=aiModes.value===saved?.mode?saved.model:'';
     applyPermissions();
@@ -566,8 +579,15 @@
     const model=mode==='legacy'||mode==='disabled'?'':$('ai-model').value.trim();
     const cloud_project=mode==='vertex_oauth'?$('ai-cloud-project').value.trim():'';
     const location=mode==='vertex_oauth'?$('ai-location').value.trim():'';
-    clearOAuthLink();const result=await api('ai-connections?project_id='+project,{mode,model,cloud_project,location},'PUT');
-    if(project===state.project&&token===state.token){reportRevocation(result);delete $('ai-connection-form').dataset.project;await refresh();}
+    const body={mode,model,cloud_project,location};
+    if(!$('ai-api-key').disabled&&$('ai-api-key').value.trim())body.api_key=$('ai-api-key').value.trim();
+    $('ai-api-key').value='';
+    clearOAuthLink();const result=await api('ai-connections?project_id='+project,body,'PUT');
+    if(project===state.project&&token===state.token){
+      if(body.api_key)notify('Đã lưu API key cho dự án.');
+      reportRevocation(result);
+      delete $('ai-connection-form').dataset.project;await refresh();
+    }
   });
   $('start-ai-oauth').addEventListener('click',()=>safe(async()=>{
     const {project,token}=state,mode=aiModes.value;clearOAuthLink();
@@ -585,7 +605,9 @@
     if(project===state.project&&token===state.token){notify(result.status+' · '+(result.reason||''));await refresh();}
   },$('check-ai-connection')));
   $('disconnect-ai-connection').addEventListener('click',()=>safe(async()=>{
+    if(!confirm('Ngắt kết nối AI và xóa các API key đã lưu trong dashboard của dự án này?'))return;
     const {project,token}=state;clearOAuthLink();
+    $('ai-api-key').value='';
     const result=await api('ai-connections?project_id='+project,undefined,'DELETE');
     if(project===state.project&&token===state.token){
       reportRevocation(result);

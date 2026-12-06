@@ -44,8 +44,9 @@ async function main(){
   if(!openClawFixture)for(const key of Object.keys(env))if(key.startsWith('OPENCLAW_'))delete env[key];
   Object.assign(env,{APP_TOKEN:token,DB_PATH:path.join(temp,'browser.db'),LLM_PROVIDER:'openai-compatible',LLM_BASE_URL:'http://127.0.0.1:'+modelPort+'/v1',LLM_MODEL:'explicit-browser-test-fixture'});
   Object.assign(env,{AIBOTMANH_OAUTH_ORIGIN:base,AIBOTMANH_OAUTH_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),
+    AIBOTMANH_PROVIDER_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),AIBOTMANH_RUN_MODE:'local-test',
     AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com'});
-  server=spawn(python,['-m','uvicorn','app:app','--host','127.0.0.1','--port',String(port)],{cwd:root,env,stdio:'ignore',windowsHide:true});
+  server=spawn(python,['-m','uvicorn','app:app','--host','127.0.0.1','--port',String(port),'--no-proxy-headers'],{cwd:root,env,stdio:'ignore',windowsHide:true});
   await waitUntil(async()=>{if(server.exitCode!==null)throw Error('Server exited');return(await fetch(base+'/ready')).ok;},'server ready');
   browser=spawn(browserPath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--no-proxy-server','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+path.join(temp,'profile'),'about:blank'],{stdio:'ignore',windowsHide:true});
   const activePort=path.join(temp,'profile','DevToolsActivePort');await waitUntil(()=>fs.existsSync(activePort),'browser debugger');
@@ -75,7 +76,7 @@ async function main(){
   await fill('coding-paths','web/allowed.js');await submit('coding-form');await waitDOM(`document.getElementById('coding-instruction').value===''`,'coding correction retry');check('coding correction after definitive422 uses a fresh idempotency key (intercepted fixture only)',codingPosts===2&&codingKeys[0]&&codingKeys[1]&&codingKeys[0]!==codingKeys[1]);
   await cdp('Fetch.disable',{},session);socket.removeEventListener('message',codingFixture);await click('#refresh-coding');await waitDOM(`document.getElementById('submit-coding').disabled`,'coding actual policy restored');
   await click('[data-view="testing"]');
-  check('testing view renders observed status without false local-test banner',await evaluate(`document.getElementById('testing-status').textContent.includes('Workspace hiện tại')&&document.getElementById('local-test-banner').hidden`));
+  check('testing view renders the local-test banner backed by the runtime setting',await evaluate(`document.getElementById('testing-status').textContent.includes('Bản test local')&&!document.getElementById('local-test-banner').hidden`));
   await click('[data-view="chat"]');await fill('chat-input','BROWSER CHAT <img src=x onerror="window.chatXss=true">');await submit('chat-form');
   await waitDOM(`document.querySelectorAll('#chat-messages .chat-msg').length===2`,'chat reply rendered');
   check('chat sends message and renders fixture reply safely as text',await evaluate(`document.getElementById('chat-messages').textContent.includes('BROWSER TEST FIXTURE ONLY — version 1')&&window.chatXss===undefined&&!document.querySelector('#chat-messages img')`));
@@ -139,16 +140,22 @@ async function main(){
   await click('#ai-mode [value="gemini_key"]');
   check('choosing a provider reveals its model form and credential setup without saving',await evaluate(`
     !document.getElementById('ai-model-settings').hidden&&
-    document.getElementById('ai-method-hint').textContent.includes('AIBOTMANH_GEMINI_API_KEY')&&
+    !document.getElementById('ai-key-settings').hidden&&document.getElementById('ai-api-key').type==='password'&&
     document.getElementById('ai-connection-status').textContent.includes('Cấu hình từ launcher')&&
     document.getElementById('check-ai-connection').disabled`));
   await click('#ai-mode [value="vilao_key"]');
   await fill('ai-model','claude-opus-5');await submit('ai-connection-form');
   await waitDOM(`document.getElementById('ai-connection-status').dataset.state==='blocked'&&
     document.getElementById('ai-connection-status').textContent.includes('Vilao API key')&&
-    document.getElementById('send-chat').disabled&&
-    document.getElementById('ai-method-hint').textContent.includes('AIBOTMANH_VILAO_API_KEY')`,'Vilao configuration without key');
+    document.getElementById('send-chat').disabled`,'Vilao configuration without key');
   check('owner can save Vilao model and Chat is blocked without a key',true);
+  const testProviderKey=crypto.randomBytes(32).toString('base64url');
+  await fill('ai-api-key',testProviderKey);await submit('ai-connection-form');
+  await waitDOM(`document.getElementById('ai-connection-status').dataset.state==='configured_unverified'&&
+    document.getElementById('ai-key-status').textContent.includes('Đã lưu khóa')`,'dashboard stores provider key');
+  check('dashboard saves a test key without exposing it or invoking the remote provider',await evaluate(`
+    document.getElementById('ai-api-key').value===''&&localStorage.length===0&&sessionStorage.length===0&&
+    !document.body.textContent.includes(${JSON.stringify(testProviderKey)})`));
   await click('#ai-mode [value="chatgpt_oauth"]');
   await submit('ai-connection-form');
   await waitDOM(`!document.getElementById('start-ai-oauth').disabled&&
@@ -162,6 +169,7 @@ async function main(){
   check('saved Vertex configuration does not imply authorization',true);
   await click('#start-ai-oauth');await waitDOM(`!document.getElementById('open-ai-oauth').hidden`,'local PKCE link');
   check('OAuth start renders a separate safe Google authorization link without opening it',await evaluate(`(()=>{const a=document.getElementById('open-ai-oauth');const url=new URL(a.href);return url.origin==='https://accounts.google.com'&&url.searchParams.get('code_challenge_method')==='S256'&&a.target==='_blank'&&a.rel.includes('noreferrer');})()`));
+  await evaluate('window.confirm=()=>true');
   await click('#disconnect-ai-connection');
   await waitDOM(`document.getElementById('ai-connection-status').dataset.state==='disconnected'`,'disconnect OAuth configuration');
   check('disconnect clears OAuth link and leaves project disabled',await evaluate(`!document.getElementById('open-ai-oauth').hasAttribute('href')&&document.querySelector('#ai-mode [value="disabled"]').checked`));
@@ -260,7 +268,7 @@ async function main(){
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
   check('reader cannot start workflows or change bridge controls',await evaluate(`document.getElementById('start-workflow').disabled&&document.getElementById('bridge-start').disabled`));
-  check('reader cannot edit AI connections or start OAuth',await evaluate(`document.getElementById('ai-mode').disabled&&document.getElementById('start-ai-oauth').hidden&&document.getElementById('disconnect-ai-connection').disabled`));
+  check('reader cannot edit AI connections, enter a key or start OAuth',await evaluate(`document.getElementById('ai-mode').disabled&&document.getElementById('ai-key-settings').hidden&&document.getElementById('start-ai-oauth').hidden&&document.getElementById('disconnect-ai-connection').disabled`));
   check('reader cannot view managed Gateway agents',await evaluate("document.getElementById('openclaw-admin').hidden")&&
     (await fetch(base+'/api/openclaw/managed-agents?project_id='+newProject,{
       headers:{Authorization:'Bearer '+credential.token}

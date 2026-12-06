@@ -142,8 +142,10 @@ class ModelSettings:
         if re.search(r'(?:gh[pousr]_[A-Za-z0-9_]{25,}|github_pat_[A-Za-z0-9_]{25,})',key) or (len(coding_key)>=16 and coding_key in key):
             raise ConfigurationError('GitHub credential cannot be used as a provider credential')
         if any(len(secret) >= 16 and secret in key for secret in
-               (environ.get('AIBOTMANH_OAUTH_VAULT_KEY',''), environ.get('AIBOTMANH_GOOGLE_CLIENT_SECRET',''))):
-            raise ConfigurationError('OAuth vault key or client secret cannot be used as a provider credential')
+               (environ.get('AIBOTMANH_OAUTH_VAULT_KEY','').rstrip('='),
+                environ.get('AIBOTMANH_PROVIDER_VAULT_KEY','').rstrip('='),
+                environ.get('AIBOTMANH_GOOGLE_CLIENT_SECRET',''), environ.get('AIBOTMANH_BRIDGE_GITHUB_TOKEN',''))):
+            raise ConfigurationError('Vault key, OAuth client secret or bridge credential cannot be used as a provider credential')
         gateway_key = environ.get('OPENCLAW_GATEWAY_TOKEN', '')
         if len(gateway_key) >= 16 and gateway_key in key:
             raise ConfigurationError('OpenClaw Gateway token cannot be used as a provider credential')

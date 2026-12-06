@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử AIBotManh
 
+## API key trong Cấu hình AI (2026-12-06)
+
+- Mac qua **180 regression**, **36 HTTP smoke** và **45 kiểm tra Chrome**. Kiểm xử lý khóa
+  bằng dữ liệu thử nghiệm, quyền owner, cách ly dự án, chặn dispatch theo cấu hình cũ, từ chối
+  token AIBotManh và xóa khóa khi ngắt dự án. Kiểm migration v13 → v14, integrity, foreign
+  keys và bản sao SQLite. [Regression](reports/tests.json) · [HTTP](reports/http-smoke.json)
+- Chrome lưu khóa thử nghiệm trong ô mật khẩu và xác minh ô được xóa sau khi lưu.
+  Launcher mở lại cùng workspace và đọc được cấu hình từ kho mã hóa. Provider live chưa
+  được gọi. [Chrome](reports/browser-smoke.json)
+
 ## Giao diện chọn kết nối AI (2026-12-06)
 
 - Mac qua 178 regression, 36 HTTP smoke và 44 kiểm tra Chrome. Kiểm danh sách phương thức hiển thị,

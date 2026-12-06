@@ -1,5 +1,14 @@
 # Tiến độ AIBotManh
 
+## Nhập API key trong dashboard (2026-12-06)
+
+- Owner nhập API key và Model ID cho Vilao, OpenAI hoặc Gemini ngay trong **Cấu hình AI**.
+  SQLite v14 lưu bản mã theo dự án và phương thức. Launcher Mac cấp khóa mã hóa riêng cho
+  API và worker, dùng lại khi mở lại cùng workspace.
+- Mac qua 180 regression, 36 HTTP smoke và 45 kiểm tra Chrome, gồm lưu khóa thử nghiệm
+  trong dashboard và đọc cấu hình sau khi khởi động lại. Vilao live chưa được gọi.
+  [Hướng dẫn](docs/AI_CONNECTIONS.md)
+
 ## Hiển thị phương thức kết nối AI (2026-12-06)
 
 - Trang **Cấu hình AI** hiển thị ngay các phương thức. Ô nhập và hướng dẫn thay đổi theo lựa
