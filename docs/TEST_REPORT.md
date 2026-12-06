@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Đối chiếu backlog và quét campaign (2026-12-07)
+
+- Parser checklist giữ 41 tiêu chí, 23 đã đánh dấu. `R03` và `OP01` xuất hiện đúng một lần
+  trong danh sách mã mở. Kiểm tra link, mẫu credential của repository và whitespace đạt.
+- GitHub trả hai Issue mở dành cho Codex, không có PR mở hoặc workflow coding đã chạy.
+  Token owner đọc được workflow nhưng GitHub trả `403` khi tạo nhãn hoặc đọc biến Actions.
+  `queue-campaign --project-id 1` chạy thật và kết luận chưa có Issue hợp lệ để xin duyệt.
+- API xác thực owner và đọc báo cáo Auditor của VIMICRO có phạm vi quét hoàn tất. Phát hiện
+  duy nhất là `model_not_configured` ở runtime local. Coding Agent bật, giới hạn 3 lượt mỗi
+  ngày và ghi nhận đã có credential. Quyền ghi GitHub và cấu hình model trong Actions vẫn
+  cần bằng chứng trước khi nghiệm thu coding live.
+
 ## Khôi phục API và System Auditor macOS (2026-12-07)
 
 - Nạp LaunchAgent API thật, bind `127.0.0.1:8000` trên database `data/local-test/workspace.db`

@@ -1,5 +1,15 @@
 # Tiến độ AIBotManh
 
+## Đối chiếu backlog Autonomous Development (2026-12-07)
+
+- Đối chiếu 41 tiêu chí với báo cáo và module hiện tại. Có 23 ô đã đánh dấu và 18 ô mở.
+  Chuẩn hóa `OP01` cho mục vận hành và đánh dấu rõ dòng tổng hợp để `R03` được nhận diện
+  riêng. Đã ghi thứ tự phụ thuộc và giữ Issue O05 cho Codex. [Checklist](docs/MASTER_TASKS.md)
+- Đọc Auditor VIMICRO qua API thật. Báo cáo `attention` có một cảnh báo `model_not_configured`,
+  phạm vi quét hoàn tất. Đây là cấu hình model của runtime local, tách với worker GitHub.
+- Coding Agent đang bật, đã nạp token và không có lượt coding. GitHub vẫn trả 403 khi tạo
+  nhãn nhận việc. Pilot F05 có hai đường dẫn hợp lệ và lỗi định danh đã tái hiện.
+
 ## Khôi phục API macOS và System Auditor (2026-12-07)
 
 - Khởi động LaunchAgent API trên `127.0.0.1:8000` với database VIMICRO hiện có. `/ready`

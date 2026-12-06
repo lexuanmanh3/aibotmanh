@@ -26,7 +26,8 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [ ] L02 Versioned skill proposals, sandbox and security review; acceptance: S05 approval/rollback.
 - [ ] L03 Experiment metrics and learning, model routing and actual cost ledger; acceptance: evidence and budget tests.
 - [ ] U01 AI Office, chat, project onboarding, research, memory, skills, reports, settings; acceptance: S07 and UI spec.
-- [ ] O01 Operational monitoring, restore drill, security/performance tests, production guide; acceptance: documented checks, no automatic production deploy.
+- [ ] OP01 Operational monitoring, restore drill, security/performance tests, production guide; acceptance: documented checks, no automatic production deploy.
+  Báo cáo vận hành cũ gọi mục này là O01. OP01 phân biệt với O01 nghiên cứu OpenClaw đã nghiệm thu.
 
 ## OpenClaw execution runtime (O-series)
 
@@ -43,7 +44,7 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [x] SI02 Luồng Manager → kế hoạch → queue → Agent → QA → artifact → owner duyệt nội bộ. Kiểm quyền, Memory/Knowledge cùng dự án, nguồn hết hạn, revision, chặn owner duyệt bản QA yêu cầu sửa và hủy output đến muộn. Research/SEO dùng crawl đã lưu. Design chỉ lưu brief. Learning lưu candidate/evaluation/decision và chưa áp dụng vào Memory.
 - [x] SI03 Local Bridge nhập Issue đã chọn thành task chờ chạy, xác thực owner, lọc tác giả/dự án, chống trùng, pause/stop và lưu kết quả liên kết task. Bằng chứng là fixture API GitHub, HTTP và giao diện local.
 - [ ] SI04 Nghiệm thu live AI và GitHub Issues với credential và destination được cấp. **PARTIAL**. Đã kiểm catalog và một lượt sinh văn bản Vilao trực tiếp trên VIMICRO local. GitHub Issues live và các cấu hình chưa kiểm vẫn chờ lần nghiệm thu riêng. ChatGPT OAuth inference còn vướng giới hạn output token của preview.
-- [ ] R03–R05, L01 và U01 đầy đủ. Chưa có nguồn search/GSC/GA4/SERP, image adapter hoặc duyệt áp dụng/rollback Learning. Giữ nguyên các gate R06–R07 về xuất bản và scheduler.
+- [ ] Tổng hợp R03–R05, L01 và U01 đầy đủ. Chưa có nguồn search/GSC/GA4/SERP, image adapter hoặc duyệt áp dụng/rollback Learning. Giữ nguyên các gate R06–R07 về xuất bản và scheduler.
 
 Bằng chứng nhánh tích hợp: **159 regression / 36 HTTP / 38 Chrome** qua, reviewer độc lập đã kiểm lại. [Luồng Agent và Bridge](SYSTEM_INTEGRATION.md) · [Báo cáo kiểm thử](TEST_REPORT.md).
 
@@ -75,8 +76,34 @@ Nghiệm thu/giới hạn: [CODING_AGENT](CODING_AGENT.md). Không tự merge/de
 
 R03 partial public crawl: owner policy + scoped persisted reports, HTTPS DNS/IP pinning/robots/redirect/budget/lease fences, actual VIMICRO homepage HTTP200 metadata/hash evidence. Search/discovery/GSC/GA4/SERP and autonomous synthesis remain unimplemented; R03 unchecked. See [PUBLIC_RESEARCH](PUBLIC_RESEARCH.md).
 
-User-requested O01 slice: deterministic System Auditor/API/UI/periodic CLI implemented with schema v6; 71 regression/20 HTTP/20 Edge pass, independent reviewer checkpoint passed. Coverage bounded/explicit, no auto-repair/model/network. O01 remains unchecked pending broader operational qualification; see [SYSTEM_AUDITOR](SYSTEM_AUDITOR.md).
+User-requested OP01 slice (recorded as O01 in the older report): deterministic System Auditor/API/UI/periodic CLI implemented with schema v6; 71 regression/20 HTTP/20 Edge pass, independent reviewer checkpoint passed. Coverage bounded/explicit, no auto-repair/model/network. OP01 remains unchecked pending broader operational qualification; see [SYSTEM_AUDITOR](SYSTEM_AUDITOR.md).
 Complete vertical slices, not placeholder modules. Every task: scope, test evidence, status, limitations, commit. Update PROGRESS.md and CHANGELOG.md. Push only verified scoped changes to authorized branch and confirm remote SHA; no force push. VIMICRO pilot before generalizing. External credentials and paid services require owner configuration and budget.
+
+## Đối chiếu và thứ tự giao việc Autonomous Development
+
+Ngày 2026-12-07, checklist có 23 ô đã đánh dấu và 18 ô mở. Hai ô tổng hợp lặp lại cổng C01c và
+nhóm R03–R05/L01/U01. Chỉ các mã riêng mới dùng làm `task_id`. Hai Issue GitHub #3 và #4 đã đánh
+dấu `[Codex]`. Giữ phân công đó, đặc biệt O05 thuộc #4. CI push và PR kiểm bản Git. Coding Agent
+nhận một lần dispatch từ controller đã được duyệt. Local Bridge nhận luồng nghiệp vụ dưới nhãn riêng.
+
+| Mã | Bằng chứng hiện có | Điều kiện và thứ tự giao |
+|---|---|---|
+| F05 | CI, kiểm cấu hình và kiểm backup/restore bằng fixture có bằng chứng. | Pilot kiểm định danh `local-test` sau F01, F02, F04. Đóng F05 sau khi duyệt base image, build/run Docker và diễn tập backup/restore thật. |
+| C01c | API, Telegram và launchd đã chạy thật. Luồng tạo Draft PR đã qua fixture. API local đã nạp credential GitHub. | Issue owner đúng nhãn và phạm vi, phê duyệt đợt, model/secret Actions, Draft PR, CI đúng SHA và owner review. F05 pilot là nhiệm vụ thử cho cổng này. |
+| R03 | Crawl public VIMICRO đã lưu nguồn. | Thêm adapter search, GSC/GA4/SERP còn thiếu, xác minh quyền truy cập đúng dự án và đối chiếu số liệu trong báo cáo. |
+| R04 | Có lập kế hoạch SEO từ dữ liệu nguồn đã lưu và đường đọc Sheets. | Sau R03, xác nhận baseline thật, mục tiêu, giả thuyết và rollback. Xác thực Sheets runtime nếu nằm trong phạm vi. |
+| R05 | Đã có bản nháp, phiên bản, QA và yêu cầu sửa. | Sau R04, thêm adapter ảnh và kiểm một sản phẩm VIMICRO hoàn chỉnh theo S01. |
+| R06 | Đã có phê duyệt theo phiên bản và phạm vi. | Sau R05, kiểm từng adapter trên đích sandbox được cấp, gồm gửi trùng và đối soát. |
+| R07 | Hàng đợi và pause đã có. | Có thể bắt đầu sau F03/F04, với scheduler lưu trạng thái, múi giờ, chống trùng và nghiệm thu S03. |
+| L01 | Đã tạo Learning candidate từ feedback trong luồng giới hạn. | Sau R02 và feedback phiên bản từ R05, kiểm extraction, xác nhận, áp dụng và rollback. |
+| L02 | Skill coding cụ thể có validation fixture. | Sau L01, kiểm vòng đời skill tổng quát, sandbox, promotion và rollback. |
+| L03 | Có routing, token ledger và trạng thái usage unknown. | Sau R04, L01 và khi có usage thật, đối soát chi phí và theo dõi kết quả thử nghiệm. |
+| U01 | Dashboard có dữ liệu đã lưu và kiểm project scope. | Nâng cấp theo từng module; nghiệm thu S07 sau khi các module tương ứng có bằng chứng. |
+| OP01 | Auditor, giám sát local và một phần diễn tập restore đã có. | Sau F05, hoàn tất kiểm bảo mật phòng thủ, restore, hiệu năng và runbook. |
+| O05 | O03/O04 đã kiểm; workflow hiện chạy tuần tự. | Dùng Issue #4 đang dành cho Codex. Phối hợp hàng đợi, ngân sách và checkpoint với R07. |
+| O06 | Đã xác định hướng ACP song song với C01. | Đọc quyền và sandbox ACP sau O03/O04; nghiệm thu adapter riêng. |
+| O07 | Có cấu hình Docker và bằng chứng restore fixture. | Sau F05 và OP01, kiểm môi trường được duyệt, backup/restore và giám sát trước khi triển khai. |
+| SI04 | Vilao Chat đã có thử nghiệm live; Local Bridge qua fixture. | Cần thử Issue thật qua Local Bridge bằng nguồn/dự án được cấp, giữ nhãn riêng so với pilot C01c. |
 
 ## Evidence and blockers — 2026-11-30
 

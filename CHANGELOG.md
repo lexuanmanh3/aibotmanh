@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Đối chiếu checklist và định danh backlog
+
+- Phân biệt `OP01` vận hành với `O01` nghiên cứu OpenClaw và giữ mã `R03` riêng khỏi dòng
+  tổng hợp. Ghi bằng chứng, phụ thuộc và phân công Codex cho các cổng chưa nghiệm thu.
+
 ## 2026-12-07 — API loopback cho Development Controller trên Mac
 
 - Thêm LaunchAgent API dùng workspace SQLite đã chọn ở schema hiện hành. API xác thực owner
