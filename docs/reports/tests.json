@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-05T19:52:55.149521+00:00",
+  "timestamp_utc": "2026-12-06T13:30:42.466797+00:00",
   "python": "3.14.10",
   "scope": "Regression tests with isolated databases, mock providers, and a real loopback HTTP test server; no real AI/research/SEO evaluation",
   "tests_run": 178,
@@ -7,7 +7,7 @@
   "failed": 0,
   "errors": 0,
   "skipped": 0,
-  "seconds": 18.989,
+  "seconds": 19.527,
   "passed_tests": [
     "agent_capabilities.test_content.ContentCapabilityTests.test_blocks_raw_legacy_secret_before_json_escaping",
     "agent_capabilities.test_content.ContentCapabilityTests.test_credential_rotation_blocks_prepared_payload_and_stored_structured_version",

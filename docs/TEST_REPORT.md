@@ -1,5 +1,13 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Giao diện chọn kết nối AI (2026-12-06)
+
+- Mac qua 178 regression, 36 HTTP smoke và 44 kiểm tra Chrome. Kiểm danh sách phương thức hiển thị,
+  hướng dẫn key theo provider, quyền đọc, lưu ChatGPT OAuth với Model ID trống và lối tắt OpenClaw.
+  Chrome chạy với cơ sở dữ liệu tạm và model fixture. [Chrome](reports/browser-smoke.json)
+- Đối chiếu nội dung HTML, JS và CSS trên server `127.0.0.1:8000` đang chạy với file trong repo.
+  Bộ test Gateway stock chưa chạy lại trong đợt UI này vì bản cài tạm không còn.
+
 ## O04 Quản lý agent OpenClaw (2026-12-06)
 
 - **178/178 regression** và **36/36 HTTP smoke** trên Mac. Kiểm quyền owner, cách ly project,

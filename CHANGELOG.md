@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — Hiển thị lựa chọn kết nối AI
+
+- Đưa các lựa chọn provider và OAuth ra trang Cấu hình AI, hiển thị trường nhập theo phương thức
+  và thêm nút mở cấu hình OpenClaw. Chrome xác minh lưu Vilao, ChatGPT OAuth và Vertex OAuth bằng
+  cấu hình thử nghiệm.
+
 ## 2026-12-06 — O04 Quản lý agent OpenClaw
 
 - Thêm CRUD agent theo project cho owner và kiểm tra tên/model trên Gateway. Thao tác ghi dùng

@@ -133,22 +133,42 @@ async function main(){
   await submit('knowledge-search-form');await waitDOM(`document.getElementById('knowledge-results').textContent.includes('Browser policy TEST FIXTURE ONLY')`,'confirmed retrieval');check('owner confirmed knowledge retrieves actual source excerpt',true);
   check('provided source is never labeled fetched',await evaluate(`document.getElementById('knowledge-results').textContent.includes('provided_not_fetched')&&document.getElementById('knowledge-results').textContent.includes('owner_attestation')`));
   await click('[data-view="ai-connections"]');
-  await evaluate(`document.getElementById('ai-mode').value='vilao_key';document.getElementById('ai-mode').dispatchEvent(new Event('change'))`);
+  check('AI connection methods and OpenClaw settings are visible without opening a dropdown',await evaluate(`
+    [...document.querySelectorAll('#ai-mode input')].filter(input=>input.getClientRects().length===1).length===7&&
+    !document.getElementById('go-openclaw-settings').hidden&&document.getElementById('ai-model-settings').hidden`));
+  await click('#ai-mode [value="gemini_key"]');
+  check('choosing a provider reveals its model form and credential setup without saving',await evaluate(`
+    !document.getElementById('ai-model-settings').hidden&&
+    document.getElementById('ai-method-hint').textContent.includes('AIBOTMANH_GEMINI_API_KEY')&&
+    document.getElementById('ai-connection-status').textContent.includes('Cấu hình từ launcher')&&
+    document.getElementById('check-ai-connection').disabled`));
+  await click('#ai-mode [value="vilao_key"]');
   await fill('ai-model','claude-opus-5');await submit('ai-connection-form');
-  await waitDOM(`document.getElementById('ai-connection-status').textContent.includes('blocked')&&
-    document.getElementById('send-chat').disabled&&!document.getElementById('vilao-key-hint').hidden`,'Vilao configuration without key');
+  await waitDOM(`document.getElementById('ai-connection-status').dataset.state==='blocked'&&
+    document.getElementById('ai-connection-status').textContent.includes('Vilao API key')&&
+    document.getElementById('send-chat').disabled&&
+    document.getElementById('ai-method-hint').textContent.includes('AIBOTMANH_VILAO_API_KEY')`,'Vilao configuration without key');
   check('owner can save Vilao model and Chat is blocked without a key',true);
-  await evaluate(`document.getElementById('ai-mode').value='vertex_oauth';document.getElementById('ai-mode').dispatchEvent(new Event('change'))`);
+  await click('#ai-mode [value="chatgpt_oauth"]');
+  await submit('ai-connection-form');
+  await waitDOM(`!document.getElementById('start-ai-oauth').disabled&&
+    document.getElementById('ai-connection-status').textContent.includes('ChatGPT OAuth')`,'ChatGPT OAuth saved without model');
+  check('ChatGPT OAuth can be configured without a Model ID or an external authorization request',
+    await evaluate(`document.getElementById('ai-model').value===''&&document.getElementById('open-ai-oauth').hidden`));
+  await click('#ai-mode [value="vertex_oauth"]');
   await fill('ai-model','vertex-browser-fixture');await fill('ai-cloud-project','browser-cloud-fixture');await fill('ai-location','global');
   await submit('ai-connection-form');
-  await waitDOM(`!document.getElementById('start-ai-oauth').hidden&&document.getElementById('ai-connection-status').textContent.includes('blocked')`,'Vertex OAuth selection persists and is blocked');
+  await waitDOM(`!document.getElementById('start-ai-oauth').disabled&&document.getElementById('ai-connection-status').dataset.state==='blocked'`,'Vertex OAuth selection persists and is blocked');
   check('saved Vertex configuration does not imply authorization',true);
   await click('#start-ai-oauth');await waitDOM(`!document.getElementById('open-ai-oauth').hidden`,'local PKCE link');
   check('OAuth start renders a separate safe Google authorization link without opening it',await evaluate(`(()=>{const a=document.getElementById('open-ai-oauth');const url=new URL(a.href);return url.origin==='https://accounts.google.com'&&url.searchParams.get('code_challenge_method')==='S256'&&a.target==='_blank'&&a.rel.includes('noreferrer');})()`));
   await click('#disconnect-ai-connection');
-  await waitDOM(`document.getElementById('ai-connection-status').textContent.includes('disconnected')`,'disconnect OAuth configuration');
-  check('disconnect clears OAuth link and leaves project disabled',await evaluate(`!document.getElementById('open-ai-oauth').hasAttribute('href')&&document.getElementById('ai-mode').value==='disabled'`));
+  await waitDOM(`document.getElementById('ai-connection-status').dataset.state==='disconnected'`,'disconnect OAuth configuration');
+  check('disconnect clears OAuth link and leaves project disabled',await evaluate(`!document.getElementById('open-ai-oauth').hasAttribute('href')&&document.querySelector('#ai-mode [value="disabled"]').checked`));
   await cdp('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true},session);check('mobile viewport has no horizontal overflow',await evaluate(`document.documentElement.scrollWidth<=window.innerWidth`));
+  await click('#go-openclaw-settings');
+  check('AI connection page opens the existing OpenClaw settings',await evaluate(`!document.getElementById('view-settings').hidden&&
+    document.activeElement.id==='openclaw-heading'`));
   const newProject=await evaluate(`Number(document.getElementById('project').value)`);
   if(openClawFixture){
     const gatewayUrl=env.OPENCLAW_GATEWAY_URL;

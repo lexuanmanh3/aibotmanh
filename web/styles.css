@@ -66,6 +66,50 @@ label {
     margin: 10px 0 6px
 }
 
+.ai-methods {
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0
+}
+
+.ai-methods legend {
+    padding: 0;
+    margin-bottom: 8px;
+    font-weight: 600
+}
+
+.ai-methods-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+    gap: 8px
+}
+
+.ai-methods-grid label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    cursor: pointer
+}
+
+.ai-methods-grid label:has(input:checked) {
+    border-color: var(--blue);
+    background: #edf3ff
+}
+
+.ai-methods-grid input {
+    margin: 0;
+    accent-color: var(--blue)
+}
+
+.ai-methods:disabled label {
+    cursor: default
+}
+
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,

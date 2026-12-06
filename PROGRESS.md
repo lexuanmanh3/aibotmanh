@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## Hiển thị phương thức kết nối AI (2026-12-06)
+
+- Trang **Cấu hình AI** hiển thị ngay các phương thức. Ô nhập và hướng dẫn thay đổi theo lựa
+  chọn, có lối tắt sang cấu hình Gateway. Xác minh server local hiện tại phục vụ tài nguyên mới.
+- Mac qua 178 regression, 36 HTTP smoke và 44 kiểm tra Chrome. Kiểm thử UI bằng cấu hình và
+  model fixture. [Hướng dẫn kết nối](docs/AI_CONNECTIONS.md)
+
 ## O04 Quản lý agent OpenClaw (2026-12-06)
 
 - Owner có thể tạo, đọc trạng thái Gateway, sửa và xóa agent của từng dự án trong **Cài đặt**.

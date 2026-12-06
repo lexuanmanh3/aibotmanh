@@ -1,9 +1,13 @@
 # Kết nối AI theo dự án
 
-SQLite schema v12 kết hợp dữ liệu Cấu hình AI, workflow và OpenClaw. Owner chọn provider trực tiếp,
+SQLite lưu dữ liệu Cấu hình AI, workflow và OpenClaw. Owner chọn provider trực tiếp,
 uỷ quyền, kiểm tra metadata và ngắt kết nối. Credential reader/editor đọc trạng thái trong đúng dự
 án, editor có thể sử dụng AI qua quyền chạy task/Chat và ngân sách hiện hành. Khi owner bật
 [OpenClaw](OPENCLAW_INTEGRATION.md) cho dự án, Chat và các bước sinh văn bản dùng Gateway.
+
+Trong **Cấu hình AI**, chọn trực tiếp một phương thức trong danh sách rồi lưu cho dự án.
+Ô Model ID và hướng dẫn hiển thị theo phương thức đã chọn. Nút **Thiết lập OpenClaw Gateway**
+đưa owner đến cấu hình Gateway của cùng dự án.
 
 ## Cấu hình local
 
