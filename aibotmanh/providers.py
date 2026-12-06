@@ -46,6 +46,7 @@ SAFE_PROVIDER_ERRORS = {
     "http_402": "HTTP 402 — tài khoản provider không đủ số dư",
     "http_403": "HTTP 403 — API key không có quyền hoặc bị giới hạn khu vực/dự án",
     "http_404": "HTTP 404 — sai Endpoint hoặc Model ID không tồn tại",
+    "http_409": "HTTP 409 — xung đột trạng thái phía dịch vụ",
     "http_429": "HTTP 429 — hết quota/credit hoặc vượt giới hạn tốc độ",
     "http_5xx": "HTTP 5xx — máy chủ provider đang lỗi tạm thời",
     "http_error": "HTTP lỗi từ provider",

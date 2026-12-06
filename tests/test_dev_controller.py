@@ -7,14 +7,17 @@ import subprocess
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
 from aibotmanh.api import create_app
 from aibotmanh.dev_control_state import ControlError, State, controller_lock
-from aibotmanh.dev_controller import reconcile, repository_sha, run
-from aibotmanh.dev_telegram import deliver_notice, handle_update, paired_bot
+from aibotmanh.dev_controller import _telegram_tick, reconcile, repository_sha, run
+from aibotmanh.dev_telegram import Telegram, TelegramError, deliver_notice, handle_update, paired_bot, verify_connection
+from aibotmanh.providers import ProviderError
+from scripts.dev_controller import use_telegram
 
 
 class DevelopmentControllerTests(unittest.TestCase):
@@ -25,6 +28,84 @@ class DevelopmentControllerTests(unittest.TestCase):
         self.path = base / 'state'
         self.state = State(self.path, self.root)
         self.sha = 'a' * 40
+
+    def test_paired_run_defaults_to_telegram_but_once_and_local_only_do_not(self):
+        args = SimpleNamespace(once=False, local_only=False, telegram=False, keychain=False)
+        self.assertFalse(use_telegram(args, self.state))
+        self.state.pair(55, 77, 77, 0)
+        self.assertTrue(use_telegram(args, self.state))
+        args.local_only = True
+        self.assertFalse(use_telegram(args, self.state))
+        args.local_only = False
+        args.once = True
+        self.assertFalse(use_telegram(args, self.state))
+
+    def test_paused_polling_replies_to_owner_status_after_an_inbound_send_failure(self):
+        self.state.pair(55, 77, 77, 5)
+        bot = Mock()
+        now = int(time.time())
+        message = {'date': now - 600, 'text': '/status@TestBot', 'from': {'id': 77},
+                   'chat': {'id': 77, 'type': 'private'}}
+        bot.updates.return_value = [
+            {'update_id': 5, 'message': {**message, 'text': '/status@DifferentBot'}},
+            {'update_id': 6, 'message': {**message, 'text': '/resume'}},
+            {'update_id': 7, 'message': message},
+            {'update_id': 8, 'message': message},
+        ]
+        bot.send.side_effect = [TelegramError('sendMessage', 'http_429'), {'message_id': 1}]
+        self.assertTrue(_telegram_tick(bot, self.state, self.state.control(), 'TestBot', None))
+        bot.updates.assert_called_once_with(5)
+        self.assertEqual(bot.send.call_count, 2)
+        self.assertIn('tạm dừng', bot.send.call_args.args[1])
+        status = self.state.status()
+        self.assertEqual(status['mode'], 'paused')
+        self.assertEqual(status['telegram']['offset'], 9)
+        self.assertEqual(status['telegram']['outcome'], 'replied')
+        self.assertEqual(status['telegram']['error_code'], 'http_429')
+        self.assertIsNotNone(status['telegram']['last_reply_at'])
+
+    def test_polling_conflict_rechecks_webhook_and_never_exposes_provider_detail(self):
+        self.state.pair(55, 77, 77, 5)
+        bot = Mock()
+        bot.updates.side_effect = TelegramError('getUpdates', 'http_409')
+        bot.call.side_effect = [{'id': 55}, {'url': ''}]
+        self.assertFalse(_telegram_tick(bot, self.state, self.state.control(), None, None))
+        status = self.state.status()['telegram']
+        self.assertEqual((status['state'],status['error_operation'],status['error_code']),
+                         ('blocked','getUpdates','http_409'))
+        bot.call.side_effect = [{'id': 55}, {'url': 'https://example.invalid/do-not-expose'}]
+        self.assertFalse(_telegram_tick(bot, self.state, self.state.control(), None, None))
+        self.assertEqual(self.state.status()['telegram']['error_code'], 'webhook_enabled')
+        self.assertNotIn('do-not-expose', str(self.state.status()))
+        with patch('aibotmanh.dev_telegram.json_response', side_effect=ProviderError('secret fixture body', 'http_409')):
+            with self.assertRaisesRegex(TelegramError, r'^Telegram getUpdates: http_409$'):
+                Telegram('12345678:' + 'b' * 35).updates(0)
+
+    def test_wrong_bot_identity_is_detected_without_changing_pairing(self):
+        self.state.pair(55, 77, 77, 15)
+        bot = Mock()
+        bot.call.return_value = {'id': 56}
+        with self.assertRaisesRegex(TelegramError, 'bot_mismatch'):
+            verify_connection(bot, self.state.control()['bot_id'])
+        bot.call.assert_called_once_with('getMe')
+        self.assertEqual(self.state.status()['telegram']['offset'], 15)
+
+    def test_telegram_reply_needs_a_real_receipt_for_the_expected_chat(self):
+        bot = Telegram('12345678:' + 'b' * 35)
+        with patch.object(bot, 'call', side_effect=[{'chat': {'id': 78}, 'message_id': 1},
+                                                   {'chat': {'id': 77}, 'message_id': 2}]):
+            with self.assertRaisesRegex(TelegramError, 'invalid_response'):
+                bot.send(77, 'test status')
+            self.assertEqual(bot.send(77, 'test status')['message_id'], 2)
+
+    def test_offset_resets_only_after_idle_window(self):
+        self.state.pair(55, 77, 77, 420)
+        self.assertEqual(self.state.telegram_offset(), 420)
+        with self.state.db() as db:
+            db.execute('UPDATE telegram_health SET last_update_at=?', (time.time() - 8 * 86400,))
+        self.assertEqual(self.state.telegram_offset(), 0)
+        self.assertEqual(self.state.telegram(5, 77, 77), 'accepted')
+        self.assertEqual(self.state.telegram_offset(), 6)
 
     def test_telegram_requires_both_ids_and_approves_exact_job_once(self):
         self.state.pair(55, 77, 77, 0)

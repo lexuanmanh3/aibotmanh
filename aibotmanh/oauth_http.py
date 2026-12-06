@@ -19,7 +19,7 @@ def request(url, headers, *, data=None, timeout=15):
         status = error.code
         error.close()
         code = 'redirect_rejected' if 300 <= status < 400 else (
-            f'http_{status}' if status in (400, 401, 402, 403, 404, 429) else 'http_5xx' if status >= 500 else 'http_error')
+            f'http_{status}' if status in (400, 401, 402, 403, 404, 409, 429) else 'http_5xx' if status >= 500 else 'http_error')
         raise ProviderError('Provider request failed', code) from None
     except (TimeoutError, urllib.error.URLError, OSError) as error:
         reason = getattr(error, 'reason', error)

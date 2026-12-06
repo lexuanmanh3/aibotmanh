@@ -11,9 +11,10 @@ Trạng thái mặc định là tạm dừng. Dashboard nghiệp vụ vẫn dùn
 2. Từ thư mục AIBotManh chạy `.venv/bin/python scripts/dev_controller.py setup-telegram`.
    Nhập token ở ô ẩn trong Terminal. Dán lệnh `/pair …` mà Terminal hiển thị vào chat riêng
    với bot. Đối chiếu User ID và Chat ID trên Terminal rồi nhập `YES`. Setup gửi một tin thử.
-3. Chạy `.venv/bin/python scripts/dev_controller.py run --telegram`. Nhập lại token ở ô ẩn,
-   hoặc cấp `AIBOTMANH_DEV_TELEGRAM_TOKEN` qua môi trường của tiến trình khi vận hành.
-   Controller lưu hai ID đã xác nhận và ID bot, còn token giữ riêng ở môi trường hoặc Keychain.
+3. Chạy `.venv/bin/python scripts/dev_controller.py run`. Với liên kết owner đã lưu, lệnh này
+   tự bật Telegram. Controller lấy token từ `AIBOTMANH_DEV_TELEGRAM_TOKEN`, mục Keychain đúng
+   tên hoặc ô nhập ẩn trong Terminal theo thứ tự đó. Dùng `run --keychain` để chỉ lấy từ
+   Keychain, hoặc `run --local-only` để chạy riêng hàng đợi local.
 4. Dùng `/status` để xem heartbeat, `/progress` hoặc `/report` để xem các job, và
    `/security` để xem kết quả kiểm gần nhất. Với `--audit-project 1` và token owner
    AIBotManh, `/security` đọc thêm trạng thái báo cáo System Auditor đã lưu qua API local.
@@ -25,6 +26,22 @@ Mỗi quyết định qua nút **Duyệt** hoặc **Từ chối** gắn với y�
 đã hiển thị. Nút hết hạn sau 15 phút. Telegram lặp lại update hoặc bấm lần nữa không lặp
 lại quyết định. Controller lọc theo cả User ID, Chat ID và loại chat riêng.
 [Telegram Bot API](https://core.telegram.org/bots/api)
+
+### Nếu bot im lặng
+
+Giữ controller ở `paused`. Với tiến trình foreground, bấm **Ctrl+C** tại cửa sổ đang chạy rồi
+khởi động lại. Nếu đã có liên kết owner, dùng tiếp bot hiện tại.
+
+```sh
+.venv/bin/python scripts/dev_controller.py run
+```
+
+Mở một Terminal khác để chạy `.venv/bin/python scripts/dev_controller.py status`. Mục
+`telegram` hiển thị nguồn token, nhịp getUpdates, offset, lệnh đã xử lý, lần trả lời đã được
+Telegram xác nhận và mã lỗi gần nhất. `telegram-doctor` kiểm token với đúng bot đã lưu và
+phát hiện webhook mà không lấy hoặc xác nhận các update. Mã `getUpdates/http_409` khi webhook
+đã tắt thường do một poller khác đang lấy update. Kiểm tra các tiến trình đang chạy trước khi
+khởi động thêm. Nếu `sendMessage` lỗi, xem mã lỗi rồi gửi lại `/status`.
 
 ## Thử một lượt kiểm tra thật
 

@@ -18,6 +18,7 @@ class ControlError(RuntimeError):
 MODES = {'paused', 'running', 'stopped'}
 PENDING = ('approved', 'awaiting_approval')
 APPROVAL_SECONDS = 900
+TELEGRAM_OFFSET_IDLE = 7 * 86400
 RUN_BUDGET = 8
 REPOSITORY = 'lexuanmanh3/aibotmanh'
 
@@ -61,6 +62,12 @@ class State:
               CREATE TABLE IF NOT EXISTS events (
                   id INTEGER PRIMARY KEY, at REAL NOT NULL, code TEXT NOT NULL, job_id TEXT
               );
+              CREATE TABLE IF NOT EXISTS telegram_health (
+                  id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL DEFAULT 'offline',
+                  token_source TEXT, last_poll_at REAL, last_update_at REAL, last_reply_at REAL,
+                  command TEXT, outcome TEXT, error_operation TEXT, error_code TEXT, last_error_at REAL
+              );
+              INSERT OR IGNORE INTO telegram_health(id) VALUES(1);
             """)
         if os.name == 'posix':
             self.path.chmod(0o600)
@@ -89,6 +96,8 @@ class State:
             db.execute('''UPDATE control SET mode='paused',owner_user=?,owner_chat=?,bot_id=?,offset=?
                           WHERE id=1''', (user_id, chat_id, bot_id, offset))
             db.execute("""UPDATE jobs SET state='rejected' WHERE state IN ('awaiting_approval','approved')""")
+            db.execute('DELETE FROM telegram_health WHERE id=1')
+            db.execute('INSERT INTO telegram_health(id,last_update_at) VALUES(1,?)', (time.time(),))
             self.event(db, 'telegram_paired')
 
     def mode(self, value):
@@ -164,6 +173,7 @@ class State:
             if type(update_id) is not int or update_id < control['offset'] or update_id >= 2**63 - 1:
                 return 'duplicate'
             db.execute('UPDATE control SET offset=? WHERE id=1', (update_id + 1,))
+            db.execute('UPDATE telegram_health SET last_update_at=? WHERE id=1', (time.time(),))
             if type(user_id) is not int or type(chat_id) is not int or user_id != control['owner_user'] or chat_id != control['owner_chat']:
                 return 'denied'
             if mode in MODES:
@@ -171,6 +181,42 @@ class State:
             if decision:
                 return 'accepted' if self._decide(db, *decision) else 'expired_or_used'
             return 'accepted'
+
+    def telegram_offset(self):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('''SELECT c.offset,COALESCE(h.last_update_at,
+                (SELECT max(at) FROM events WHERE code='telegram_paired')) last_update
+                FROM control c JOIN telegram_health h ON h.id=c.id WHERE c.id=1''').fetchone()
+            if row['offset'] and row['last_update'] is not None and time.time() - row['last_update'] >= TELEGRAM_OFFSET_IDLE:
+                db.execute('UPDATE control SET offset=0 WHERE id=1')
+                self.event(db, 'telegram_offset_after_idle')
+                return 0
+            return row['offset']
+
+    def telegram_diagnostic(self, *, phase=None, token_source=None, polled=False, command=None,
+                            outcome=None, replied=False, error=None):
+        if phase not in {None, 'offline', 'starting', 'polling', 'degraded', 'blocked', 'disabled'}:
+            raise ValueError('Invalid Telegram phase')
+        if token_source not in {None, 'env', 'keychain', 'prompt'}:
+            raise ValueError('Invalid Telegram credential source')
+        now = time.time()
+        values = {}
+        if phase is not None:
+            values['state'] = phase
+        if token_source is not None or phase in {'offline', 'disabled'}:
+            values['token_source'] = token_source
+        if polled:
+            values['last_poll_at'] = now
+        if outcome is not None:
+            values.update(command=command, outcome=outcome)
+        if replied:
+            values['last_reply_at'] = now
+        if error:
+            values.update(error_operation=error[0], error_code=error[1], last_error_at=now)
+        with self.db() as db:
+            db.execute('UPDATE telegram_health SET ' + ','.join(f'{key}=?' for key in values) + ' WHERE id=1',
+                       tuple(values.values()))
 
     def pending_notice(self):
         with self.db() as db:
@@ -264,7 +310,11 @@ class State:
             counts = {item['state']: item['total'] for item in db.execute('SELECT state,count(*) total FROM jobs GROUP BY state')}
             jobs = [dict(item) for item in db.execute('''SELECT id,action,base_sha,state,evidence,issue
                     FROM jobs ORDER BY created_at DESC LIMIT 6''')]
-            return {**dict(row), 'counts': counts, 'recent': jobs}
+            telegram = dict(db.execute('SELECT * FROM telegram_health WHERE id=1').fetchone())
+            telegram.pop('id')
+            telegram['paired'] = bool(db.execute('SELECT bot_id FROM control WHERE id=1').fetchone()[0])
+            telegram['offset'] = db.execute('SELECT offset FROM control WHERE id=1').fetchone()[0]
+            return {**dict(row), 'counts': counts, 'recent': jobs, 'telegram': telegram}
 
 
 @contextmanager

@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Sửa polling Telegram của Development Controller
+
+- `run` tự bật Telegram khi đã liên kết owner, kể cả lúc hàng đợi đang `paused`.
+- Thêm `telegram-doctor`, kiểm đúng bot và webhook, phân biệt HTTP 409 và lỗi gửi. Status
+  lưu mốc polling, xử lý update và phản hồi mà Telegram đã xác nhận.
+
 ## 2026-12-06 — Development Controller
 
 - Thêm tiến trình riêng có hàng đợi, heartbeat, giới hạn claim và phục hồi, CLI điều khiển,

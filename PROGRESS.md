@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## Khắc phục Telegram im lặng khi chạy controller (2026-12-07)
+
+- Runtime cũ đang `paused` và có heartbeat, owner đã liên kết nhưng tiến trình `run` chưa
+  bật Telegram. Bản sửa tự nạp Telegram với liên kết cũ và giữ lệnh điều khiển khi paused.
+- Thêm chẩn đoán đúng nguồn token, webhook, xung đột poller, offset, lệnh được xác thực và
+  lỗi phản hồi. Trạng thái và log chỉ ghi mã chẩn đoán an toàn. [Hướng dẫn](docs/DEVELOPMENT_CONTROLLER.md)
+
 ## Development Controller (2026-12-06)
 
 - Controller chạy riêng với Telegram Control Center, setup ghép cặp, hàng đợi và phê duyệt lưu

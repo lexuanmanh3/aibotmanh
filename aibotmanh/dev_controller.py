@@ -2,6 +2,7 @@
 
 import io
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -18,7 +19,7 @@ from urllib.request import build_opener, ProxyHandler, Request
 
 from aibotmanh.coding_contract import request_data
 from aibotmanh.dev_control_state import ControlError, REPOSITORY, controller_lock, digest
-from aibotmanh.dev_telegram import deliver_notice, handle_update
+from aibotmanh.dev_telegram import TelegramError, deliver_notice, handle_update, verify_connection
 from aibotmanh.oauth_http import json_response, request as https_request
 from aibotmanh.providers import NoRedirect, ProviderError
 from aibotmanh.sensitive import reject_secrets
@@ -34,6 +35,7 @@ VERIFY_STEPS = (
     ('http', ('scripts/smoke_http.py',)),
 )
 REMOTE_INTERVAL = 30
+LOG = logging.getLogger(__name__)
 
 
 def git(root, *args):
@@ -324,7 +326,53 @@ def _worker(root, state, port, quit_flag, *, once):
         quit_flag.wait(1)
 
 
-def run(root, state, bot=None, *, port=8000, once=False, audit_project=None):
+def _telegram_fault(state, error, operation, phase='degraded'):
+    if isinstance(error, TelegramError):
+        operation, code = error.operation, error.code
+    else:
+        code = 'telegram_transport'
+    previous = state.status()['telegram']
+    state.telegram_diagnostic(phase=phase, error=(operation, code))
+    if ((previous['error_operation'], previous['error_code']) != (operation, code)
+            or not previous['last_error_at'] or time.time() - previous['last_error_at'] > 60):
+        LOG.warning('Telegram operation=%s code=%s', operation, code)
+
+
+def _telegram_tick(bot, state, owner, username, security_summary):
+    try:
+        updates = bot.updates(state.telegram_offset())
+    except ControlError as error:
+        conflict = isinstance(error, TelegramError) and error.code == 'http_409'
+        if conflict:
+            try:
+                verify_connection(bot, owner['bot_id'])
+            except ControlError as cause:
+                _telegram_fault(state, cause, 'getWebhookInfo', phase='blocked')
+                return False
+        _telegram_fault(state, error, 'getUpdates', phase='blocked' if conflict else 'degraded')
+        return False
+    state.telegram_diagnostic(phase='polling', polled=True)
+    for update in updates:
+        try:
+            handle_update(bot, state, update, username=username, security_summary=security_summary)
+        except ControlError as error:
+            _telegram_fault(state, error, 'sendMessage')
+        if state.control()['mode'] == 'stopped':
+            return True
+    if state.control()['mode'] != 'stopped':
+        try:
+            deliver_notice(bot, state, owner['owner_chat'])
+            if report := state.pending_report():
+                bot.send(owner['owner_chat'], f"{report['action']} · {report['base_sha'][:12]}\n"
+                         f"{report['state']} · {report['evidence']}")
+                state.mark_reported(report)
+        except ControlError as error:
+            _telegram_fault(state, error, 'sendMessage')
+            return False
+    return True
+
+
+def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, token_source=None):
     with controller_lock(state):
         state.recover()
         quit_flag = threading.Event()
@@ -332,10 +380,18 @@ def run(root, state, bot=None, *, port=8000, once=False, audit_project=None):
             _worker(root, state, port, quit_flag, once=True)
             return
         owner = state.control()
+        username = None
         if bot is not None:
-            configured = bot.call('getMe')
-            if not owner['bot_id'] or not isinstance(configured, dict) or configured.get('id') != owner['bot_id']:
-                raise ControlError('Chạy setup-telegram trước để liên kết đúng bot và owner.')
+            if not owner['bot_id'] or not owner['owner_user'] or not owner['owner_chat']:
+                raise ControlError('Chạy setup-telegram để liên kết owner lần đầu.')
+            state.telegram_diagnostic(phase='starting', token_source=token_source)
+            try:
+                _, username = verify_connection(bot, owner['bot_id'])
+            except ControlError as error:
+                _telegram_fault(state, error, 'getMe', phase='blocked')
+                raise
+        else:
+            state.telegram_diagnostic(phase='disabled')
         failed = threading.Event()
 
         def work():
@@ -354,20 +410,14 @@ def run(root, state, bot=None, *, port=8000, once=False, audit_project=None):
                 if bot is None:
                     quit_flag.wait(1)
                     continue
-                try:
-                    deliver_notice(bot, state, owner['owner_chat'])
-                    if report := state.pending_report():
-                        bot.send(owner['owner_chat'], f"{report['action']} · {report['base_sha'][:12]}\n"
-                                 f"{report['state']} · {report['evidence']}")
-                        state.mark_reported(report)
-                    for update in bot.updates(owner['offset']):
-                        handle_update(bot, state, update, security_summary=lambda: system_summary(port, audit_project)
-                                      if audit_project else 'System Auditor: chưa chọn dự án.')
-                except ControlError:
+                summary = (lambda: system_summary(port, audit_project)) if audit_project else None
+                if not _telegram_tick(bot, state, owner, username, summary):
                     quit_flag.wait(5)
         finally:
             quit_flag.set()
             worker.join()
+            if bot is not None:
+                state.telegram_diagnostic(phase='offline')
         if failed.is_set():
             raise ControlError('Luồng xử lý controller gặp lỗi. Khởi động lại để đối soát trạng thái.')
 

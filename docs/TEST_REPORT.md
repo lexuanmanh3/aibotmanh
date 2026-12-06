@@ -1,5 +1,16 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Polling Telegram của Development Controller (2026-12-07)
+
+- Quan sát tiến trình thực chạy `run` theo thiết lập cũ. Tiến trình có heartbeat khi paused,
+  liên kết User ID và Chat ID còn lưu, còn polling chưa bật. Không có mục bot trong Keychain
+  theo tên cấu hình và môi trường kiểm tra chưa có token.
+- Mac: **202 regression**, gồm 201 đạt và 1 bỏ qua do thiếu PostgreSQL fixture. **36 HTTP smoke**
+  đạt. Fixture Telegram bao phủ chạy mặc định sau liên kết, phản hồi khi paused, token sai bot,
+  webhook, xung đột poller 409, offset sau thời gian dài, lỗi gửi 429 và xác nhận đúng chat.
+- Telegram thật còn chờ nạp token của bot hiện tại để chạy getUpdates và quan sát phản hồi
+  `/status`. Liên kết cũ được giữ.
+
 ## Development Controller (2026-12-06)
 
 - Controller chạy một pilot end-to-end trên bản sao Git sạch của `main` `8d8d9db`, đối chiếu

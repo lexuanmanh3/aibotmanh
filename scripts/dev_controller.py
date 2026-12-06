@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from aibotmanh.dev_control_state import ControlError, State, controller_lock
 from aibotmanh.dev_controller import APP_TOKEN_ENV, coding_scope, repository_sha, run, runner_availability
-from aibotmanh.dev_telegram import Telegram, paired_bot, token_from_environment
+from aibotmanh.dev_telegram import TOKEN_ENV, Telegram, paired_bot, token_from_environment, verify_connection
 
 LABEL = 'com.aibotmanh.development-controller'
 
@@ -29,12 +29,35 @@ def default_directory():
 def keychain_token(service):
     if sys.platform != 'darwin':
         raise ControlError('Keychain chỉ dùng trên macOS.')
-    result = subprocess.run(['/usr/bin/security', 'find-generic-password', '-s', service,
-                             '-a', getpass.getuser(), '-w'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, timeout=12, check=False)
-    if result.returncode or len(result.stdout) > 1024:
-        raise ControlError('Chưa tìm được mục Keychain đúng tên cho controller.')
-    return result.stdout.decode('utf-8').strip()
+    try:
+        result = subprocess.run(['/usr/bin/security', 'find-generic-password', '-s', service,
+                                 '-a', getpass.getuser(), '-w'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=12, check=False)
+        if not result.returncode and 0 < len(result.stdout) <= 1024:
+            if token := result.stdout.decode('utf-8').strip():
+                return token
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        pass
+    raise ControlError('Không đọc được mục Keychain đúng tên cho controller.') from None
+
+
+def telegram_token(*, keychain=False):
+    if keychain:
+        return keychain_token(LABEL + '.telegram'), 'keychain'
+    if os.getenv(TOKEN_ENV):
+        return token_from_environment(), 'env'
+    if sys.platform == 'darwin':
+        try:
+            return keychain_token(LABEL + '.telegram'), 'keychain'
+        except ControlError:
+            if not sys.stdin.isatty():
+                raise ControlError('Chưa có Bot Token trong Keychain hoặc môi trường. Chạy run trong Terminal để nhập ẩn.') from None
+    return token_from_environment(prompt=True), 'prompt'
+
+
+def use_telegram(args, state):
+    return not args.once and not args.local_only and (
+        args.telegram or args.keychain or bool(state.control()['bot_id']))
 
 
 def launch_agent(state, port, confirmed, coding_keychain, audit_project):
@@ -83,9 +106,13 @@ def main():
         sub.add_parser(name)
     setup = sub.add_parser('setup-telegram')
     setup.add_argument('--keychain', action='store_true')
+    doctor = sub.add_parser('telegram-doctor')
+    doctor.add_argument('--keychain', action='store_true')
     start = sub.add_parser('run')
     start.add_argument('--once', action='store_true')
-    start.add_argument('--telegram', action='store_true')
+    start_mode = start.add_mutually_exclusive_group()
+    start_mode.add_argument('--telegram', action='store_true')
+    start_mode.add_argument('--local-only', action='store_true')
     start.add_argument('--keychain', action='store_true')
     start.add_argument('--coding-keychain', action='store_true')
     start.add_argument('--audit-project', type=int)
@@ -135,15 +162,26 @@ def main():
             print('Đã lưu quyết định.')
         elif args.command == 'setup-telegram':
             with controller_lock(state):
-                token = keychain_token(LABEL + '.telegram') if args.keychain else token_from_environment(prompt=True)
+                token, _ = telegram_token(keychain=args.keychain)
                 state.pair(*paired_bot(Telegram(token)))
             print('Đã lưu liên kết owner. Controller đang tạm dừng.')
+        elif args.command == 'telegram-doctor':
+            owner = state.control()
+            if not owner['bot_id']:
+                raise ControlError('Controller chưa có liên kết Telegram.')
+            token, source = telegram_token(keychain=args.keychain)
+            verify_connection(Telegram(token), owner['bot_id'])
+            print(json.dumps({'token_source': source, 'paired_bot_verified': True, 'webhook_active': False,
+                              'runtime': state.status()['telegram']}, ensure_ascii=False, indent=2))
         elif args.command == 'install-launchd':
             launch_agent(state, args.api_port, args.confirm, args.coding_keychain, args.audit_project)
         else:
             bot = None
-            if args.telegram and not args.once:
-                token = keychain_token(LABEL + '.telegram') if args.keychain else token_from_environment(prompt=True)
+            source = None
+            if args.local_only and args.keychain:
+                raise ControlError('--local-only không dùng cùng --keychain.')
+            if use_telegram(args, state):
+                token, source = telegram_token(keychain=args.keychain)
                 bot = Telegram(token)
             if args.coding_keychain:
                 os.environ[APP_TOKEN_ENV] = keychain_token(LABEL + '.app')
@@ -152,7 +190,8 @@ def main():
                 raise KeyboardInterrupt()
 
             signal.signal(signal.SIGTERM, terminate)
-            run(ROOT, state, bot, port=args.api_port, once=args.once, audit_project=args.audit_project)
+            run(ROOT, state, bot, port=args.api_port, once=args.once, audit_project=args.audit_project,
+                token_source=source)
         return 0
     except (KeyboardInterrupt, EOFError):
         return 130
