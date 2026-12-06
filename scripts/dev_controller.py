@@ -41,6 +41,17 @@ def keychain_token(service):
     raise ControlError('Không đọc được mục Keychain đúng tên cho controller.') from None
 
 
+def api_owner_service(port):
+    return f'{LABEL}.runtime-app.{port}'
+
+
+def api_owner_token(port):
+    try:
+        return keychain_token(api_owner_service(port))
+    except ControlError:
+        return keychain_token(LABEL + '.app')
+
+
 def telegram_token(*, keychain=False):
     if keychain:
         return keychain_token(LABEL + '.telegram'), 'keychain'
@@ -86,7 +97,7 @@ def launch_agent(state, port, confirmed, coding_keychain, audit_project, github_
     if github_project and not coding_keychain:
         raise ControlError('Nhận Issue chạy nền cần --coding-keychain để gọi API local.')
     verify_connection(Telegram(keychain_token(LABEL + '.telegram')), bot_id)
-    if coding_keychain and len(keychain_token(LABEL + '.app')) < 32:
+    if coding_keychain and len(api_owner_token(port)) < 32:
         raise ControlError('Token owner AIBotManh trong Keychain chưa hợp lệ.')
     path = Path.home() / 'Library' / 'LaunchAgents' / (LABEL + '.plist')
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -223,7 +234,7 @@ def main():
                 token, source = telegram_token(keychain=args.keychain)
                 bot = Telegram(token)
             if args.coding_keychain:
-                os.environ[APP_TOKEN_ENV] = keychain_token(LABEL + '.app')
+                os.environ[APP_TOKEN_ENV] = api_owner_token(args.api_port)
             if args.github_project and (args.once or len(os.getenv(APP_TOKEN_ENV, '')) < 32):
                 raise ControlError('Nhận Issue GitHub cần tiến trình liên tục và token owner API local.')
 

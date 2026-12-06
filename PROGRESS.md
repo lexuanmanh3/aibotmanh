@@ -1,5 +1,15 @@
 # Tiến độ AIBotManh
 
+## Khôi phục API macOS và System Auditor (2026-12-07)
+
+- Khởi động LaunchAgent API trên `127.0.0.1:8000` với database VIMICRO hiện có. `/ready`
+  đạt, xác thực owner hoạt động và Auditor đã lưu một báo cáo thật có trạng thái `attention`.
+  Nạp lại controller để dùng khóa API ngẫu nhiên riêng theo cổng trong Keychain. Controller
+  đọc và làm mới báo cáo theo project. Bot tiếp tục dùng liên kết hiện có.
+- Kiểm repo chính thức. Hai Issue mở đã dành cho Codex, nhãn nhận việc chưa có. Đã xác định
+  một hạng mục kiểm cấu hình F05 độc lập để thử coding. GitHub kết nối hiện chỉ đọc,
+  runtime chờ token owner GitHub được giới hạn theo repo. [Hướng dẫn](docs/DEVELOPMENT_CONTROLLER.md)
+
 ## Autonomous Development theo đợt (2026-12-07)
 
 - Controller đọc checklist trên `main` và chỉ đề xuất Issue chưa nhận có mã nhiệm vụ rõ ràng.

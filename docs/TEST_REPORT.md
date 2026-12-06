@@ -1,5 +1,18 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Khôi phục API và System Auditor macOS (2026-12-07)
+
+- Nạp LaunchAgent API thật, bind `127.0.0.1:8000` trên database `data/local-test/workspace.db`
+  đang dùng. `/ready` trả `ready`. `/api/me` trả `401` khi thiếu token và xác nhận owner với
+  khóa Keychain mới. POST System Auditor lưu báo cáo cho VIMICRO với trạng thái `attention`.
+  Controller được nạp lại và Telegram trả biên nhận đã gửi báo cáo cho chat owner đã ghép.
+- **216 regression**, **215 đạt**, **1 bỏ qua** do thiếu PostgreSQL fixture. **36 HTTP smoke**
+  và **51 Chrome** đạt. `pip check`, `plutil`, quét repository và whitespace đạt. Reviewer độc lập
+  kiểm preflight DB, phạm vi khóa, kết nối và làm mới báo cáo.
+- GitHub hiện có hai Issue mở dành cho Codex và chưa có nhãn controller. F05 có hạng mục
+  kiểm định danh phiên `local-test` phù hợp để chạy pilot. Kết nối GitHub chỉ đọc và API chưa
+  nạp credential coding ở lần kiểm tra ban đầu. [Hướng dẫn](DEVELOPMENT_CONTROLLER.md)
+
 ## Autonomous Development theo checklist (2026-12-07)
 
 - Mac/Python 3.14.10 chạy **212 regression**, **211 đạt** và **1 bỏ qua** do thiếu PostgreSQL

@@ -332,6 +332,15 @@ class DevelopmentControllerTests(unittest.TestCase):
         with patch('aibotmanh.dev_controller._local_api', return_value=[{'status': []}]):
             self.assertIn('chưa có báo cáo đã xác minh', system_summary(8000, 1))
 
+    def test_auditor_refreshes_stale_report_but_reuses_a_recent_one(self):
+        old = {'status': 'incomplete', 'created_at': time.time() - 900, 'report': {}}
+        with patch('aibotmanh.dev_controller._local_api', side_effect=[[old], {'status': 'ok'}]) as api:
+            self.assertIn('ổn trong phạm vi đã kiểm', system_summary(8000, 1, refresh=True))
+        self.assertEqual(api.call_args.kwargs, {'payload': {}, 'timeout': 8})
+        with patch('aibotmanh.dev_controller._local_api', return_value=[{**old, 'created_at': time.time()}]) as api:
+            self.assertIn('chưa đủ dữ liệu', system_summary(8000, 1, refresh=True))
+        api.assert_called_once()
+
     def test_expiry_stop_lock_retry_and_dispatch_unknown(self):
         audit = self.state.queue('verify', self.sha, {})
         self.assertFalse(self.state.decide_local(audit['id'], 'wrong', 'approved'))

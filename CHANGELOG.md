@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — API loopback cho Development Controller trên Mac
+
+- Thêm LaunchAgent API dùng workspace SQLite đã chọn ở schema hiện hành. API xác thực owner
+  qua Keychain và vẫn khởi động được khi thiếu credential coding.
+- Controller có thể dùng khóa API riêng theo cổng và làm mới báo cáo System Auditor theo
+  project. Kiểm live readiness, xác thực và ghi báo cáo trên workspace VIMICRO hiện có.
+
 ## 2026-12-07 — Autonomous Development theo checklist
 
 - Đọc `MASTER_TASKS.md` và Issue GitHub, duyệt theo đợt có thời hạn, tự chọn tác vụ có phụ

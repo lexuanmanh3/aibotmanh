@@ -40,6 +40,7 @@ VERIFY_STEPS = (
 REMOTE_INTERVAL = 180
 INTAKE_INTERVAL = 600
 AUDIT_INTERVAL = 120
+AUDIT_FRESHNESS = 300
 ISSUE_PAGE_SIZE = 25
 GITHUB_HEADERS = {'Accept': 'application/vnd.github+json', 'User-Agent': 'AIBotManh-Dev-Controller',
                   'X-GitHub-Api-Version': '2022-11-28'}
@@ -498,17 +499,27 @@ def owner_approved(url, candidate):
     return latest.get('state') == 'APPROVED' and latest.get('commit_id') == candidate
 
 
-def system_summary(port, project_id):
+def system_summary(port, project_id, *, refresh=False):
     try:
         reports = _local_api(port, f'system-checks?project_id={project_id}&limit=1', timeout=3)
     except ControlError:
         return 'System Auditor: chưa truy cập được runtime local.'
     first = reports[0] if isinstance(reports, list) and reports else None
+    created = first.get('created_at') if isinstance(first, dict) else None
+    refresh_failed = False
+    if refresh and (type(created) not in (int, float) or time.time() - created >= AUDIT_FRESHNESS):
+        try:
+            current = _local_api(port, f'system-checks?project_id={project_id}', payload={}, timeout=8)
+            first = {'status': current['status'], 'report': current}
+        except (ControlError, KeyError, TypeError):
+            refresh_failed = True
     state = first.get('status') if isinstance(first, dict) else None
     state = state if isinstance(state, str) else None
     labels = {'ok': 'ổn trong phạm vi đã kiểm', 'attention': 'có điểm cần xem',
               'blocked': 'đang bị chặn', 'incomplete': 'chưa đủ dữ liệu'}
     summary = f"System Auditor · dự án {project_id} · " + labels.get(state, 'chưa có báo cáo đã xác minh')
+    if refresh_failed:
+        summary += ' · chưa làm mới được báo cáo'
     report = first.get('report') if isinstance(first, dict) else None
     checks = report.get('checks') if isinstance(report, dict) else None
     findings = []
@@ -641,7 +652,7 @@ def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, tok
             nonlocal audit, last_audit
             if time.monotonic() - last_audit >= AUDIT_INTERVAL:
                 last_audit = time.monotonic()
-                audit = system_summary(port, audit_project)
+                audit = system_summary(port, audit_project, refresh=True)
 
         def work():
             try:

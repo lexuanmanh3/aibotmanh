@@ -100,7 +100,8 @@ Các ô đang chờ credential, dữ liệu thực hoặc nghiệm thu nghiệp 
 
 - Token owner của API local lưu trong mục Keychain `.app`. Runtime phải chạy nền, bật Coding
   Agent cho project và có `CODING_GITHUB_TOKEN` của chính owner, chỉ cấp cho repo chính thức.
-  Quyền token gồm Actions read/write, Contents read và Pull requests read.
+  Quyền token gồm Actions read/write, Contents read và Pull requests read. Quyền Issues
+  read/write cần cho thao tác tạo nhãn hoặc Issue mới qua API GitHub.
 - GitHub Actions cần Model ID và secret Vilao hoặc OpenAI đã được xác nhận, hạn mức provider
   và quyền tạo Draft PR. Job phát hành dùng `GITHUB_TOKEN` để ghi branch/Draft PR và gọi CI.
   Nhánh `main` vẫn đi qua review và quy tắc bảo vệ của repo.
@@ -177,6 +178,26 @@ trong môi trường AIBotManh đã cấu hình. Mục Keychain riêng
 ```sh
 .venv/bin/python scripts/dev_controller.py install-launchd --confirm --coding-keychain --github-project 1 --audit-project 1
 ```
+
+Nếu dùng workspace từ launcher Mac, có thể chạy API bằng LaunchAgent riêng trên cùng cổng.
+Chỉ định database hiện có và đúng schema. `doctor` kiểm token owner, quyền coding và báo cáo
+Auditor theo project.
+
+```sh
+.venv/bin/python scripts/dev_runtime.py install --confirm --database data/local-test/workspace.db
+.venv/bin/python scripts/dev_runtime.py doctor --project-id 1 --run-audit
+```
+
+Nếu token `.app` còn thiếu hoặc sai định dạng, thêm `--provision-owner-key` khi cài API để tạo
+token ngẫu nhiên trong mục Keychain riêng theo cổng, ví dụ
+`com.aibotmanh.development-controller.runtime-app.8000`. Nạp lại controller để hai tiến trình
+cùng dùng mục này. LaunchAgent API nạp token coding riêng từ
+`com.aibotmanh.development-controller.github` khi khởi động. Sau khi cập nhật token này, nạp
+lại API bằng `launchctl kickstart -k "gui/$(id -u)/com.aibotmanh.local-api"`.
+
+API chạy với listener loopback và database đã chỉ định. Tiến trình này phục vụ controller và
+Auditor, không khởi động worker nghiệp vụ của launcher. Khi có `--audit-project`, controller chỉ
+làm mới báo cáo đã cũ hơn 5 phút trên API đã xác thực.
 
 Gửi `/help` và `/status` sau khi nạp. Gửi `/resume` khi muốn bắt đầu nhận việc. Để nạp lại mã
 mới trong LaunchAgent đang chạy, dùng `launchctl kickstart -k "gui/$(id -u)/com.aibotmanh.development-controller"`.

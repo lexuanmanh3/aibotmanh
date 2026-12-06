@@ -58,6 +58,8 @@ Bằng chứng nhánh tích hợp: **159 regression / 36 HTTP / 38 Chrome** qua,
   bằng `plutil` trên Mac. [Báo cáo kiểm thử](TEST_REPORT.md)
 - [x] Telegram live trên LaunchAgent macOS. Controller đang polling bằng token Keychain và đã
   ghi nhận phản hồi lệnh tiếng Việt. [Hướng dẫn](DEVELOPMENT_CONTROLLER.md)
+- [x] API loopback qua LaunchAgent macOS dùng workspace VIMICRO hiện có. Đã xác minh readiness,
+  quyền owner và tạo báo cáo System Auditor mới qua HTTP. [Báo cáo kiểm thử](TEST_REPORT.md)
 - [x] Kiểm theo fixture luồng Autonomous Development gồm phê duyệt theo đợt, phụ thuộc,
   không claim trùng với Local Bridge, đối soát CI và tự dừng khi checklist/CI đạt.
 - [ ] Coding live từ Issue đến Draft PR và CI ứng viên. Cần runtime API, credential coding và
