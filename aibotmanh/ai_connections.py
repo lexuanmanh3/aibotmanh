@@ -7,7 +7,7 @@ import re
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, quote, urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import Field, SecretStr
 
@@ -36,12 +36,23 @@ CHATGPT_BUDGET_BLOCK = ('BLOCKED: ChatGPT plan inference does not accept an enfo
                         'the project budget boundary cannot authorize this request')
 
 
-class Selection(Input):
+class ProviderKeyInput(Input):
+    api_key: SecretStr | None = Field(default=None, min_length=16, max_length=512, repr=False)
+
+
+class Selection(ProviderKeyInput):
     mode: Modes
     model: str = Field(default='', max_length=120)
     cloud_project: str = Field(default='', max_length=64)
     location: str = Field(default='', max_length=64)
-    api_key: SecretStr | None = Field(default=None, min_length=16, max_length=512, repr=False)
+
+
+class ModelCatalogRequest(ProviderKeyInput):
+    mode: Literal['openai_key', 'gemini_key', 'vilao_key']
+
+
+class InferenceCheck(Input):
+    revision: int = Field(ge=0, le=2**63-1)
 
 
 def read_selection(path, project_id):
@@ -92,6 +103,18 @@ def _read_provider_key(vault, project_id, mode, sealed):
     return key
 
 
+def _validate_entered_key(secret):
+    key = secret.get_secret_value()
+    if not re.fullmatch(r'[!-~]{16,512}', key):
+        raise HTTPException(422, 'Định dạng API key không hợp lệ.')
+    return key
+
+
+def _reject_workspace_key(db, key):
+    if db.execute('SELECT 1 FROM project_credentials WHERE token_hash=?', (token_hash(key),)).fetchone():
+        raise HTTPException(422, 'AIBotManh project token cannot be used as a provider API key')
+
+
 def save_selection(path, project_id, selection, *, disconnect=False, remove_dashboard_keys=False):
     try:
         _validate_selection(selection.mode, selection.model, selection.cloud_project, selection.location)
@@ -101,9 +124,7 @@ def save_selection(path, project_id, selection, *, disconnect=False, remove_dash
     if selection.api_key is not None:
         if selection.mode not in KEYS:
             raise HTTPException(422, 'Choose an API key connection method')
-        key = selection.api_key.get_secret_value()
-        if not re.fullmatch(r'[!-~]{16,512}', key):
-            raise HTTPException(422, 'Invalid provider API key format')
+        key = _validate_entered_key(selection.api_key)
         try:
             _key_settings(selection.mode, selection.model, key)
         except ConfigurationError as error:
@@ -135,8 +156,7 @@ def save_selection(path, project_id, selection, *, disconnect=False, remove_dash
         if remove_dashboard_keys:
             db.execute('DELETE FROM ai_provider_keys WHERE project_id=?', (project_id,))
         if sealed is not None:
-            if db.execute('SELECT 1 FROM project_credentials WHERE token_hash=?', (token_hash(key),)).fetchone():
-                raise HTTPException(422, 'AIBotManh project token cannot be used as a provider API key')
+            _reject_workspace_key(db, key)
             db.execute('''INSERT INTO ai_provider_keys(project_id,mode,sealed) VALUES(?,?,?)
                           ON CONFLICT(project_id,mode) DO UPDATE SET sealed=excluded.sealed''',
                        (project_id, selection.mode, sealed))
@@ -219,7 +239,7 @@ def assert_route_current(db, project_id, settings):
 def status(path, project_id):
     selected = read_selection(path, project_id)
     mode = selected['mode']
-    public = {key: selected[key] for key in ('mode', 'model', 'cloud_project', 'location')}
+    public = {key: selected[key] for key in ('mode', 'model', 'cloud_project', 'location', 'revision')}
     public['saved_key_modes'] = selected['saved_key_modes']
     try:
         Vault(provider_keys=True)
@@ -289,6 +309,18 @@ def _owner(principal, project_id):
     owner_only(principal)
 
 
+def _require_key_transport(request, api_key):
+    if api_key is not None and request.url.scheme != 'https':
+        try:
+            local = (request.app.state.settings.run_mode == 'local-test'
+                     and request.url.hostname in ('localhost', '127.0.0.1', '::1') and request.client is not None
+                     and ipaddress.ip_address(request.client.host).is_loopback)
+        except ValueError:
+            local = False
+        if not local:
+            raise HTTPException(403, 'Use HTTPS or the local loopback dashboard to save an API key')
+
+
 @router.get('')
 def get_connection(request: Request, project_id: ProjectId, principal: Identity):
     authorize(principal, project_id)
@@ -298,15 +330,7 @@ def get_connection(request: Request, project_id: ProjectId, principal: Identity)
 @router.put('')
 def put_connection(request: Request, project_id: ProjectId, principal: Identity, selection: Selection):
     _owner(principal, project_id)
-    if selection.api_key is not None and request.url.scheme != 'https':
-        try:
-            local = (request.app.state.settings.run_mode == 'local-test'
-                     and request.url.hostname in ('localhost', '127.0.0.1', '::1') and request.client is not None
-                     and ipaddress.ip_address(request.client.host).is_loopback)
-        except ValueError:
-            local = False
-        if not local:
-            raise HTTPException(403, 'Use HTTPS or the local loopback dashboard to save an API key')
+    _require_key_transport(request, selection.api_key)
     path = request.app.state.db_path
     revoke_status = save_selection(path, project_id, selection, disconnect=selection.mode == 'disabled')
     return {**status(path, project_id), 'upstream_revocation': revoke_status}
@@ -330,6 +354,68 @@ def check_connection(request: Request, project_id: ProjectId, principal: Identit
     except ConfigurationError as error:
         return {'status': 'blocked', 'reason': str(error)}
     return probe(settings)
+
+
+@router.post('/models')
+def list_models(request: Request, project_id: ProjectId, principal: Identity, value: ModelCatalogRequest):
+    _owner(principal, project_id)
+    _require_key_transport(request, value.api_key)
+    path, mode = request.app.state.db_path, value.mode
+    with connect(path) as db:
+        if not db.execute('SELECT 1 FROM projects WHERE id=?', (project_id,)).fetchone():
+            raise HTTPException(404, 'Project not found')
+        if value.api_key is not None:
+            key = _validate_entered_key(value.api_key)
+            _reject_workspace_key(db, key)
+            stored = None
+        else:
+            key = os.getenv(KEYS[mode], '')
+            stored = db.execute('SELECT sealed FROM ai_provider_keys WHERE project_id=? AND mode=?',
+                                (project_id, mode)).fetchone()
+    try:
+        if stored:
+            key = _read_provider_key(Vault(provider_keys=True), project_id, mode, stored['sealed'])
+        settings = _key_settings(mode, 'catalog-placeholder', key)
+    except ConfigurationError as error:
+        raise HTTPException(422 if value.api_key is not None else 503, str(error)) from None
+
+    google = mode == 'gemini_key'
+    url = ('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100'
+           if google else settings.base_url + '/models')
+    headers = {'x-goog-api-key': key} if google else {'Authorization': 'Bearer ' + key}
+    try:
+        body = json_response(url, headers, limit=524288)
+    except ProviderError as error:
+        raise HTTPException(502, SAFE_PROVIDER_ERRORS.get(error.code, 'Không đọc được danh sách model.')) from None
+    items = body.get('models' if google else 'data')
+    if not isinstance(items, list):
+        raise HTTPException(502, 'Danh sách model từ provider có định dạng không hợp lệ.')
+    ids = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        model = item.get('name' if google else 'id')
+        if google:
+            methods = item.get('supportedGenerationMethods')
+            if not isinstance(methods, list) or 'generateContent' not in methods or not isinstance(model, str):
+                continue
+            model = model.removeprefix('models/')
+        if not isinstance(model, str) or not re.fullmatch(MODEL, model):
+            continue
+        try:
+            reject_context(model, additional=(key,))
+        except HTTPException:
+            continue
+        ids.add(model)
+    return {'models': sorted(ids)[:300], 'partial': len(ids) > 300 or bool(google and body.get('nextPageToken'))}
+
+
+@router.post('/test')
+def test_connection(request: Request, project_id: ProjectId, principal: Identity, value: InferenceCheck,
+                    idempotency_key: str | None = Header(default=None)):
+    _owner(principal, project_id)
+    from aibotmanh.chat import ChatService
+    return ChatService(request.app.state.db_path).test_model(project_id, value.revision, idempotency_key)
 
 
 def _origin(request):

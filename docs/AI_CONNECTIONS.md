@@ -1,12 +1,12 @@
 # Kết nối AI theo dự án
 
-SQLite lưu dữ liệu Cấu hình AI, workflow và OpenClaw. Owner chọn provider trực tiếp,
+Database lưu dữ liệu Cấu hình AI, workflow và OpenClaw. Owner chọn provider trực tiếp,
 uỷ quyền, kiểm tra metadata và ngắt kết nối. Credential reader/editor đọc trạng thái trong đúng dự
 án, editor có thể sử dụng AI qua quyền chạy task/Chat và ngân sách hiện hành. Khi owner bật
 [OpenClaw](OPENCLAW_INTEGRATION.md) cho dự án, Chat và các bước sinh văn bản dùng Gateway.
 
 Trong **Cấu hình AI**, chọn trực tiếp một phương thức trong danh sách rồi lưu cho dự án.
-Ô Model ID và hướng dẫn hiển thị theo phương thức đã chọn. Nút **Thiết lập OpenClaw Gateway**
+Ô Model ID và hướng dẫn hiển thị theo phương thức đã chọn. Nút **Thiết lập OpenClaw**
 đưa owner đến cấu hình Gateway của cùng dự án.
 
 ## Cấu hình local
@@ -37,10 +37,13 @@ Nguồn chính thức: [Sign in with ChatGPT](https://developers.openai.com/siwc
 
 1. Trên Mac, mở lại `start-test.command` khi cập nhật từ phiên bản cũ. Bấm **Khởi động bản test**.
 2. Trong **Cấu hình AI**, chọn dự án và phương thức **Vilao API key**, **OpenAI API key** hoặc
-   **Gemini AI Studio API key**. Điền **Model ID** và **API key**, bấm **Lưu cấu hình**.
-3. Bấm **Kiểm tra quyền đọc model** để xác minh metadata. Với Vilao, adapter đối chiếu Model ID
-   với catalog từ `GET /v1/models`. Endpoint cố định là `https://api.vilao.ai/v1`.
-   Chọn Model ID được tài khoản cấp. Khóa Chat và secret `VILAO_API_KEY` của Coding dùng riêng.
+   **Gemini AI Studio API key**. Nhập API key nếu chưa có khóa đã lưu. Bấm **Tải danh sách model**,
+   chọn model từ kết quả hoặc nhập Model ID được cấp. Bấm **Lưu cho dự án**.
+3. Bấm **Chạy thử model** ở khung kết nối. Lượt thử gửi một câu cố định, dùng tối đa 128 output
+   token và hiển thị phản hồi trong phiên dashboard. Lượt được ghi riêng ở mục Usage và tính
+   vào ngân sách dự án. Nút thử dùng cấu hình trực tiếp đã lưu, còn OpenClaw có kiểm tra riêng.
+4. Vilao dùng endpoint cố định `https://api.vilao.ai/v1`, với catalog từ `GET /v1/models`.
+   Khóa Chat và secret `VILAO_API_KEY` của Coding dùng riêng.
    [Tài liệu API Vilao](https://vilao.ai/docs/api-reference)
 
 Để trống ô API key khi sửa Model ID để giữ khóa đã lưu. Mỗi dự án lưu riêng một khóa cho mỗi
@@ -65,4 +68,7 @@ Kho này dùng khóa riêng với OAuth. [AES-GCM trong cryptography](https://cr
 - Callback/refresh trao đổi mạng ngoài transaction. Cấu hình được đóng dấu revision và kiểm lại trước khi persist token hoặc đánh dấu dispatch inference. Refresh chỉ có một claim bền vững; nếu kết quả mơ hồ, uỷ quyền lại để tránh phát lại refresh token có thể đã xoay. Dự án bị ngắt sẽ chặn dispatch mới, request đã dispatch vẫn theo luồng đối soát/usage hiện tại.
 - Chat và các task text draft dùng chung resolver. Trong [luồng Agent tích hợp](SYSTEM_INTEGRATION.md), Content gọi model đã chọn cho dự án. Manager, Research, SEO, Design, QA và Learning dùng các chức năng theo quy tắc. Coding và System Auditor giữ luồng riêng.
 - Nhà phát hành/giấy phép theo [cryptography](https://pypi.org/project/cryptography/51.0.0/) (Apache-2.0 hoặc BSD-3-Clause), [cffi](https://pypi.org/project/cffi/2.1.1/) (MIT-0), [pycparser](https://pypi.org/project/pycparser/3.12/) (BSD-3-Clause) và [PyJWT](https://pypi.org/project/PyJWT/2.15.1/) (MIT). SHA-256 wheel Win x64/Linux x64/macOS ARM64 đối chiếu PyPI; truy vấn OSV các phiên bản khóa ngày 2026-12-02 không trả advisory. Khóa trong [requirements-oauth.lock.txt](../requirements-oauth.lock.txt).
-- **Tích hợp live chưa nghiệm thu.** Google cần OAuth client thật, consent, dự án, API/IAM/billing và model được phép. ChatGPT cần lần uỷ quyền live từ owner đủ điều kiện; inference còn vướng preview limits. [Báo cáo kiểm thử](TEST_REPORT.md) phân biệt browser/HTTP thật chạy local với fixture OAuth/provider.
+- **Vilao trực tiếp** đã trả catalog và phản hồi một lượt thử với Model ID `claude-opus-5` trong
+  workspace local VIMICRO. Google cần OAuth client thật, consent, dự án, API/IAM/billing và model
+  được phép. ChatGPT cần lần uỷ quyền live từ owner đủ điều kiện và còn vướng giới hạn inference
+  của preview. [Báo cáo kiểm thử](TEST_REPORT.md)

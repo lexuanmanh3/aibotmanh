@@ -66,6 +66,19 @@ label {
     margin: 10px 0 6px
 }
 
+.ai-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+    gap: 18px;
+    align-items: start;
+    max-width: 1160px
+}
+
+.ai-form-card,
+.ai-review-card {
+    min-width: 0
+}
+
 .ai-methods {
     min-width: 0;
     padding: 0;
@@ -81,7 +94,7 @@ label {
 
 .ai-methods-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr));
     gap: 8px
 }
 
@@ -108,6 +121,78 @@ label {
 
 .ai-methods:disabled label {
     cursor: default
+}
+
+.ai-form-fields {
+    border-top: 1px solid var(--line);
+    margin-top: 18px;
+    padding-top: 4px
+}
+
+.ai-form-fields input,
+.ai-form-fields select {
+    width: 100%
+}
+
+.ai-form-fields p {
+    margin: 6px 0 0
+}
+
+.ai-model-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px
+}
+
+.ai-model-row input {
+    flex: 1 1 190px;
+    min-width: 0
+}
+
+.ai-form-actions,
+.ai-review-actions {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    margin-top: 18px
+}
+
+.ai-connection-state {
+    margin: 0 0 6px;
+    font-weight: 600
+}
+
+.ai-saved-model {
+    color: var(--muted);
+    margin: 0;
+    overflow-wrap: anywhere
+}
+
+.ai-check-result {
+    padding: 12px;
+    margin-top: 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow-wrap: anywhere
+}
+
+.ai-check-result[data-state="verified"] {
+    border-color: #9dccbd;
+    background: #effaf4
+}
+
+.ai-check-result[data-state="error"] {
+    border-color: #e0aab5;
+    background: #fff4f6
+}
+
+.ai-check-result p {
+    margin: 5px 0 0
+}
+
+@media(max-width: 880px) {
+    .ai-workspace {
+        grid-template-columns: minmax(0, 1fr)
+    }
 }
 
 button:focus-visible,

@@ -1,5 +1,16 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Chọn và chạy thử model AI (2026-12-06)
+
+- **Vilao trực tiếp**, workspace local VIMICRO. Catalog HTTP 200 có `claude-opus-5`. Một yêu cầu
+  thử với Model ID này trả HTTP 200 và văn bản có nội dung. Đã đối chiếu lượt thử ở Usage có
+  trạng thái settled. Yêu cầu chỉ gửi câu thử cố định.
+- **183 regression** gồm SQLite và PostgreSQL fixture, **36 HTTP smoke** và **48 kiểm tra Chrome**
+  trên Mac. Chrome xác minh chọn model, lưu cấu hình, xem phản hồi từ model fixture và hiện
+  hướng dẫn khi backend cũ còn chạy. Kiểm quyền owner, đồng bộ cấu hình, chống gửi lặp và
+  hiển thị lỗi hết số dư. [Regression](reports/tests.json) · [HTTP](reports/http-smoke.json)
+  · [Chrome](reports/browser-smoke.json)
+
 ## PostgreSQL 18.7 (2026-12-06)
 
 - **181 regression** trên Mac với SQLite và PostgreSQL fixture. PostgreSQL chạy bằng role ứng

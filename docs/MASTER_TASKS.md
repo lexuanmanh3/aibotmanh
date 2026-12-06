@@ -41,7 +41,7 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [x] SI01 Tích hợp PR #1 và #2 trên nhánh phát triển. Cấu hình AI project-scoped được dùng qua queue và Chat. Migration v10 → v11 chạy lại được, backup/restore giữ kế hoạch và kiểm tra integrity/FK qua.
 - [x] SI02 Luồng Manager → kế hoạch → queue → Agent → QA → artifact → owner duyệt nội bộ. Kiểm quyền, Memory/Knowledge cùng dự án, nguồn hết hạn, revision, chặn owner duyệt bản QA yêu cầu sửa và hủy output đến muộn. Research/SEO dùng crawl đã lưu. Design chỉ lưu brief. Learning lưu candidate/evaluation/decision và chưa áp dụng vào Memory.
 - [x] SI03 Local Bridge nhập Issue đã chọn thành task chờ chạy, xác thực owner, lọc tác giả/dự án, chống trùng, pause/stop và lưu kết quả liên kết task. Bằng chứng là fixture API GitHub, HTTP và giao diện local.
-- [ ] SI04 Nghiệm thu live AI và GitHub Issues với credential và destination được cấp. **BLOCKED: chưa chạy live.** ChatGPT OAuth inference còn vướng giới hạn output token của preview.
+- [ ] SI04 Nghiệm thu live AI và GitHub Issues với credential và destination được cấp. **PARTIAL**. Đã kiểm catalog và một lượt sinh văn bản Vilao trực tiếp trên VIMICRO local. GitHub Issues live và các cấu hình chưa kiểm vẫn chờ lần nghiệm thu riêng. ChatGPT OAuth inference còn vướng giới hạn output token của preview.
 - [ ] R03–R05, L01 và U01 đầy đủ. Chưa có nguồn search/GSC/GA4/SERP, image adapter hoặc duyệt áp dụng/rollback Learning. Giữ nguyên các gate R06–R07 về xuất bản và scheduler.
 
 Bằng chứng nhánh tích hợp: **159 regression / 36 HTTP / 38 Chrome** qua, reviewer độc lập đã kiểm lại. [Luồng Agent và Bridge](SYSTEM_INTEGRATION.md) · [Báo cáo kiểm thử](TEST_REPORT.md).

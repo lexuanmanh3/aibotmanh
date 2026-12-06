@@ -43,6 +43,7 @@ def normalized_usage(value):
 SAFE_PROVIDER_ERRORS = {
     "http_400": "HTTP 400 — tham số hoặc model không được provider chấp nhận",
     "http_401": "HTTP 401 — API key sai hoặc không hợp lệ",
+    "http_402": "HTTP 402 — tài khoản provider không đủ số dư",
     "http_403": "HTTP 403 — API key không có quyền hoặc bị giới hạn khu vực/dự án",
     "http_404": "HTTP 404 — sai Endpoint hoặc Model ID không tồn tại",
     "http_429": "HTTP 429 — hết quota/credit hoặc vượt giới hạn tốc độ",
@@ -220,7 +221,7 @@ class ChatCompletionsProvider:
             error.close()
             if status in (301, 302, 303, 307, 308):
                 code = "redirect_rejected"
-            elif status in (400, 401, 403, 404, 429):
+            elif status in (400, 401, 402, 403, 404, 429):
                 code = f"http_{status}"
             elif 500 <= status < 600:
                 code = "http_5xx"

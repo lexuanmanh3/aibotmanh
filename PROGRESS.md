@@ -1,5 +1,14 @@
 # Tiến độ AIBotManh
 
+## Chọn và chạy thử model từ dashboard (2026-12-06)
+
+- Tách phần cấu hình và trạng thái đang dùng. Owner tải catalog Vilao, OpenAI hoặc Gemini,
+  chọn model và xác nhận bằng **Lưu cho dự án**. Nút **Chạy thử model** dùng một câu cố định,
+  kiểm ngân sách và ghi Usage riêng.
+- VIMICRO local đã tải catalog Vilao và nhận được phản hồi thử khi yêu cầu `claude-opus-5`.
+  Kiểm tra dùng đúng khóa đã lưu cho dự án và ghi một lượt vào ngân sách.
+  [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+
 ## PostgreSQL cho VPS (2026-12-06)
 
 - API, worker và System Auditor hỗ trợ PostgreSQL qua `AIBOTMANH_DATABASE_URL`. Launcher Mac

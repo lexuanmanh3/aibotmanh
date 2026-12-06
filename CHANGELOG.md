@@ -1,5 +1,12 @@
 # Changelog — AIBotManh
 
+## 2026-12-06 — Chọn và chạy thử model AI
+
+- Thêm danh sách model theo provider, bố cục cấu hình và trạng thái theo dự án, thông báo lỗi
+  ngay cạnh thao tác. Khắc phục frontend khi launcher còn chạy backend cũ.
+- Thêm lượt chạy thử ghi vào ngân sách và Usage. Vilao trực tiếp trả phản hồi cho lượt thử
+  `claude-opus-5` trên VIMICRO local.
+
 ## 2026-12-06 — PostgreSQL cho API và worker
 
 - Thêm backend PostgreSQL, tìm Knowledge tiếng Việt và kiểm readiness theo database đang dùng.

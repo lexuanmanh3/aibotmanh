@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>AIBotManh · Personal AI OS</title>
-  <link rel="stylesheet" href="/assets/styles.css?v=ai-methods">
-  <script src="/assets/app.js?v=ai-api-key" defer></script>
+  <link rel="stylesheet" href="/assets/styles.css?v=ai-model-test">
+  <script src="/assets/app.js?v=ai-model-test" defer></script>
 </head>
 <body>
   <section id="login" class="login panel">
@@ -31,7 +31,7 @@
       <header class="topbar"><div class="project-picker"><label for="project">Dự án</label><select id="project" aria-label="Dự án hiện tại"></select></div><div class="top-actions"><span id="role" class="role"></span><button id="refresh">Làm mới</button><button id="logout">Đăng xuất</button></div></header>
       <p id="error" role="alert" class="notice error status-message" hidden></p><p id="notice" role="status" class="notice status-message" hidden></p>
       <div class="page-head"><div class="eyebrow">Workspace</div><h1 id="page-title">Tổng quan</h1><p id="page-description" class="muted"></p><small id="updated"></small></div>
-      <p id="local-test-banner" class="notice" hidden>Bản test local · dữ liệu lưu riêng tại data/local-test/workspace.db. Cấu hình AI chỉ xác nhận đầu vào, chưa chứng minh model chạy thành công.</p>
+      <p id="local-test-banner" class="notice" hidden>Bản test local · Dữ liệu lưu riêng trong workspace thử nghiệm.</p>
       <section id="view-testing" data-page hidden><section class="panel"><h2>Trạng thái để chạy thử</h2><div id="testing-status"></div></section><div class="split"><section class="panel"><h2>Thử trước, không cần API key</h2><ol><li>Mở Research / SEO, kiểm tra domain được phép và crawl một URL công khai. Báo cáo phải có URL, thời điểm, HTTP status và hash thật.</li><li>Nhập tài liệu bạn có quyền sử dụng vào Knowledge. Candidate chưa vào kết quả tìm kiếm; owner xác nhận đúng version rồi tìm lại.</li><li>Mở Kiểm tra hệ thống để xem report đã lưu; attention nghĩa là có mục cần xem, không mặc định là lỗi bảo mật.</li></ol><div class="actions"><button id="test-research">Mở Research</button><button data-open-view="knowledge">Mở Knowledge</button><button data-open-view="diagnostics">Mở kiểm tra hệ thống</button></div></section><section class="panel"><h2>Thử AI khi đã nhập cấu hình thật</h2><ol><li>Mở <strong>AI Chat</strong> để hỏi đáp trực tiếp theo ngữ cảnh dự án (lưu lịch sử bền vững theo từng project).</li><li>Hoặc tạo nhiệm vụ và bấm <strong>Tạo &amp; chạy ngay</strong> để worker nền tự xử lý (hoặc chạy thủ công từng job ở AI Office).</li><li>Đọc bản nháp, yêu cầu sửa hoặc duyệt đúng phiên bản. Chưa có chức năng tự xuất bản.</li></ol><p class="muted">disabled trong launcher: không có model giả; AI Chat và task AI sẽ bị chặn nếu thiếu cấu hình. GSC/GA4/SERP, image, publishing và tự học vẫn chưa nghiệm thu.</p><div class="actions"><button data-open-view="chat" class="primary">Mở AI Chat</button><button data-open-view="overview">Tạo nhiệm vụ</button><button data-open-view="office">Mở AI Office</button></div></section></div></section>
       <section id="view-chat" data-page hidden>
         <section class="panel">
@@ -71,49 +71,73 @@
         </section>
       </section>
       <section id="view-ai-connections" data-page hidden>
-        <section class="panel">
-          <h2>Kết nối AI theo dự án</h2>
-          <p id="ai-connection-status" role="status"></p>
-          <form id="ai-connection-form">
-            <fieldset id="ai-mode" class="ai-methods" disabled>
-              <legend>Phương thức kết nối</legend>
-              <div class="ai-methods-grid">
-                <label><input type="radio" name="mode" value="legacy" checked> Cấu hình từ launcher</label>
-                <label><input type="radio" name="mode" value="openai_key"> OpenAI API key</label>
-                <label><input type="radio" name="mode" value="gemini_key"> Gemini AI Studio API key</label>
-                <label><input type="radio" name="mode" value="vilao_key"> Vilao API key</label>
-                <label><input type="radio" name="mode" value="chatgpt_oauth"> ChatGPT OAuth</label>
-                <label><input type="radio" name="mode" value="vertex_oauth"> Google Vertex OAuth</label>
-                <label><input type="radio" name="mode" value="disabled"> Tắt kết nối trực tiếp</label>
+        <div class="ai-workspace">
+          <section class="panel ai-form-card">
+            <h2>Nhà cung cấp và model</h2>
+            <form id="ai-connection-form">
+              <fieldset id="ai-mode" class="ai-methods" disabled>
+                <legend>Phương thức kết nối</legend>
+                <div class="ai-methods-grid">
+                  <label><input type="radio" name="mode" value="vilao_key"> Vilao API key</label>
+                  <label><input type="radio" name="mode" value="openai_key"> OpenAI API key</label>
+                  <label><input type="radio" name="mode" value="gemini_key"> Gemini AI Studio API key</label>
+                  <label><input type="radio" name="mode" value="chatgpt_oauth"> ChatGPT OAuth</label>
+                  <label><input type="radio" name="mode" value="vertex_oauth"> Google Vertex OAuth</label>
+                  <label><input type="radio" name="mode" value="legacy" checked> Cấu hình từ launcher</label>
+                  <label><input type="radio" name="mode" value="disabled"> Tắt kết nối trực tiếp</label>
+                </div>
+              </fieldset>
+              <p id="ai-method-hint" class="muted" hidden></p>
+              <div id="ai-key-settings" class="ai-form-fields" hidden>
+                <label for="ai-api-key">API key</label>
+                <input id="ai-api-key" type="password" autocomplete="new-password" spellcheck="false"
+                       maxlength="512" aria-describedby="ai-key-status" disabled>
+                <p id="ai-key-status" class="muted"></p>
               </div>
-            </fieldset>
-            <p id="ai-method-hint" class="muted" hidden></p>
-            <div id="ai-model-settings" hidden>
-              <label id="ai-model-label" for="ai-model">Model ID</label>
-              <input id="ai-model" maxlength="120">
+              <div id="ai-model-settings" class="ai-form-fields" hidden>
+                <label id="ai-model-label" for="ai-model">Model ID</label>
+                <div class="ai-model-row">
+                  <input id="ai-model" maxlength="120" spellcheck="false">
+                  <button id="load-ai-models" type="button" hidden>Tải danh sách model</button>
+                </div>
+                <p id="ai-catalog-status" class="muted" role="status" hidden></p>
+                <div id="ai-catalog" hidden>
+                  <label for="ai-model-picker">Model từ provider</label>
+                  <select id="ai-model-picker"></select>
+                </div>
+              </div>
+              <div id="ai-vertex-settings" class="ai-form-fields" hidden>
+                <label for="ai-cloud-project">Google Cloud Project ID hoặc Project Number</label>
+                <input id="ai-cloud-project" maxlength="64">
+                <label for="ai-location">Vị trí Vertex AI</label>
+                <input id="ai-location" maxlength="64" placeholder="global">
+              </div>
+              <div id="ai-oauth-actions" class="actions ai-form-actions" hidden>
+                <button id="start-ai-oauth" type="button" hidden>Chuẩn bị uỷ quyền OAuth</button>
+                <a id="open-ai-oauth" target="_blank" rel="noopener noreferrer" hidden></a>
+              </div>
+            </form>
+          </section>
+          <section class="panel ai-review-card">
+            <h2>Kết nối đang dùng</h2>
+            <p id="ai-connection-status" class="ai-connection-state" role="status"></p>
+            <p id="ai-saved-model" class="ai-saved-model"></p>
+            <p id="ai-check-hint" class="muted"></p>
+            <div class="actions">
+              <button id="save-ai-connection" class="primary" type="submit" form="ai-connection-form">Lưu cho dự án</button>
+              <button id="check-ai-connection" type="button">Chạy thử model</button>
             </div>
-            <div id="ai-key-settings" hidden>
-              <label for="ai-api-key">API key</label>
-              <input id="ai-api-key" type="password" autocomplete="new-password" spellcheck="false"
-                     maxlength="512" aria-describedby="ai-key-status" disabled>
-              <p id="ai-key-status" class="muted"></p>
+            <div id="ai-check-result" class="ai-check-result" role="status" hidden>
+              <strong id="ai-check-message"></strong>
+              <p id="ai-check-preview" hidden></p>
             </div>
-            <div id="ai-vertex-settings" hidden>
-              <label for="ai-cloud-project">Google Cloud Project ID hoặc Project Number</label>
-              <input id="ai-cloud-project" maxlength="64">
-              <label for="ai-location">Vị trí Vertex AI</label>
-              <input id="ai-location" maxlength="64" placeholder="global">
+            <div class="actions ai-review-actions">
+              <button id="go-ai-chat" data-open-view="chat" type="button" hidden>Mở AI Chat</button>
+              <button id="go-openclaw-settings" type="button" hidden>Thiết lập OpenClaw</button>
+              <button id="disconnect-ai-connection" type="button" class="quiet danger">Ngắt kết nối</button>
             </div>
-            <button id="save-ai-connection">Lưu cấu hình</button>
-          </form>
-          <div class="actions">
-            <button id="start-ai-oauth" hidden>Chuẩn bị uỷ quyền OAuth</button>
-            <a id="open-ai-oauth" target="_blank" rel="noopener noreferrer" hidden></a>
-            <button id="check-ai-connection">Kiểm tra quyền đọc model</button>
-            <button id="disconnect-ai-connection">Ngắt kết nối dự án</button>
-            <button id="go-openclaw-settings" type="button" hidden>Thiết lập OpenClaw Gateway</button>
-          </div>
-        </section>
+          </section>
+        </div>
       </section>
       <section id="view-settings" data-page hidden><div class="split"><section class="panel"><h2>Cấu hình hiện tại</h2><div id="settings-summary"></div><button id="pause-project">Tạm dừng dự án</button></section><section class="panel"><h2>Ngân sách project</h2><p class="muted">Giới hạn request và output token trên vòng đời project; chưa là ngân sách tiền tệ.</p><form id="budget-form"><label for="request-limit">Request limit</label><input id="request-limit" type="number" min="0" max="1000000" required><label for="token-limit">Output token limit</label><input id="token-limit" type="number" min="0" max="1000000000" required><div class="actions"><button id="save-budget" class="primary">Lưu giới hạn</button></div></form><div class="actions"><button id="toggle-generation">Tắt tạo draft</button></div></section></div>
       <section id="openclaw-admin" class="panel" hidden>

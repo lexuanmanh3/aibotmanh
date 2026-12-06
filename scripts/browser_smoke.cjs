@@ -142,12 +142,12 @@ async function main(){
   check('choosing a provider reveals its model form and credential setup without saving',await evaluate(`
     !document.getElementById('ai-model-settings').hidden&&
     !document.getElementById('ai-key-settings').hidden&&document.getElementById('ai-api-key').type==='password'&&
-    document.getElementById('ai-connection-status').textContent.includes('Cấu hình từ launcher')&&
+    document.getElementById('ai-saved-model').textContent.includes('Cấu hình từ launcher')&&
     document.getElementById('check-ai-connection').disabled`));
   await click('#ai-mode [value="vilao_key"]');
   await fill('ai-model','claude-opus-5');await submit('ai-connection-form');
   await waitDOM(`document.getElementById('ai-connection-status').dataset.state==='blocked'&&
-    document.getElementById('ai-connection-status').textContent.includes('Vilao API key')&&
+    document.getElementById('ai-saved-model').textContent.includes('Vilao API key')&&
     document.getElementById('send-chat').disabled`,'Vilao configuration without key');
   check('owner can save Vilao model and Chat is blocked without a key',true);
   const testProviderKey=crypto.randomBytes(32).toString('base64url');
@@ -157,10 +157,36 @@ async function main(){
   check('dashboard saves a test key without exposing it or invoking the remote provider',await evaluate(`
     document.getElementById('ai-api-key').value===''&&localStorage.length===0&&sessionStorage.length===0&&
     !document.body.textContent.includes(${JSON.stringify(testProviderKey)})`));
+  const catalogFixture=async event=>{
+    const frame=JSON.parse(event.data);
+    if(frame.method!=='Fetch.requestPaused')return;
+    await cdp('Fetch.fulfillRequest',{requestId:frame.params.requestId,responseCode:200,
+      responseHeaders:[{name:'Content-Type',value:'application/json'}],
+      body:Buffer.from(JSON.stringify({models:['claude-opus-5','fixture-vilao-alternate'],partial:false})).toString('base64')},frame.sessionId);
+  };
+  socket.addEventListener('message',catalogFixture);
+  await cdp('Fetch.enable',{patterns:[{urlPattern:'*/api/ai-connections/models?*'}]},session);
+  await click('#load-ai-models');
+  await waitDOM("!document.getElementById('ai-catalog').hidden",'provider catalog fixture loaded');
+  await evaluate(`document.getElementById('ai-model-picker').value='fixture-vilao-alternate';
+    document.getElementById('ai-model-picker').dispatchEvent(new Event('change'))`);
+  check('choosing a listed model waits for an explicit save',await evaluate(`
+    document.getElementById('ai-model').value==='fixture-vilao-alternate'&&
+    document.getElementById('ai-saved-model').textContent.includes('claude-opus-5')&&
+    document.getElementById('check-ai-connection').disabled`));
+  await cdp('Fetch.disable',{},session);
+  socket.removeEventListener('message',catalogFixture);
+  await click('#ai-mode [value="legacy"]');
+  await submit('ai-connection-form');
+  await waitDOM("!document.getElementById('check-ai-connection').disabled",'saved backend loopback fixture');
+  await click('#check-ai-connection');
+  await waitDOM("document.getElementById('ai-check-result').dataset.state==='verified'",'AI inference fixture verified through actual API');
+  check('browser shows an actual local model fixture result next to its saved configuration',
+    await evaluate("document.getElementById('ai-check-preview').textContent.includes('BROWSER TEST FIXTURE ONLY')"));
   await click('#ai-mode [value="chatgpt_oauth"]');
   await submit('ai-connection-form');
   await waitDOM(`!document.getElementById('start-ai-oauth').disabled&&
-    document.getElementById('ai-connection-status').textContent.includes('ChatGPT OAuth')`,'ChatGPT OAuth saved without model');
+    document.getElementById('ai-saved-model').textContent.includes('ChatGPT OAuth')`,'ChatGPT OAuth saved without model');
   check('ChatGPT OAuth can be configured without a Model ID or an external authorization request',
     await evaluate(`document.getElementById('ai-model').value===''&&document.getElementById('open-ai-oauth').hidden`));
   await click('#ai-mode [value="vertex_oauth"]');
@@ -174,6 +200,26 @@ async function main(){
   await click('#disconnect-ai-connection');
   await waitDOM(`document.getElementById('ai-connection-status').dataset.state==='disconnected'`,'disconnect OAuth configuration');
   check('disconnect clears OAuth link and leaves project disabled',await evaluate(`!document.getElementById('open-ai-oauth').hasAttribute('href')&&document.querySelector('#ai-mode [value="disabled"]').checked`));
+  const oldRuntimeFixture=async event=>{
+    const frame=JSON.parse(event.data);
+    if(frame.method!=='Fetch.requestPaused')return;
+    const requestId=frame.params.requestId;
+    const {body,base64Encoded}=await cdp('Fetch.getResponseBody',{requestId},frame.sessionId);
+    const settings=JSON.parse(base64Encoded?Buffer.from(body,'base64').toString():body);
+    delete settings.ai_connection.revision;
+    await cdp('Fetch.fulfillRequest',{requestId,responseCode:200,
+      responseHeaders:[{name:'Content-Type',value:'application/json'}],
+      body:Buffer.from(JSON.stringify(settings)).toString('base64')},frame.sessionId);
+  };
+  socket.addEventListener('message',oldRuntimeFixture);
+  await cdp('Fetch.enable',{patterns:[{urlPattern:'*/api/settings?*',requestStage:'Response'}]},session);
+  await click('#refresh');
+  await waitDOM("document.getElementById('ai-check-hint').textContent.includes('Mở lại launcher')",'front end detects earlier backend');
+  check('updated settings display a restart hint while an older backend is running',true);
+  await cdp('Fetch.disable',{},session);
+  socket.removeEventListener('message',oldRuntimeFixture);
+  await click('#refresh');
+  await waitDOM("!document.getElementById('ai-check-hint').textContent.includes('Mở lại launcher')",'current backend restored');
   await cdp('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true},session);check('mobile viewport has no horizontal overflow',await evaluate(`document.documentElement.scrollWidth<=window.innerWidth`));
   await click('#go-openclaw-settings');
   check('AI connection page opens the existing OpenClaw settings',await evaluate(`!document.getElementById('view-settings').hidden&&

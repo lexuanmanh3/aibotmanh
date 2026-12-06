@@ -682,7 +682,8 @@ def create_app(db_path: Path | PostgresTarget | None = None):
                     SELECT task_id,'task' AS source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,{insertion_order(connection)} AS sort_id
                     FROM usage_reservations WHERE project_id=?
                     UNION ALL
-                    SELECT NULL AS task_id,'chat' AS source,max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,{insertion_order(connection)} AS sort_id
+                    SELECT NULL AS task_id,CASE WHEN substr(id,1,6)='probe-' THEN 'model_test' ELSE 'chat' END AS source,
+                           max_output_tokens,state,actual_input_tokens,actual_output_tokens,model,provider,created_at,{insertion_order(connection)} AS sort_id
                     FROM chat_usage WHERE project_id=?
                 ) AS ledger ORDER BY created_at DESC, sort_id DESC LIMIT ? OFFSET ?""", (project_id, project_id, limit, offset))
             for row in rows:

@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-06T14:31:40.334011+00:00",
+  "timestamp_utc": "2026-12-06T15:04:35.294159+00:00",
   "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
   "passed": 36,
   "checks": [

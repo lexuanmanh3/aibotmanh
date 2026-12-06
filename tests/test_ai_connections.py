@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -21,6 +22,79 @@ from scripts.backup_database import backup
 
 
 class AIConnectionsTests(unittest.TestCase):
+    def test_model_catalog_uses_entered_or_saved_key_without_exposing_or_saving_draft_key(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "fixture.db"
+        owner = "catalog-owner-fixture-credential"
+        key = "catalog-provider-only-test-credential"
+        self.enterContext(patch.dict(os.environ, {"APP_TOKEN": owner}, clear=True))
+        client = self.enterContext(TestClient(create_app(path), base_url="https://testserver"))
+        client.headers["Authorization"] = "Bearer " + owner
+        route = "/api/ai-connections/models?project_id=1"
+        payload = {"mode": "vilao_key", "api_key": key}
+        with patch("aibotmanh.ai_connections.json_response", return_value={
+            "data": [{"id": "fixture-chat"}, {"id": key}, {"id": "https://untrusted.invalid"}, {"id": "fixture-chat"}],
+        }) as remote:
+            self.assertEqual(client.post("http://testserver"+route, json=payload).status_code, 403)
+            result = client.post(route, json=payload)
+            self.assertEqual(result.json(), {"models": ["fixture-chat"], "partial": False})
+            self.assertEqual(read_selection(path, 1)["mode"], "legacy")
+            self.assertEqual(read_selection(path, 1)["saved_key_modes"], [])
+            remote.assert_called_once_with(VILAO_BASE_URL+"/models", {"Authorization": "Bearer "+key}, limit=524288)
+        with patch("aibotmanh.ai_connections.json_response", return_value={
+            "models": [{"name": "models/gemini-fixture", "supportedGenerationMethods": ["generateContent"]},
+                       {"name": "models/embedding-fixture", "supportedGenerationMethods": ["embedContent"]}],
+            "nextPageToken": "fixture-page",
+        }) as remote:
+            result = client.post(route, json={"mode": "gemini_key", "api_key": key})
+            self.assertEqual(result.json(), {"models": ["gemini-fixture"], "partial": True})
+            remote.assert_called_once_with("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+                                           {"x-goog-api-key": key}, limit=524288)
+
+    def test_inference_test_is_owner_only_revision_fenced_and_budgeted_without_chat_context(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "fixture.db"
+        owner = "probe-owner-fixture-credential-1234"
+        key = "probe-provider-only-test-credential"
+        self.enterContext(patch.dict(os.environ, {"APP_TOKEN": owner, VILAO_CHAT_KEY: key}, clear=True))
+        client = self.enterContext(TestClient(create_app(path)))
+        client.headers["Authorization"] = "Bearer " + owner
+        selected = client.put("/api/ai-connections?project_id=1",
+                              json={"mode": "vilao_key", "model": "fixture-chat"}).json()
+        note = "PRIVATE TEST FIXTURE MEMORY"
+        client.post("/api/memory", json={"project_id": 1, "content": note})
+        reader = client.post("/api/projects/1/credentials", json={"label": "Fixture", "role": "editor"}).json()
+        route = "/api/ai-connections/test?project_id=1"
+        payload = {"revision": selected["revision"]}
+        headers = {"Idempotency-Key": "probe-request-fixture-100"}
+        fixture = MagicMock()
+        fixture.open.return_value.__enter__.return_value.read.return_value = json.dumps({
+            "choices": [{"message": {"content": "AI connection OK"}}],
+            "usage": {"prompt_tokens": 8, "completion_tokens": 4},
+        }).encode()
+        with patch("aibotmanh.providers.urllib.request.build_opener", return_value=fixture):
+            self.assertEqual(client.post(route, json=payload, headers={
+                **headers, "Authorization": "Bearer "+reader["token"]}).status_code, 403)
+            self.assertEqual(client.post(route, json={"revision": 0}, headers=headers).status_code, 409)
+            result = client.post(route, json=payload, headers=headers)
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json()["status"], "inference_verified")
+            self.assertEqual(client.post(route, json=payload, headers=headers).status_code, 409)
+        fixture.open.assert_called_once()
+        sent = json.loads(fixture.open.call_args.args[0].data)
+        self.assertEqual(sent["model"], "fixture-chat")
+        self.assertEqual(sent["max_tokens"], 128)
+        self.assertNotIn(note, json.dumps(sent))
+        self.assertEqual(client.get("/api/chat?project_id=1").json(), [])
+        budget = client.get("/api/budget?project_id=1").json()
+        self.assertEqual((budget["requests"], budget["output_tokens"]), (1, 4))
+        usage = client.get("/api/usage?project_id=1").json()
+        self.assertEqual([row["source"] for row in usage], ["model_test"])
+        with patch("aibotmanh.providers.urllib.request.build_opener") as opener:
+            opener.return_value.open.side_effect = HTTPError(VILAO_BASE_URL, 402, "private fixture body", {}, None)
+            reply = client.post(route, json=payload, headers={"Idempotency-Key": "probe-request-fixture-402"})
+        self.assertEqual(reply.status_code, 502)
+        self.assertIn("không đủ số dư", reply.json()["detail"])
+        self.assertNotIn("private fixture body", reply.text)
+
     def test_dashboard_key_is_encrypted_scoped_and_fenced_by_selection_revision(self):
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "fixture.db"
         key = "dashboard-vilao-fixture-credential"
