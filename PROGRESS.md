@@ -1,5 +1,14 @@
 # Tiến độ AIBotManh
 
+## O03 — Đọc danh mục OpenClaw theo agent (2026-12-07)
+
+- Thêm API và giao diện owner đọc Tools lõi và metadata Skills theo agent đã gán. Kiểm quyền
+  dự án, scope `operator.read`, ID Gateway trả và revision trước khi hiển thị. Registry từ Gateway
+  dùng để quan sát. Bản test hiện tại dùng WebSocket fixture và browser thật. Bản OpenClaw đã
+  review chưa có sẵn trong môi trường kiểm thử này nên lượt khám phá stock Gateway còn chờ.
+- Đối chiếu thứ tự OpenClaw → Tools → Skills → MCP → Agent/Workflow. O05 giữ phạm vi Issue #4.
+  [Checklist và điều kiện](docs/MASTER_TASKS.md)
+
 ## R03 — Báo cáo lượt Research hết lease (2026-12-07)
 
 - Sửa trực tiếp Issue #6. API bổ sung lý do `lease_expired_no_automatic_retry` trong phản hồi

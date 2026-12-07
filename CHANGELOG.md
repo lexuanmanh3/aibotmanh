@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Danh mục Tools và Skills của OpenClaw
+
+- Thêm chức năng đọc metadata từ Gateway cho agent được gán trong dự án. Dashboard báo trạng
+  thái thiếu cấu hình hoặc thiếu RPC và chỉ hiển thị các trường metadata được cho phép.
+
 ## 2026-12-07 — Lý do của lượt Research hết lease
 
 - Lượt crawl hết lease hiển thị `blocked` kèm lý do trong danh sách Research. Thao tác đọc

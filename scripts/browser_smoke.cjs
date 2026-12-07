@@ -261,6 +261,9 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
   await click('#go-openclaw-settings');
   check('AI connection page opens the existing OpenClaw settings',await evaluate(`!document.getElementById('view-settings').hidden&&
     document.activeElement.id==='openclaw-heading'`));
+  check('OpenClaw inventory needs a bound agent and suitable token',await evaluate(`
+    document.getElementById('refresh-openclaw-inventory').disabled&&
+    document.getElementById('openclaw-inventory-status').textContent.includes('Chưa gán agent')`));
   const newProject=await evaluate(`Number(document.getElementById('project').value)`);
   if(openClawFixture){
     const gatewayUrl=env.OPENCLAW_GATEWAY_URL;
@@ -338,6 +341,13 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
     await agentButton('O04 Updated Agent Fixture','Điền vào cấu hình');
     await click('#openclaw-attest');await submit('openclaw-form');
     await waitDOM("document.getElementById('openclaw-agents').textContent.includes('Đang cấp cho Chat và bản nháp')",'explicit managed agent binding');
+    await click('#refresh-openclaw-inventory');
+    await waitDOM(`document.getElementById('openclaw-inventory-status').textContent.includes(${JSON.stringify(managedId)})`,
+      'stock Gateway inventory matches managed agent');
+    check('stock Gateway renders the project agent inventory as read-only',await evaluate(`
+      !!document.querySelector('#openclaw-inventory li')&&
+      !document.getElementById('openclaw-inventory').textContent.includes('không cung cấp danh mục')&&
+      document.getElementById('openclaw-inventory-status').textContent.includes('Chỉ đọc danh mục')`));
     await click('[data-view="chat"]');await fill('chat-input','O04 MANAGED AGENT CHAT FIXTURE');await submit('chat-form');
     await waitDOM(`document.getElementById('chat-messages').textContent.split('OPENCLAW O03 MODEL FIXTURE').length>=3`,'stock managed agent answers Chat');
     check('owner explicitly binds a managed agent to existing Chat and gets the stock Gateway fixture reply',true);

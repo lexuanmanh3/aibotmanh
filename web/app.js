@@ -148,6 +148,9 @@
     if(!state.data||state.data.overview.paused){$('worker-tick').disabled=true;$('add-run-task').disabled=true;$('start-workflow').disabled=true;$('send-chat').disabled=true;}
     if(!chatReady()||!state.data?.permissions['draft.generate'])$('send-chat').disabled=true;
     for(const id of ['save-openclaw','probe-openclaw','refresh-openclaw','refresh-openclaw-agents','save-managed-agent'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
+    const inventoryButton=$('refresh-openclaw-inventory');
+    const openclaw=state.data?.settings.openclaw;
+    inventoryButton.disabled=!state.me?.owner||!openclaw?.agent_id||!openclaw?.token_configured||inventoryButton.dataset.busy==='true';
     const bridge=state.data?.bridge;
     $('bridge-start').disabled=!state.me?.owner||!bridge||bridge.mode==='running'||$('bridge-start').dataset.busy==='true';
     $('bridge-pause').disabled=!state.me?.owner||bridge?.mode!=='running'||$('bridge-pause').dataset.busy==='true';
@@ -257,6 +260,9 @@
       (config.token_configured?'API đã nhận token cho URL này.':'API chưa nhận token cho URL này.');
     const form=$('openclaw-form'),revision=config.revision||'default';
     if(form.dataset.revision===revision)return;
+    $('openclaw-inventory').replaceChildren();
+    $('openclaw-inventory-status').textContent=!config.agent_id?'Chưa gán agent cho dự án.':
+      !config.token_configured?'Gateway chưa có token phù hợp.':'Chưa tải danh mục cho cấu hình hiện tại.';
     $('openclaw-url').value=config.gateway_url;
     $('openclaw-agent').value=config.agent_id;
     $('openclaw-model').value=config.model;
@@ -264,6 +270,31 @@
     $('openclaw-enabled').checked=config.enabled;
     $('openclaw-attest').checked=config.enabled;
     form.dataset.revision=revision;
+  }
+  async function loadOpenClawInventory() {
+    const generation=state.generation, token=state.token, revision=state.data.settings.openclaw.revision;
+    const current=()=>state.generation===generation&&state.token===token&&state.data?.settings.openclaw.revision===revision;
+    const status=$('openclaw-inventory-status'), inventory=$('openclaw-inventory');
+    status.textContent='Đang đọc danh mục Gateway…';
+    inventory.replaceChildren();
+    let result;
+    try{result=await api('openclaw/inventory?project_id='+state.project);}
+    catch(error){if(current()){status.textContent='Chưa đọc được danh mục Gateway.';throw error;}return;}
+    if(!current())return;
+    status.textContent='Agent '+result.agent_id+' · Gateway '+(result.gateway_version||'chưa rõ phiên bản')+' · Chỉ đọc danh mục';
+    for(const [label,catalog] of [['Tools lõi',result.tools],['Skills trong workspace của agent',result.skills]]){
+      inventory.append(element('h4',label));
+      if(catalog.status==='unsupported'){inventory.append(empty('Phiên bản Gateway không cung cấp danh mục này.'));continue;}
+      if(!catalog.items.length){inventory.append(empty('Gateway không trả mục nào trong phạm vi này.'));continue;}
+      const list=element('ul');
+      for(const item of catalog.items){
+        const visibility=item.model_visible===true?' · Gateway hiển thị cho model':
+          item.model_visible===false?' · Gateway ẩn khỏi model':'';
+        list.append(element('li',item.id+visibility));
+      }
+      inventory.append(list);
+      if(catalog.limited)inventory.append(element('p','Một số mục vượt giới hạn hoặc không thể hiển thị.','muted'));
+    }
   }
   function editOpenClawAgent(agent=null) {
     state.managedAgentEdit=agent;
@@ -377,6 +408,8 @@
     $('openclaw-admin').hidden=true;
     $('openclaw-token').value='';$('openclaw-probe-result').textContent='';
     $('openclaw-runs').replaceChildren();
+    $('openclaw-inventory').replaceChildren();
+    $('openclaw-inventory-status').textContent='';
     state.managedAgentRequest=(state.managedAgentRequest||0)+1;
     $('openclaw-agents').replaceChildren();
     $('openclaw-agents-status').textContent='';
@@ -604,6 +637,7 @@
   $('refresh-coding').addEventListener('click',()=>safe(loadCoding,$('refresh-coding')));
   $('refresh-openclaw').addEventListener('click',()=>safe(loadOpenClawRuns,$('refresh-openclaw')));
   $('refresh-openclaw-agents').addEventListener('click',()=>safe(loadOpenClawAgents,$('refresh-openclaw-agents')));
+  $('refresh-openclaw-inventory').addEventListener('click',()=>safe(loadOpenClawInventory,$('refresh-openclaw-inventory')));
   $('cancel-agent-edit').addEventListener('click',()=>editOpenClawAgent());
   submit('openclaw-agent-form',async()=>{
     const project=state.project,token=state.token,agent=state.managedAgentEdit;

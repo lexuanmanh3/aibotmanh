@@ -1,5 +1,13 @@
 # Rà soát độc lập trong phát triển
 
+## O03 — Danh mục OpenClaw
+
+Reviewer độc lập đối chiếu source v2026.12.2, scope, ràng buộc agent và projection. Trong phạm vi
+metadata chưa phát hiện P0/P1. Fixture xác minh cross-project, token giả, ID phản hồi không khớp,
+đường dẫn Windows/POSIX và xử lý thiếu trường trạng thái. Gateway chỉ chạy qua địa chỉ loopback
+đã cấu hình. Khi vận hành thật, Gateway chuyên dụng cần tắt remote Skills và giữ các workspace riêng.
+Đường dẫn RPC trả về chỉ hỗ trợ kiểm cấu trúc, chưa chứng minh symlink vật lý. [Tích hợp](OPENCLAW_INTEGRATION.md)
+
 Coding C01: reviewer `coding_security_reviewer` chỉ đọc, tái hiện ba P2 bằng fixture không credential: snapshot bỏ lọt `.env` trong thư mục con; test sửa source trước HTTP/browser nhưng fingerprint vẫn cũ; PAT bị dùng nhầm làm provider key. Đã sửa basename casefold/allow example, manifest source sau mỗi lệnh validation và guard credential hai chiều. Reviewer kiểm lại 17 coding/provider tests qua, không còn P1/P2 phát hiện trong phạm vi; kiểm thủ công skill không chứng minh model luôn tuân thủ. Giới hạn/live gates tại [CODING_AGENT](CODING_AGENT.md). Windows validation VM không được quảng bá thành sandbox mạng tuyệt đối.
 
 Người dùng yêu cầu một agent riêng kiểm tra bảo mật, xử lý lỗi và luồng hoạt động, đồng thời có bộ kiểm tra trong sản phẩm. Agent Codex `system_auditor` rà soát source và tái hiện lỗi trên DB/credential fixture, không sửa file chung, không gọi model thật hoặc cài công cụ. Bộ kiểm tra trong sản phẩm được triển khai riêng; không coi hai cơ chế là cùng một chức năng.

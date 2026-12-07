@@ -281,6 +281,12 @@ def create_app(db_path: Path | PostgresTarget | None = None):
             isinstance(agent, dict) and agent.get("id") == config["agent_id"] for agent in agents
         ) else []
 
+    @app.get('/api/openclaw/inventory')
+    def openclaw_inventory(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        return gateway_call(openclaw.project_inventory, path, project_id)
+
     @app.get('/api/openclaw/managed-agents')
     def managed_openclaw_agents(project_id: ProjectId, principal: Identity):
         authorize(principal, project_id)

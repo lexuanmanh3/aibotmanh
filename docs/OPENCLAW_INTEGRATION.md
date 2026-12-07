@@ -40,6 +40,7 @@ Tất cả các đường dẫn sau dùng `project_id` và xác thực riêng th
 | GET, PUT `/api/openclaw/settings` | Đọc hoặc lưu quyền bật tích hợp và cấu hình công khai theo dự án |
 | POST `/api/openclaw/probe` | Kiểm tra bắt tay token, protocol và các RPC cần thiết |
 | GET `/api/openclaw/agents` | Xác minh agent đã gán có trong Gateway, lược bỏ thông tin máy chủ và agent khác |
+| GET `/api/openclaw/inventory` | Đọc danh mục Tools lõi và tên Skills trong workspace của agent đã gán cho dự án |
 | GET, POST `/api/openclaw/managed-agents` | Liệt kê agent do AIBotManh quản lý trong dự án, hoặc tạo agent với `Idempotency-Key` |
 | GET, PUT, DELETE `/api/openclaw/managed-agents/{agent_id}` | Kiểm tra id/tên/model trên Gateway, cập nhật hoặc xóa agent do AIBotManh tạo |
 | POST `/api/openclaw/managed-agents/{agent_id}/reconcile` | Đối chiếu thao tác quản trị chưa có kết quả chắc chắn |
@@ -55,6 +56,21 @@ Các phiên tạo tự động khi Chat hoặc task cần dispatch. Task dùng e
 Chat thường qua `POST /api/chat`. Khi dự án dùng OpenClaw, client gửi kèm `Idempotency-Key`. Client
 có thể khóa runtime mà mình định gọi bằng `X-Chat-Runtime: openclaw` hoặc `X-Chat-Runtime: direct`
 để nhận 409 nếu quyền cấu hình đã đổi. Cùng khóa OpenClaw sau dispatch không tạo lượt thứ hai.
+
+### Đọc danh mục Tools và Skills
+
+Trong **Cài đặt → OpenClaw Gateway**, owner bấm **Đọc danh mục đã gán**. API lấy agent từ liên kết
+đã lưu, yêu cầu `operator.read` và kiểm ID agent trong cả roster lẫn kết quả RPC. Gateway cũ thiếu
+RPC sẽ hiển thị mục tương ứng là không hỗ trợ. `tools.catalog` dùng `includePlugins: false`.
+`skills.status` đọc theo ID tường minh và không yêu cầu refresh. Kết quả chỉ gồm định danh,
+trạng thái hiển thị do Gateway báo và phiên bản Gateway khi có. Mỗi danh mục tối đa 120 mục.
+[RPC trên bản ghim v2026.12.2](https://raw.githubusercontent.com/openclaw/openclaw/v2026.12.2/docs/gateway/protocol/operator-methods.md)
+
+Dùng Gateway chuyên dụng cho AIBotManh, workspace tách theo agent, tắt remote Skills
+(`gateway.nodes.allowSkills: false`) và giữ danh sách đích symlink ngoài workspace rỗng. Gateway
+có thể chuẩn bị kết nối node khi đọc danh mục Skills. API đối chiếu nhãn nguồn và đường dẫn
+Gateway báo theo cấu trúc workspace, rồi bỏ toàn bộ đường dẫn, nội dung, schema và hướng dẫn cài.
+Danh mục thể hiện dữ liệu quan sát và không cấp quyền chạy. [Cấu hình mở rộng của OpenClaw](https://docs.openclaw.ai/gateway/config-extensions)
 
 ## Quản lý agent theo dự án (O04)
 

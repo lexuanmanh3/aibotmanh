@@ -43,6 +43,8 @@ class WireFixture:
         self.agent_calls = []
         self.agent_mode = "ok"
         self.agent_ack = threading.Event()
+        self.inventory = {}
+        self.inventory_calls = []
 
     def handle(self, ws):
         try:
@@ -63,13 +65,18 @@ class WireFixture:
             if method == "connect":
                 scopes = params["scopes"]
                 rejected = (params["auth"]["token"] != TOKEN
-                            or scopes not in (["operator.read", "operator.write"], ["operator.admin"]))
+                            or scopes not in (["operator.read", "operator.write"], ["operator.admin"], ["operator.read"]))
                 result = {"type": "hello-ok", "protocol": 4,
-                          "features": {"methods": sorted(REQUIRED_METHODS | AGENT_MUTATIONS)},
+                          "server": {"version": "2026.12.2"},
+                          "features": {"methods": sorted(REQUIRED_METHODS | AGENT_MUTATIONS | self.inventory.keys())},
                           "auth": {"scopes": [] if self.agent_mode == "refuse_scope" else scopes}}
             elif method == "agents.list":
                 result = {"agents": [{"id": "main", "workspace": TOKEN}, {"id": "hidden-agent"},
                                      *self.agents.values()]}
+            elif method in ("tools.catalog", "skills.status"):
+                self.inventory_calls.append((scopes, method, params))
+                value = self.inventory[method]
+                result = value() if callable(value) else value
             elif method in AGENT_MUTATIONS:
                 self.agent_calls.append((scopes, method, params))
                 agent_id = params["agentId"]
@@ -195,6 +202,68 @@ class OpenClawTests(unittest.TestCase):
                                 headers={**self.owner, "Idempotency-Key": key},
                                 json={"name": "Agent thử nghiệm", "model": MODEL,
                                       "attested_text_only": True, **changes})
+
+    def test_inventory_reads_owned_agent_metadata_with_read_scope_and_redaction(self):
+        self.assertEqual(self.config().status_code, 200)
+        self.fixture.inventory = {
+            "tools.catalog": {"agentId": "main", "groups": [{"tools": [
+                {"id": "read", "source": "core", "description": TOKEN},
+                {"id": TOKEN, "source": "core"},
+                {"id": "hidden-plugin", "source": "plugin"},
+            ]}]},
+            "skills.status": {"agentId": "main", "workspaceDir": "/fixture/main", "skills": [
+                {"name": "review", "source": "openclaw-workspace", "modelVisible": True,
+                 "filePath": "/fixture/main/skills/review/SKILL.md", "primaryEnv": TOKEN},
+                {"name": "seo", "source": "agents-skills-project", "modelVisible": False,
+                 "filePath": "/fixture/main/.agents/skills/seo/SKILL.md"},
+                {"name": "global", "source": "openclaw-managed", "filePath": "/fixture/global/SKILL.md"},
+                {"name": "outside", "source": "openclaw-workspace", "filePath": "/fixture/other/skills/SKILL.md"},
+            ]},
+        }
+        result = self.get("/api/openclaw/inventory")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json(), {
+            "agent_id": "main", "gateway_version": "2026.12.2",
+            "tools": {"status": "observed", "items": [{"id": "read"}], "limited": True},
+            "skills": {"status": "observed", "items": [{"id": "review", "model_visible": True},
+                      {"id": "seo", "model_visible": False}], "limited": False},
+        })
+        self.assertEqual(self.fixture.inventory_calls, [
+            (["operator.read"], "tools.catalog", {"agentId": "main", "includePlugins": False}),
+            (["operator.read"], "skills.status", {"agentId": "main"}),
+        ])
+
+    def test_inventory_refuses_unowned_bindings_and_project_readers_before_socket(self):
+        base = "/api/openclaw/inventory"
+        self.assertEqual(self.get(base).status_code, 409)
+        self.assertEqual(self.config().status_code, 200)
+        self.assertEqual(self.config(self.project, enabled=False).status_code, 200)
+        self.assertEqual(self.get(base, self.project).status_code, 409)
+        reader = self.client.post("/api/projects/1/credentials", headers=self.owner,
+                                  json={"role": "reader", "label": "Inventory fixture"}).json()["token"]
+        response = self.client.get(base + self.query, headers={"Authorization": "Bearer " + reader})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.fixture.connected, 0)
+
+    def test_inventory_negotiates_optional_methods_and_rejects_wrong_agent_or_scope(self):
+        self.assertEqual(self.config().status_code, 200)
+        result = self.get("/api/openclaw/inventory").json()
+        self.assertEqual((result["tools"]["status"], result["skills"]["status"]), ("unsupported", "unsupported"))
+        self.fixture.inventory = {"tools.catalog": {"agentId": "hidden-agent", "groups": []}}
+        self.assertEqual(self.get("/api/openclaw/inventory").status_code, 502)
+        self.fixture.agent_mode = "refuse_scope"
+        self.assertEqual(self.get("/api/openclaw/inventory").status_code, 502)
+        self.assertEqual(len(self.fixture.inventory_calls), 1)
+
+    def test_inventory_drops_a_gateway_result_after_binding_changes(self):
+        self.assertEqual(self.config().status_code, 200)
+
+        def result_after_update():
+            self.assertEqual(self.config(enabled=False).status_code, 200)
+            return {"agentId": "main", "groups": []}
+
+        self.fixture.inventory = {"tools.catalog": result_after_update}
+        self.assertEqual(self.get("/api/openclaw/inventory").status_code, 409)
 
     def test_managed_agent_crud_is_owner_only_with_exact_project_and_gateway_scope(self):
         base = "/api/openclaw/managed-agents"

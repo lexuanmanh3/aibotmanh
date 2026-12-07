@@ -1,6 +1,6 @@
 # Kiến trúc AIBotManh
 
-**Trạng thái:** kiến trúc đích để phát triển theo từng cổng nghiệm thu. Runtime đã triển khai chỉ gồm API/dashboard, SQLite, provider boundary và workflow tạo bản nháp. Không có service đích nào tự được triển khai bởi tài liệu này.
+Kiến trúc đích được triển khai theo từng cổng nghiệm thu. Runtime hiện có API/dashboard, cơ sở dữ liệu theo dự án, durable worker, workflow tạo bản nháp, adapter model và OpenClaw. [Bằng chứng](TEST_REPORT.md) · [Checklist](MASTER_TASKS.md)
 
 ## Nguyên tắc
 
@@ -34,7 +34,7 @@ flowchart TD
   Approval --> Publisher[Publisher adapter có scope]
 ```
 
-Các node PostgreSQL, queue, workers, gateway nâng cao, research, skills, learning và publisher trong sơ đồ đều là đích P1–P3. Bản hiện tại gọi provider trực tiếp trong request đồng bộ, không có DAG/worker nền.
+Hàng đợi và worker nền đã hoạt động. PostgreSQL đã kiểm trên dữ liệu fixture. Orchestrator hiện dùng các bước theo quy tắc. DAG động, registry Tools/Skills hoàn chỉnh và publisher là các cổng tiếp theo.
 
 ## Ranh giới module
 

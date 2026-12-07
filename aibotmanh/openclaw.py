@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import json
 import logging
 import os
+from pathlib import PurePosixPath, PureWindowsPath
 import re
 import secrets
 import socket
@@ -21,6 +22,9 @@ from aibotmanh.storage import connect
 
 DEFAULT_URL = "ws://127.0.0.1:18789"
 CONNECT_TIMEOUT = 4
+INVENTORY_TIMEOUT = 8
+INVENTORY_LIMIT = 120
+WORKSPACE_SKILL_ROOTS = {"openclaw-workspace": ("skills",), "agents-skills-project": (".agents", "skills")}
 REQUIRED_METHODS = {"agents.list", "sessions.create", "chat.send", "chat.history",
                     "chat.abort", "tools.effective", "agent.wait"}
 AGENT_MUTATIONS = {"agents.create", "agents.update", "agents.delete"}
@@ -69,7 +73,7 @@ class Gateway:
         self.token = token
 
     @contextmanager
-    def session(self, deadline=None, *, agent_method=None):
+    def session(self, deadline=None, *, agent_method=None, inventory=False):
         connect_deadline = time.monotonic() + CONNECT_TIMEOUT
         deadline = min(connect_deadline, deadline) if deadline is not None else connect_deadline
         try:
@@ -87,10 +91,15 @@ class Gateway:
                     if first.get("type") != "event" or first.get("event") != "connect.challenge":
                         raise ProviderError(code="gateway_protocol")
                     scopes = ["operator.read", "operator.write"]
+                    required_methods = REQUIRED_METHODS
                     if agent_method is not None:
                         if agent_method not in AGENT_MUTATIONS:
                             raise ProviderError(code="gateway_policy")
                         scopes = ["operator.admin"]
+                        required_methods = {agent_method}
+                    elif inventory:
+                        scopes = ["operator.read"]
+                        required_methods = {"agents.list"}
                     hello = peer.rpc("connect", {
                         "minProtocol": 4, "maxProtocol": 4,
                         "client": {"id": "gateway-client", "version": "1.0.0",
@@ -101,13 +110,16 @@ class Gateway:
                     methods = hello.get("features", {}).get("methods", []) if isinstance(hello.get("features"), dict) else []
                     if (hello.get("type") != "hello-ok" or hello.get("protocol") != 4
                             or not isinstance(methods, list) or not all(isinstance(m, str) for m in methods)
-                            or not (REQUIRED_METHODS if agent_method is None else {agent_method}).issubset(methods)):
+                            or not required_methods.issubset(methods)):
                         raise ProviderError(code="gateway_protocol")
-                    if agent_method is not None:
+                    if agent_method is not None or inventory:
                         auth = hello.get("auth")
                         granted = auth.get("scopes") if isinstance(auth, dict) else None
-                        if not isinstance(granted, list) or "operator.admin" not in granted:
+                        if not isinstance(granted, list) or scopes[0] not in granted:
                             raise ProviderError(code="gateway_auth")
+                    peer.methods = frozenset(methods)
+                    server = hello.get("server")
+                    peer.server_version = server.get("version") if isinstance(server, dict) else None
                     yield peer
         except TimeoutError:
             raise ProviderError(code="gateway_timeout") from None
@@ -287,6 +299,102 @@ def probe(url, token=None):
     url = endpoint(url)[0]
     with Gateway(url, credential(url, token)).session():
         return {"status": "connected", "protocol": 4}
+
+
+def inventory_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}", value):
+        return None
+    try:
+        reject_secrets(value)
+    except HTTPException:
+        return None
+    return value
+
+
+def workspace_skill(entry, workspace):
+    root = WORKSPACE_SKILL_ROOTS.get(entry.get("source")) if isinstance(entry.get("source"), str) else None
+    file = entry.get("filePath")
+    if root is None or not isinstance(workspace, str) or not isinstance(file, str):
+        return False
+    path_type = PureWindowsPath if PureWindowsPath(workspace).is_absolute() else PurePosixPath
+    directory, skill_file = path_type(workspace), path_type(file)
+    return (directory.is_absolute() and skill_file.is_absolute() and skill_file.name == "SKILL.md"
+            and ".." not in directory.parts and ".." not in skill_file.parts
+            and skill_file.is_relative_to(directory.joinpath(*root)))
+
+
+def inventory_section(peer, method, params, deadline):
+    if method not in peer.methods:
+        return {"status": "unsupported", "items": [], "limited": False}
+    result = peer.rpc(method, params, deadline)
+    if result.get("agentId") != params["agentId"]:
+        raise ProviderError(code="gateway_protocol")
+    tools = method == "tools.catalog"
+    if tools:
+        groups = result.get("groups")
+        if not isinstance(groups, list) or any(not isinstance(group, dict) or not isinstance(group.get("tools"), list)
+                                               for group in groups):
+            raise ProviderError(code="gateway_protocol")
+        entries = (entry for group in groups for entry in group["tools"])
+    else:
+        entries = result.get("skills")
+        if not isinstance(entries, list):
+            raise ProviderError(code="gateway_protocol")
+    items = {}
+    limited = False
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ProviderError(code="gateway_protocol")
+        if tools and entry.get("source") != "core":
+            continue
+        if not tools and not workspace_skill(entry, result.get("workspaceDir")):
+            continue
+        identifier = inventory_id(entry.get("id" if tools else "name"))
+        if identifier is None:
+            limited = True
+            continue
+        if identifier not in items and len(items) == INVENTORY_LIMIT:
+            limited = True
+            break
+        item = {"id": identifier}
+        if not tools:
+            visible = entry.get("modelVisible")
+            item["model_visible"] = visible if isinstance(visible, bool) else None
+        items[identifier] = item
+    return {"status": "observed", "items": list(items.values()), "limited": limited}
+
+
+def inventory_binding(db, project_id):
+    check_project(db, project_id)
+    config = configuration(db, project_id)
+    binding = db.execute("""SELECT project_id FROM openclaw_agent_owners WHERE gateway_url=? AND agent_id=?""",
+                         (config["gateway_url"], config["agent_id"])).fetchone()
+    if not binding or binding["project_id"] != project_id:
+        raise HTTPException(409, "Chưa có agent OpenClaw đã gán cho dự án này.")
+    return config
+
+
+def project_inventory(path, project_id):
+    with connect(path) as db:
+        config = inventory_binding(db, project_id)
+    agent_id = config["agent_id"]
+    url = config["gateway_url"]
+    gateway = Gateway(url, credential(url))
+    deadline = time.monotonic() + INVENTORY_TIMEOUT
+    with gateway.session(deadline, inventory=True) as peer:
+        agents = peer.rpc("agents.list", {}, deadline).get("agents")
+        if not isinstance(agents, list):
+            raise ProviderError(code="gateway_protocol")
+        if not any(isinstance(agent, dict) and agent.get("id") == agent_id for agent in agents):
+            raise HTTPException(409, "Gateway không còn agent đã gán cho dự án này.")
+        tools = inventory_section(peer, "tools.catalog", {"agentId": agent_id, "includePlugins": False}, deadline)
+        skills = inventory_section(peer, "skills.status", {"agentId": agent_id}, deadline)
+        version = inventory_id(peer.server_version)
+    with connect(path) as db:
+        current = inventory_binding(db, project_id)
+    if current["revision"] != config["revision"]:
+        raise HTTPException(409, "Cấu hình OpenClaw đã đổi. Hãy tải lại danh mục.")
+    return {"agent_id": agent_id, "gateway_version": version, "tools": tools, "skills": skills}
 
 
 @dataclass(frozen=True)

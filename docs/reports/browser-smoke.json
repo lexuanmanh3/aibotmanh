@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-06T16:07:38.439Z",
+  "timestamp_utc": "2026-12-07T15:04:05.456Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state, Google Sheets and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 51,
+  "passed": 52,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -49,6 +49,7 @@
     "updated settings display a restart hint while an older backend is running",
     "mobile viewport has no horizontal overflow",
     "AI connection page opens the existing OpenClaw settings",
+    "OpenClaw inventory needs a bound agent and suitable token",
     "reader sees one project and owner actions disabled",
     "reader cannot start workflows or change bridge controls",
     "reader cannot manage or select Google Sheet sources",

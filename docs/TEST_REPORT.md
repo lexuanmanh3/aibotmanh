@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử AIBotManh
 
+## O03 — Danh mục Tools và Skills theo dự án (2026-12-07)
+
+- **18 kiểm thử OpenClaw** dùng WebSocket loopback fixture, gồm scope đọc, chặn reader và
+  project không sở hữu, RPC thiếu, phản hồi sai agent, lọc secret và cấu hình đổi lúc đọc.
+- Mac/Python 3.14 chạy **231 hồi quy**, **230 đạt**, **1 bỏ qua** vì thiếu PostgreSQL fixture.
+  **36 HTTP smoke**, **52 Chrome**, kiểm cú pháp, `pip check`, quét repository và whitespace đạt.
+  Chrome xác minh trạng thái thiếu cấu hình. Bước trình duyệt cho danh mục stock Gateway đã được
+  thêm vào suite riêng, chưa chạy vì bản OpenClaw đã review chưa có sẵn trong môi trường này.
+
 ## R03 — Lý do hết lease khi đọc danh sách Research (2026-12-07)
 
 - Hồi quy API tái hiện lý do bị thiếu và xác minh bản sửa giữ nội dung báo cáo, trạng thái

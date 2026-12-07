@@ -105,6 +105,18 @@ nhận một lần dispatch từ controller đã được duyệt. Local Bridge 
 | O07 | Có cấu hình Docker và bằng chứng restore fixture. | Sau F05 và OP01, kiểm môi trường được duyệt, backup/restore và giám sát trước khi triển khai. |
 | SI04 | Vilao Chat đã có thử nghiệm live; Local Bridge qua fixture. | Cần thử Issue thật qua Local Bridge bằng nguồn/dự án được cấp, giữ nhãn riêng so với pilot C01c. |
 
+## Hoàn thiện OpenClaw, Tools và Skills — 2026-12-07
+
+| Hạng mục | Trạng thái theo bằng chứng | Điều kiện tiếp theo |
+|---|---|---|
+| O01, O02 | COMPLETED cho nghiên cứu và PoC Gateway 2026.12.2 | Lượt dùng provider thật cần runtime, model và quyền đã cấp |
+| O03, O04 | COMPLETED cho luồng văn bản và quản lý agent đã kiểm với Gateway thật và model fixture | Giữ biên bản lịch sử tại [OpenClaw](OPENCLAW_INTEGRATION.md) |
+| O03 — danh mục | PARTIAL. WebSocket fixture kiểm đọc Tools lõi và metadata Skills gắn agent | Chạy lại browser smoke với OpenClaw đã review cùng cấu hình Gateway chuyên dụng |
+| Tool Management | PARTIAL. Đã có registry capability trong code, quyền theo project và công cụ nội bộ hiện hữu | Hợp nhất metadata, kiểm thử thực thi công cụ ít quyền và ghi audit trước khi nối connector ngoài |
+| L02 — Skills và MCP | Skill quản lý riêng cho Coding đã có. Registry nghiệp vụ, Skill Creator trong ứng dụng và MCP tổng quát NOT_STARTED | Version, nguồn, dependency và eval trước kích hoạt. MCP chỉ mở transport và scope đã review |
+| O05 — Điều phối | PARTIAL. Đã có queue, retry, workflow theo quy tắc. Issue #4 đã dành cho Codex | Hoàn thiện Agent Management, quyền Tools/Skills và luồng DAG có giới hạn rồi nghiệm thu liên mô-đun |
+| Learning, nghiệp vụ và vận hành | PARTIAL. Candidate Learning, VIMICRO crawl, nội dung nháp và backup fixture đã có | Review/rollback Learning, thử workflow nghiệp vụ theo dữ liệu được cấp, đo tải và nghiệm thu Docker/VPS theo môi trường |
+
 ## Evidence and blockers — 2026-11-30
 
 - F01: [implementation audit](IMPLEMENTATION_AUDIT.md) maps every task/scenario; [regression report](reports/tests.json): 20/20; [actual Uvicorn smoke](reports/http-smoke.json): 8/8; pip check and repository checks pass. Exact upstream docs commit `fb425cd` merged with local history; no live AI qualification claimed.
