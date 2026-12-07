@@ -22,6 +22,7 @@ from aibotmanh.coding_contract import CONTROLLER_LABEL, controller_issue_keys, r
 from aibotmanh.dev_campaign import MAX_ISSUES, MAX_PAGES, TASK_ID, available_tasks, dependencies_done, read_checklist
 from aibotmanh.dev_local_codex import CodexInterrupted, CodexQuota, propose as propose_local
 from aibotmanh.dev_control_state import CHATGPT_RUNNERS, ControlError, REPOSITORY, controller_lock, digest
+from aibotmanh.dev_reports import deliver as deliver_progress
 from aibotmanh.dev_telegram import TelegramError, deliver_notice, handle_update, job_line, verify_connection
 from aibotmanh.oauth_http import json_response, request as https_request
 from aibotmanh.providers import NoRedirect, ProviderError
@@ -31,6 +32,8 @@ from aibotmanh.sensitive import reject_secrets
 OWNER_GITHUB_ID = 121114933
 CODING_LABEL = CONTROLLER_LABEL
 RESERVED_LABELS = {'aibotmanh-ready', 'codex', 'codex-in-progress', 'github-automation', 'automation-in-progress'}
+# The master issue reserves these numbers for supervision, and the specific #5/#6 fixes are on main.
+SUPERVISED_OR_LANDED_ISSUES = {5, 6, 7}
 SHA = r'[a-f0-9]{40}'
 APP_TOKEN_ENV = 'AIBOTMANH_DEV_APP_TOKEN'
 VERIFY_STEPS = (
@@ -155,7 +158,7 @@ def issue_version(item, issue):
             or type(issue) is not int or not 1 <= issue <= 2**31 - 1 or item.get('number') != issue
             or item.get('state') != 'open' or 'pull_request' in item
             or author.get('id') != OWNER_GITHUB_ID or item.get('assignee') is not None or item.get('assignees')
-            or item.get('comments') != 0 or re.search(r'\[(?:codex|github automation)\]', title, re.I)
+            or item.get('comments') != 0 or re.search(r'\[(?:master|codex|github automation)\]', title, re.I)
             or names & RESERVED_LABELS or CODING_LABEL not in names):
         raise IneligibleIssue('Issue cần owner tạo, mở, chưa được nhận và có nhãn controller riêng.')
     return digest([item.get('title'), item.get('body'), item.get('updated_at')])
@@ -209,6 +212,8 @@ def official_main():
 
 def issue_scope(item, project, sha, *, campaign=False):
     number = item['number']
+    if number in SUPERVISED_OR_LANDED_ISSUES:
+        raise IneligibleIssue('Issue điều phối hoặc bản sửa đã lên main không được tự nhận lại.')
     version = issue_version(item, number)
     body = item.get('body')
     if not isinstance(body, str) or len(body) > 20000:
@@ -287,7 +292,7 @@ def advance_campaign(state, port, campaign):
     available = available_tasks(checklist)
     for entry in spec['issues']:
         number, scope = entry['number'], entry['scope']
-        if (state.known_issue(number) or state.known_master_task(scope['task_id'])
+        if (number in SUPERVISED_OR_LANDED_ISSUES or state.known_issue(number) or state.known_master_task(scope['task_id'])
                 or available.get(scope['task_id']) != scope['checklist_version']):
             continue
         if not dependencies_done(checklist, scope['depends_on']):
@@ -361,6 +366,8 @@ def _local_api(port, path, *, payload=None, key=None, timeout=52):
 
 def submit_coding(root, port, job, state, quit_flag=None):
     scope = json.loads(job['scope'])
+    if scope.get('github_intake') and job['issue'] in SUPERVISED_OR_LANDED_ISSUES:
+        return 'stale', 'issue_supervised_or_landed'
     if not scope.get('github_intake') and repository_sha(root) != job['base_sha']:
         return 'stale', 'local_head_changed'
     try:
@@ -645,6 +652,7 @@ def _telegram_tick(bot, state, owner, username, security_summary):
         except ControlError as error:
             _telegram_fault(state, error, 'sendMessage')
     stopped = state.control()['mode'] == 'stopped'
+    healthy = True
     try:
         if not stopped:
             deliver_notice(bot, state, owner['owner_chat'])
@@ -653,8 +661,13 @@ def _telegram_tick(bot, state, owner, username, security_summary):
             state.mark_reported(report)
     except ControlError as error:
         _telegram_fault(state, error, 'sendMessage')
-        return False
-    return True
+        healthy = False
+    try:
+        deliver_progress(bot, state, owner)
+    except ControlError as error:
+        _telegram_fault(state, error, 'sendMessage')
+        healthy = False
+    return healthy
 
 
 def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, token_source=None, github_project=None):

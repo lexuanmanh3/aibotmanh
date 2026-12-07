@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-08 — Báo cáo Issue #7 qua Telegram
+
+- Thêm hàng đợi báo cáo và biên nhận đã xác nhận, kiểm CI đúng SHA và thử lại có giới hạn theo
+  phản hồi Telegram. Loại Issue điều phối và hai bản sửa đã có khỏi luồng tự nhận.
+
 ## 2026-12-08 — Cấu hình AI và tích hợp trên LaunchAgent
 
 - Dùng lại khóa kho provider của launcher, kiểm cấu hình model theo dự án trong System Auditor,

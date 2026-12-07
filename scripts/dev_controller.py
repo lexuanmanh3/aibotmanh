@@ -14,8 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from aibotmanh.dev_control_state import ControlError, State, controller_lock
+from aibotmanh import dev_reports
 from aibotmanh.dev_controller import (
-    APP_TOKEN_ENV, GITHUB_HEADERS, coding_scope, official_main, propose_campaign, qualified_issue,
+    APP_TOKEN_ENV, GITHUB_HEADERS, coding_scope, github_read, official_main, propose_campaign, qualified_issue,
     repository_sha, run, runner_availability,
 )
 from aibotmanh.dev_telegram import TOKEN_ENV, Telegram, paired_bot, token_from_environment, verify_connection
@@ -174,6 +175,13 @@ def main():
     coding.add_argument('paths', nargs='+')
     campaign = sub.add_parser('queue-campaign')
     campaign.add_argument('--project-id', type=int, required=True)
+    progress = sub.add_parser('queue-report')
+    progress.add_argument('--task', required=True)
+    progress.add_argument('--sha', required=True)
+    progress.add_argument('--outcome', required=True, choices=dev_reports.OUTCOMES)
+    progress.add_argument('--detail', required=True, choices=dev_reports.DETAILS)
+    progress.add_argument('--ci-run', type=int)
+    sub.add_parser('report-status').add_argument('receipt')
     local = sub.add_parser('enable-local-codex')
     local.add_argument('--retry-issue', type=int)
     for command in ('approve', 'reject'):
@@ -199,6 +207,22 @@ def main():
             if not 1 <= args.project_id <= 2**63 - 1:
                 raise ControlError('Project ID không hợp lệ.')
             show_job(propose_campaign(state, args.project_id))
+        elif args.command == 'queue-report':
+            dev_reports.validate(args.task, args.sha, args.outcome, args.detail, args.ci_run)
+            matched = subprocess.run(['git', 'merge-base', '--is-ancestor', args.sha, 'refs/heads/main'],
+                                     cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            if matched.returncode:
+                raise ControlError('SHA báo cáo cần thuộc lịch sử main local.')
+            if args.ci_run is not None:
+                try:
+                    GITHUB_HEADERS['Authorization'] = 'Bearer ' + keychain_token(LABEL + '.github')
+                except ControlError:
+                    pass  # Public repositories may verify CI without credentials.
+                dev_reports.verify_ci(github_read, args.sha, args.ci_run)
+            print(json.dumps(dev_reports.enqueue(state, args.task, args.sha, args.outcome, args.detail, args.ci_run),
+                             ensure_ascii=False))
+        elif args.command == 'report-status':
+            print(json.dumps(dev_reports.receipt(state, args.receipt), ensure_ascii=False))
         elif args.command == 'enable-local-codex':
             if args.retry_issue is not None:
                 GITHUB_HEADERS['Authorization'] = 'Bearer ' + keychain_token(LABEL + '.github')

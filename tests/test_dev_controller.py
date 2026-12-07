@@ -234,6 +234,22 @@ class DevelopmentControllerTests(unittest.TestCase):
         github.assert_called_once_with('/branches/main')
         self.assertEqual(self.state.status()['counts'], {'rejected': 1})
 
+    def test_upgraded_controller_skips_landed_issue_in_previously_approved_campaign(self):
+        official = {'commit': {'sha': self.sha}}
+        checklist = '- [ ] F05 Parent item still has Docker work\n'
+        source = {'type': 'file', 'path': 'docs/MASTER_TASKS.md', 'encoding': 'base64',
+                  'content': base64.b64encode(checklist.encode()).decode()}
+        self.state.mode('running')
+        job = self.state.queue('campaign', self.sha, {'project_id': 1, 'issues': [
+            {'number': 5, 'scope': {'task_id': 'F05', 'github_intake': True}},
+        ]})
+        self.state.decide_local(job['id'], job['fingerprint'], 'approved')
+        with patch('aibotmanh.dev_controller.github_read', side_effect=[official, source]) as read:
+            advance_campaign(self.state, 8000, self.state.campaign())
+        self.assertEqual(read.call_count, 2)
+        self.assertEqual(self.state.campaign()['state'], 'campaign_exhausted')
+        self.assertFalse(self.state.known_issue(5))
+
     def test_campaign_needs_one_approval_and_selects_checklist_order_and_dependencies(self):
         def item(number, task, dependencies=(), title='Campaign fixture'):
             return {'number': number, 'title': title, 'user': {'id': 121114933}, 'state': 'open', 'comments': 0,
@@ -250,16 +266,17 @@ class DevelopmentControllerTests(unittest.TestCase):
         self.assertEqual(list(available_tasks(read_checklist(lambda _: fixture_checklist(initial), self.sha))), ['F05', 'R03'])
         official = {'commit': {'sha': self.sha}}
         next_base = {'commit': {'sha': 'c' * 40}}
-        first, second, assigned = item(6, 'F05'), item(7, 'R03', ('F05',)), item(8, 'F05', title='[Codex] Already owned')
+        first, second, assigned = item(106, 'F05'), item(107, 'R03', ('F05',)), item(108, 'F05', title='[Codex] Already owned')
+        excluded = [item(5, 'F05'), item(6, 'R03'), item(7, 'F05'), item(109, 'F05', title='[MASTER] Supervision')]
         self.state.pair(55, 77, 77, 0)
         with patch('aibotmanh.dev_controller.github_read', side_effect=[official, fixture_checklist(initial)]), \
-                patch('aibotmanh.dev_controller.issue_page', return_value=([assigned, second, first], False)):
+                patch('aibotmanh.dev_controller.issue_page', return_value=([assigned, second, first, *excluded], False)):
             campaign = propose_campaign(self.state, 1)
-        self.assertEqual([row['number'] for row in json.loads(campaign['scope'])['issues']], [6, 7])
+        self.assertEqual([row['number'] for row in json.loads(campaign['scope'])['issues']], [106, 107])
         self.state.mode('running')
         scope = json.loads(campaign['scope'])['issues'][0]['scope']
         with self.assertRaises(ControlError):
-            self.state.queue('coding', self.sha, scope, issue=6, intake=True, campaign_id=campaign['id'])
+            self.state.queue('coding', self.sha, scope, issue=106, intake=True, campaign_id=campaign['id'])
         self.state.mark_announced(campaign['id'])
         bot = Mock()
         handle_update(bot, self.state, {'update_id': 1, 'callback_query': {
@@ -271,7 +288,7 @@ class DevelopmentControllerTests(unittest.TestCase):
                 patch('aibotmanh.dev_controller._local_api', return_value=configured):
             advance_campaign(self.state, 8000, self.state.campaign())
         claim = self.state.claim()
-        self.assertEqual(claim['issue'], 6)
+        self.assertEqual(claim['issue'], 106)
         self.state.finish(claim, 'reviewed')
         restarted = State(self.path, self.root)
         with patch('aibotmanh.dev_controller.github_read', side_effect=[official, fixture_checklist(initial)]):
@@ -282,7 +299,7 @@ class DevelopmentControllerTests(unittest.TestCase):
                 patch('aibotmanh.dev_controller._local_api', return_value=configured):
             advance_campaign(restarted, 8000, restarted.campaign())
         claim = restarted.claim()
-        self.assertEqual((claim['issue'], claim['base_sha']), (7, 'c' * 40))
+        self.assertEqual((claim['issue'], claim['base_sha']), (107, 'c' * 40))
         restarted.finish(claim, 'reviewed')
         accepted = merged.replace('[ ]', '[x]')
         passed = {'id': 3, 'event': 'push', 'head_branch': 'main', 'head_sha': 'c' * 40,

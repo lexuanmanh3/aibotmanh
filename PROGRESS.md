@@ -1,5 +1,13 @@
 # Tiến độ AIBotManh
 
+## Issue #7 — Biên nhận tiến độ và chặn giao trùng (2026-12-08)
+
+- Controller đưa thông báo hoàn thành, lỗi, blocker hoặc cần xem xét vào hàng đợi riêng. Bot đã
+  ghép gửi cùng vòng polling. Biên nhận khóa theo nhiệm vụ, SHA và kết quả. CI thành công phải
+  là push `main` đúng SHA. Kết quả gửi mơ hồ giữ để đối soát, chỉ thử lại giới hạn Telegram đã xác nhận.
+- #5/#6 có bản sửa trên `main`. #7 là Issue điều phối. Ba số này bị loại khỏi intake, kể cả đợt
+  đã lưu. #4 tiếp tục dành cho Codex. [Vận hành](docs/DEVELOPMENT_CONTROLLER.md) · [Kiểm thử](docs/TEST_REPORT.md)
+
 ## Issue #7 — Khôi phục AI và chuẩn bị MCP Google Sheets (2026-12-08)
 
 - LaunchAgent dùng lại kho khóa riêng bên cạnh SQLite. VIMICRO đã xác minh catalog và một

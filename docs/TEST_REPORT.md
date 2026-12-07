@@ -1,5 +1,12 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Issue #7 — Intake và biên nhận Telegram (2026-12-08)
+
+- 249/250 hồi quy, một ca bỏ qua vì thiếu PostgreSQL thử nghiệm. 36 HTTP và 58 Chrome qua.
+- Reviewer độc lập chạy 33 fixture Controller/Telegram. Kiểm CI sai SHA/nhánh, chống gửi trùng,
+  owner thay đổi, retry theo `retry_after` tối đa ba lượt, kết quả mơ hồ sau restart, và bỏ qua
+  Issue đã có bản sửa dù nằm trong đợt đã duyệt. Biên nhận của lượt thật được đối chiếu ở Issue #7.
+
 ## Issue #7 — LaunchAgent Vilao và MCP Google Sheets (2026-12-08)
 
 - `scripts/run_checks.py` exit 0, 243/244 đạt, một ca bỏ qua vì thiếu PostgreSQL thử nghiệm.

@@ -57,9 +57,11 @@ COMPLETE_STATES = {'verified', 'reviewed', 'rejected', 'expired', 'campaign_exha
 
 
 class TelegramError(ControlError):
-    def __init__(self, operation, code):
+    def __init__(self, operation, code, *, rejected=False, retry_after=None):
         self.operation = operation if operation in API_METHODS else 'telegram'
         self.code = code if code in SAFE_CODES else 'telegram_transport'
+        self.rejected = rejected
+        self.retry_after = retry_after
         super().__init__(f'Telegram {self.operation}: {self.code}')
 
 
@@ -75,13 +77,17 @@ class Telegram:
         try:
             data = json_response('https://api.telegram.org/bot' + self._token + '/' + method,
                                  {'Content-Type': 'application/json'}, data=json.dumps(payload).encode(),
-                                 timeout=15, limit=300000)
+                                 timeout=15, limit=300000, error_response_codes=(429,) if method == 'sendMessage' else ())
         except ProviderError as error:
             raise TelegramError(method, error.code) from None
+        if data.get('ok') is False and type(data.get('error_code')) is int and 'result' not in data:
+            code = f"http_{data['error_code']}"
+            metadata = data.get('parameters')
+            delay = metadata.get('retry_after') if isinstance(metadata, dict) and data['error_code'] == 429 else None
+            retry_after = delay if type(delay) is int and 1 <= delay <= 3600 else None
+            raise TelegramError(method, code, rejected=True, retry_after=retry_after) from None
         if data.get('ok') is not True or 'result' not in data:
-            error_code = data.get('error_code')
-            code = f'http_{error_code}' if type(error_code) is int else 'rejected'
-            raise TelegramError(method, code) from None
+            raise TelegramError(method, 'invalid_response')
         return data['result']
 
     def updates(self, offset):

@@ -1,5 +1,12 @@
 # Rà soát độc lập trong phát triển
 
+## Issue #7 — Biên nhận Telegram và kiểm CI
+
+Reviewer kiểm bảng báo cáo riêng, khóa nhiệm vụ/SHA/kết quả, chat riêng đã ghép và bằng chứng CI
+push `main` đúng workflow. Hộp báo cáo không chứa prompt, ID owner hoặc ID tin nhắn. Retry chỉ khi
+Telegram trả từ chối rõ kèm thời gian chờ hợp lệ. Lỗi mạng và tiến trình ngắt sau claim giữ `unknown`.
+Luồng này giữ nguyên phê duyệt và quyền điều khiển coding. 33 fixture đạt trong phạm vi rà soát.
+
 ## Issue #7 — Kho khóa runtime và MCP Google Sheets
 
 Giữ nguyên khóa hiện có và kiểm owner, kiểu file và quyền POSIX khi mở. MCP dùng bearer

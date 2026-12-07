@@ -46,6 +46,25 @@ phát hiện webhook mà không lấy hoặc xác nhận các update. Mã `getUp
 đã tắt thường do một poller khác đang lấy update. Kiểm tra các tiến trình đang chạy trước khi
 khởi động thêm. Nếu `sendMessage` lỗi, xem mã lỗi rồi gửi lại `/status`.
 
+### Báo cáo checkpoint của Issue #7
+
+Từ tài khoản vận hành local, đưa mã nhiệm vụ và SHA đã review vào hàng đợi. Ví dụ sau cần SHA
+thuộc `main` local và ID workflow `ci.yml` thành công cho đúng SHA trên GitHub chính thức.
+
+```sh
+.venv/bin/python scripts/dev_controller.py queue-report --task T02 --sha COMMIT_SHA --outcome completed --detail fixture_only --ci-run CI_RUN_ID
+.venv/bin/python scripts/dev_controller.py report-status RECEIPT_ID
+```
+
+`queue-report --help` liệt kê kết quả hoàn thành, lỗi, blocker và cần owner xem xét. Báo cáo dùng
+mẫu cố định, liên kết Issue #7 và không phê duyệt hay khởi chạy coding. Controller gửi bằng poller
+đã ghép cả khi coding đang dừng. Biên nhận `confirmed` được ghi sau xác nhận đúng chat cùng mã
+tin nhắn hợp lệ của Telegram. Mỗi nhiệm vụ, SHA và kết quả có đúng một bản ghi.
+
+Giới hạn Telegram có phản hồi rõ được thử tối đa ba lượt theo `retry_after`. Nếu `unknown`, hãy
+đối chiếu mã nhiệm vụ, SHA và trạng thái trong chat riêng. Giữ biên nhận để đối soát và tránh gửi
+lặp. Không dùng `setup-telegram` để khôi phục trong lúc poller hiện tại đang chạy.
+
 ## Thử một lượt kiểm tra thật
 
 ```sh
@@ -70,6 +89,9 @@ Với LaunchAgent đã cài bằng `--coding-keychain --github-project 1`, gửi
 Controller đọc `MASTER_TASKS.md` tại SHA `main` của GitHub và tìm Issue theo thứ tự checklist,
 kiểm tra định kỳ tối đa một lượt mỗi 10 phút khi hàng đợi trống. Có thể yêu cầu quét ngay từ repo
 bằng `.venv/bin/python scripts/dev_controller.py queue-campaign --project-id 1`.
+
+Issue #7 là điều phối tổng. #5 và #6 đã có bản sửa trên `main`. Controller tự loại cả ba số
+này, kể cả khi có nhãn hoặc đã nằm trong đợt cũ, và giữ nguyên lịch sử yêu cầu.
 
 Để giao việc theo đợt, Issue do owner tạo mang nhãn `aibotmanh-controller-ready` và có JSON:
 

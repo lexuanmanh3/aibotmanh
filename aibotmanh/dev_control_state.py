@@ -71,6 +71,13 @@ class State:
                   command TEXT, outcome TEXT, error_operation TEXT, error_code TEXT, last_error_at REAL
               );
               INSERT OR IGNORE INTO telegram_health(id) VALUES(1);
+              CREATE TABLE IF NOT EXISTS progress_reports (
+                  id TEXT PRIMARY KEY, task TEXT NOT NULL, sha TEXT NOT NULL, outcome TEXT NOT NULL,
+                  detail TEXT NOT NULL, ci_run INTEGER, pairing TEXT NOT NULL, created_at REAL NOT NULL,
+                  available_at REAL NOT NULL, delivery TEXT NOT NULL DEFAULT 'queued',
+                  attempts INTEGER NOT NULL DEFAULT 0, confirmed_at REAL, error TEXT
+              );
+              CREATE INDEX IF NOT EXISTS progress_reports_due ON progress_reports(delivery,available_at,created_at);
               CREATE TABLE IF NOT EXISTS intake (
                   id INTEGER PRIMARY KEY CHECK(id=1), checked_at REAL, outcome TEXT,
                   next_page INTEGER NOT NULL DEFAULT 1
@@ -477,6 +484,8 @@ class State:
     def recover(self):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
+            db.execute("""UPDATE progress_reports SET delivery='unknown',error='interrupted_after_claim'
+                          WHERE delivery='sending'""")
             jobs = db.execute("SELECT * FROM jobs WHERE state='running'").fetchall()
             for job in jobs:
                 if job['runner'] in CHATGPT_RUNNERS and job['evidence'] == 'local_preparing':

@@ -63,6 +63,8 @@ Bằng chứng nhánh tích hợp: **159 regression / 36 HTTP / 38 Chrome** qua,
   quyền owner và tạo báo cáo System Auditor mới qua HTTP. [Báo cáo kiểm thử](TEST_REPORT.md)
 - [x] Kiểm theo fixture luồng Autonomous Development gồm phê duyệt theo đợt, phụ thuộc,
   không claim trùng với Local Bridge, đối soát CI và tự dừng khi checklist/CI đạt.
+  Issue #7 bổ sung checkpoint Telegram có biên nhận, kiểm CI push main đúng SHA và loại #5/#6/#7
+  khỏi intake kể cả trong chiến dịch đã lưu. [Báo cáo](TEST_REPORT.md).
 - [ ] Coding live từ Issue đến Draft PR và CI ứng viên. Cần runtime API, credential coding và
   Issue đúng phạm vi. Nghiệm thu Antigravity không nằm trong lượt dùng GitHub Codex này.
 
