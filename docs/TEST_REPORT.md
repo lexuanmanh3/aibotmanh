@@ -1,5 +1,13 @@
 # Báo cáo kiểm thử AIBotManh
 
+## F05 — Định danh phiên local-test (2026-12-07)
+
+- Hồi quy mới tái hiện hai trường hợp thiếu hoặc để trống ID trong `local-test`. Sau khi sửa,
+  ID hợp lệ được giữ trong cả hai chế độ, cấu hình `workspace` mặc định vẫn bỏ trống được.
+- Mac/Python 3.14 chạy **226 hồi quy**, **225 đạt**, **1 bỏ qua** vì thiếu PostgreSQL fixture.
+  **36 HTTP smoke**, **51 Chrome**, kiểm phụ thuộc, repository và whitespace đạt. Chrome chạy
+  `local-test` với ID fixture ngẫu nhiên. Review độc lập còn đối chiếu 50 tổ hợp mode và ID.
+
 ## Phát hành lại phê duyệt Telegram (2026-12-07)
 
 - Lượt phục hồi thật của Issue #5 hết hạn với số lần nhận bằng 0. Đợt Issue #6 có yêu cầu

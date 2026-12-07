@@ -16,6 +16,29 @@ class ConfigurationTests(unittest.TestCase):
             with self.subTest(name=name), patch.dict(os.environ, {name: value}), self.assertRaises(ValueError):
                 RuntimeSettings.from_env()
 
+    def test_local_test_rejects_missing_or_invalid_instance_id(self):
+        for instance_id in (None, '', ' ', 'a' * 31, 'a' * 33, 'A' * 32, 'g' * 32, 'a' * 32 + '\n'):
+            environment = {'AIBOTMANH_RUN_MODE': 'local-test'}
+            if instance_id is not None:
+                environment['AIBOTMANH_INSTANCE_ID'] = instance_id
+            with self.subTest(instance_id=instance_id), patch.dict(os.environ, environment, clear=True):
+                with self.assertRaisesRegex(ValueError, '^Invalid runtime mode or instance identifier$'):
+                    RuntimeSettings.from_env()
+
+    def test_workspace_allows_missing_or_empty_instance_id(self):
+        for environment in ({}, {'AIBOTMANH_RUN_MODE': 'workspace', 'AIBOTMANH_INSTANCE_ID': ''}):
+            with self.subTest(environment=environment), patch.dict(os.environ, environment, clear=True):
+                config = RuntimeSettings.from_env()
+                self.assertEqual(config.run_mode, 'workspace')
+                self.assertEqual(config.instance_id, '')
+
+    def test_both_runtime_modes_preserve_valid_instance_id(self):
+        instance_id = '0123456789abcdef' * 2
+        for mode in ('workspace', 'local-test'):
+            environment = {'AIBOTMANH_RUN_MODE': mode, 'AIBOTMANH_INSTANCE_ID': instance_id}
+            with self.subTest(mode=mode), patch.dict(os.environ, environment, clear=True):
+                self.assertEqual(RuntimeSettings.from_env().instance_id, instance_id)
+
     def test_startup_requires_valid_owner_secret_without_import_side_effect(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'APP_TOKEN': ''}):
             path = Path(directory) / 'should-not-exist.db'

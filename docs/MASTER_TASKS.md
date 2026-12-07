@@ -88,7 +88,7 @@ nhận một lần dispatch từ controller đã được duyệt. Local Bridge 
 
 | Mã | Bằng chứng hiện có | Điều kiện và thứ tự giao |
 |---|---|---|
-| F05 | CI, kiểm cấu hình và kiểm backup/restore bằng fixture có bằng chứng. | Pilot kiểm định danh `local-test` sau F01, F02, F04. Đóng F05 sau khi duyệt base image, build/run Docker và diễn tập backup/restore thật. |
+| F05 | CI, kiểm cấu hình và backup/restore bằng fixture có bằng chứng. Kiểm định danh `local-test` của [Issue #5](https://github.com/lexuanmanh3/aibotmanh/issues/5) đã qua hồi quy, HTTP và Chrome trên Mac. | Đóng F05 sau khi duyệt base image, build/run Docker và diễn tập backup/restore thật. |
 | C01c | API, Telegram và launchd đã chạy thật. Luồng tạo Draft PR đã qua fixture. API local đã nạp credential GitHub. | Issue owner đúng nhãn và phạm vi, phê duyệt đợt, model/secret Actions, Draft PR, CI đúng SHA và owner review. F05 pilot là nhiệm vụ thử cho cổng này. |
 | R03 | Crawl public VIMICRO đã lưu nguồn. | Thêm adapter search, GSC/GA4/SERP còn thiếu, xác minh quyền truy cập đúng dự án và đối chiếu số liệu trong báo cáo. |
 | R04 | Có lập kế hoạch SEO từ dữ liệu nguồn đã lưu và đường đọc Sheets. | Sau R03, xác nhận baseline thật, mục tiêu, giả thuyết và rollback. Xác thực Sheets runtime nếu nằm trong phạm vi. |

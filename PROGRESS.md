@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## F05 — Kiểm định danh runtime local-test (2026-12-07)
+
+- Sửa trực tiếp Issue #5. Runtime từ chối cấu hình `local-test` thiếu ID hoặc có ID sai định
+  dạng. Launcher và fixture Chrome đã cấp ID hợp lệ. Hồi quy, HTTP và Chrome đạt trên Mac.
+  F05 còn các cổng Docker và diễn tập backup/restore trên môi trường được duyệt.
+  [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+
 ## Phát hành lại yêu cầu duyệt Local Codex đã hết hạn (2026-12-07)
 
 - Đối chiếu Telegram và state thật. Yêu cầu phục hồi Issue #5 hết hạn trước khi được nhận.

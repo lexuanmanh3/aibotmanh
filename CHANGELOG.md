@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Kiểm định danh runtime local-test
+
+- `local-test` yêu cầu ID phiên đúng 32 ký tự hex chữ thường. `workspace` vẫn chấp nhận ID
+  trống. Thêm hồi quy cho ID thiếu, sai định dạng và hợp lệ trong hai chế độ. [Issue #5](https://github.com/lexuanmanh3/aibotmanh/issues/5)
+
 ## 2026-12-07 — Phát hành lại phê duyệt Local Codex chưa dùng
 
 - Cho phép gửi yêu cầu duyệt mới khi yêu cầu phục hồi đã hết hạn và chưa được nhận. Nút duyệt
