@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Issue #7 — Cách ly phiên Auditor và preflight Antigravity (2026-12-08)
+
+- 254/255 hồi quy, một ca bỏ qua do thiếu PostgreSQL thử nghiệm. 36 HTTP và 58 Chrome đạt.
+- Fixture phải giữ lịch sử tổng hợp và chỉ trả báo cáo của phiên yêu cầu khi dùng `current_runtime`.
+  Kiểm hai API cùng mở một SQLite, writer độc lập, khởi động lại và giữ cooldown.
+- Reviewer độc lập chạy 46 ca tập trung và xác minh hai API workspace tách báo cáo.
+- macOS `agy` 1.5.25 đã trả quota JSON và ACP v1 `initialize` qua stdio trong thư mục tạm, không
+  tạo session hoặc gửi prompt. Đây là preflight giao thức. [ACP initialization](https://agentclientprotocol.com/protocol/v1/initialization)
+
 ## Issue #7 — Giám sát theo giờ (2026-12-08)
 
 - 252/253 hồi quy, một ca bỏ qua vì thiếu PostgreSQL thử nghiệm. 36 HTTP và 58 Chrome đạt.

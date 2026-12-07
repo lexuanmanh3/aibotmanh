@@ -127,9 +127,10 @@ class SystemCheckService:
     def __init__(self,path:Path):
         self.path=path
 
-    def run(self,project_id):
+    def run(self,project_id, *, runtime_instance=None):
         check_id=secrets.token_hex(16)
         now=time.time()
+        provenance = {} if runtime_instance is None else {'runtime_instance': runtime_instance}
         try:
             with connect(self.path) as db:
                 db.execute('BEGIN IMMEDIATE')
@@ -137,23 +138,34 @@ class SystemCheckService:
                 latest=db.execute('SELECT created_at FROM system_check_reports WHERE project_id=? ORDER BY created_at DESC LIMIT 1',(project_id,)).fetchone()
                 if latest and now-latest[0]<COOLDOWN_SECONDS:
                     raise HTTPException(429,'Wait 30 seconds between system checks',headers={'Retry-After':'30'})
-                db.execute("INSERT INTO system_check_reports VALUES(?,?,?,'running','{}')",(check_id,project_id,now))
+                db.execute("INSERT INTO system_check_reports VALUES(?,?,?,'running',?)",
+                           (check_id,project_id,now,json.dumps(provenance)))
             report=inspect_project(self.path,project_id)
             with connect(self.path) as db:
                 db.execute('UPDATE system_check_reports SET status=?,report_json=? WHERE id=? AND project_id=?',
-                    (report['status'],json.dumps(report,ensure_ascii=False),check_id,project_id))
+                    (report['status'],json.dumps({**provenance, **report},ensure_ascii=False),check_id,project_id))
             return {'id':check_id,'created_at':now,**report}
         except DATABASE_ERRORS:
             raise HTTPException(503,'System check storage unavailable') from None
 
 
-def reports(path,project_id,limit=20):
+def reports(path,project_id,limit=20, *, runtime_instance=None):
     with connect(path) as db:
         project_exists(db,project_id)
         result=[]
-        for row in db.execute('SELECT * FROM system_check_reports WHERE project_id=? ORDER BY created_at DESC LIMIT ?',(project_id,limit)):
+        if runtime_instance is None:
+            rows = db.execute('SELECT * FROM system_check_reports WHERE project_id=? ORDER BY created_at DESC LIMIT ?',
+                              (project_id, limit))
+        else:
+            # The serialized runtime provenance is the first key. Standalone and legacy records have none.
+            context = json.dumps({'runtime_instance': runtime_instance})[:-1]
+            rows = db.execute('''SELECT * FROM system_check_reports WHERE project_id=? AND substr(report_json,1,?)=?
+                               ORDER BY created_at DESC LIMIT ?''', (project_id, len(context), context, limit))
+        for row in rows:
             interrupted=row['status']=='running' and time.time()-row['created_at']>60
+            report = ({'checks':[{'code':'check_process_interrupted','status':'unknown','count':None}]}
+                      if interrupted else json.loads(row['report_json']))
+            report.pop('runtime_instance', None)
             result.append({'id':row['id'],'created_at':row['created_at'],
-                'status':'incomplete' if interrupted else row['status'],
-                'report':{'checks':[{'code':'check_process_interrupted','status':'unknown','count':None}]} if interrupted else json.loads(row['report_json'])})
+                           'status':'incomplete' if interrupted else row['status'], 'report':report})
         return result

@@ -4,6 +4,11 @@ Agent Codex độc lập rà soát source trong lúc phát triển. Agent `syste
 
 Dashboard: chọn project → **Kiểm tra hệ thống** → **Chạy kiểm tra**. Chỉ owner chạy; project credential chỉ đọc báo cáo trong scope. API POST/GET `/api/system-checks?project_id=...`; cooldown 30 giây/project được giữ bằng transaction.
 
+Controller đọc với `current_runtime=true` để lấy báo cáo do đúng phiên API đang phục vụ ghi.
+Dashboard vẫn có lịch sử tổng hợp, gồm các báo cáo từ CLI độc lập. Sau khi restart API có thể
+phải đợi một lượt tự làm mới. Cooldown 30 giây dùng chung dự án để giới hạn truy cập DB ngay
+cả khi chạy launcher và CLI song song.
+
 Operator có quyền filesystem database chạy loop tự kiểm tra sau khi backend đã migrate:
 
 ```powershell

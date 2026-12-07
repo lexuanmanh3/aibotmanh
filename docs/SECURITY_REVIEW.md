@@ -1,5 +1,11 @@
 # Rà soát độc lập trong phát triển
 
+## Issue #7 — Nguồn báo cáo theo phiên API
+
+Reviewer kiểm filter project và giá trị phiên chính xác trước `LIMIT`, hai API chung SQLite,
+biên nhận phiên ẩn khỏi API và lỗi lượt kiểm bị ngắt. Lịch sử cũ vẫn đọc được. Báo cáo lệch
+phiên không làm thay đổi cấu hình dự án hay quyền của Development Controller.
+
 ## Issue #7 — Monitor giờ và giới hạn dữ liệu
 
 Reviewer kiểm claim nguyên tử khi tranh chấp, thiếu phản hồi, API loopback và xác minh workflow

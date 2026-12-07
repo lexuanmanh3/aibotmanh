@@ -149,6 +149,10 @@ class State:
         with self.db() as db:
             return db.execute('SELECT name FROM coding_runtime WHERE id=1').fetchone()[0]
 
+    def telegram_phase(self):
+        with self.db() as db:
+            return db.execute('SELECT state FROM telegram_health WHERE id=1').fetchone()[0]
+
     def enable_local_coding(self, issue=None, base=None, issue_version=None):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')

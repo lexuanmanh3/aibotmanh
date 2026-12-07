@@ -26,7 +26,7 @@ class MonitorTests(unittest.TestCase):
         self.state.pair(44, 55, 55, 0)
         self.state.mode('stopped')
         self.responses = {
-            'system-checks?project_id=1&limit=1': [{
+            'system-checks?project_id=1&limit=1&current_runtime=true': [{
                 'created_at': NOW, 'status': 'ok', 'report': {'checks': [
                     {'code': code, 'status': 'passed', 'count': 0} for code in (*WORKER, 'blocked_jobs')],
                     'private': 'never forward fixture detail'}}],

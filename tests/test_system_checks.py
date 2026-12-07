@@ -14,7 +14,7 @@ from aibotmanh.ai_connections import Selection, save_selection
 from aibotmanh.api import create_app
 from aibotmanh.oauth_vault import PROVIDER_VAULT_KEY
 from aibotmanh.storage import SCHEMA_VERSION, connect, initialize
-from aibotmanh.system_checks import inspect_project
+from aibotmanh.system_checks import SystemCheckService, inspect_project
 
 
 class SystemCheckTests(unittest.TestCase):
@@ -45,6 +45,31 @@ class SystemCheckTests(unittest.TestCase):
             with patch('socket.create_connection', side_effect=AssertionError('No network allowed')):
                 report = inspect_project(self.path, 1)
         self.assertIn({'code': 'model_not_configured', 'status': 'passed', 'count': 0}, report['checks'])
+
+    def test_current_runtime_report_excludes_other_api_and_standalone_auditors(self):
+        now = time.time()
+        for offset, runtime_instance in ((90, None), (45, 'b' * 32)):
+            with patch('aibotmanh.system_checks.time.time', return_value=now - offset):
+                SystemCheckService(self.path).run(1, runtime_instance=runtime_instance)
+        with patch.dict(os.environ, {'AIBOTMANH_RUN_MODE': 'local-test', 'AIBOTMANH_INSTANCE_ID': 'a' * 32}):
+            with TestClient(create_app(self.path), headers=dict(self.client.headers)) as runtime:
+                current_url = self.url + '&current_runtime=true'
+                self.assertEqual(runtime.get(current_url).json(), [])
+                new = runtime.post(self.url)
+                self.assertEqual(new.status_code, 200)
+                current = runtime.get(current_url).json()
+                self.assertEqual([row['id'] for row in current], [new.json()['id']])
+                self.assertNotIn('runtime_instance', current[0]['report'])
+                self.assertEqual(len(runtime.get(self.url).json()), 3)
+
+    def test_workspace_apis_without_explicit_runtime_ids_get_separate_audit_contexts(self):
+        with patch.dict(os.environ, {'AIBOTMANH_RUN_MODE': 'workspace', 'AIBOTMANH_INSTANCE_ID': ''}), \
+                TestClient(create_app(self.path), headers=dict(self.client.headers)) as first, \
+                TestClient(create_app(self.path), headers=dict(self.client.headers)) as second:
+            self.assertEqual(first.post(self.url).status_code, 200)
+            current_url = self.url + '&current_runtime=true'
+            self.assertEqual(len(first.get(current_url).json()), 1)
+            self.assertEqual(second.get(current_url).json(), [])
 
     def test_findings_are_scoped_sanitized_and_persist_after_restart(self):
         self.client.post('/api/projects',json={'name':'OTHER CHECK TEST'})

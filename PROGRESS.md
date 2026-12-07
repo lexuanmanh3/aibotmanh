@@ -1,5 +1,14 @@
 # Tiến độ AIBotManh
 
+## Issue #7 — Cách ly nguồn báo cáo Auditor (2026-12-08)
+
+- Lượt monitor thật xác nhận API/DB, lease và queue. Phát hiện launcher cũ ghi báo cáo Auditor
+  vào cùng DB và gây cảnh báo model cho LaunchAgent đang dùng Vilao. Controller hiện lọc báo cáo
+  theo phiên API. Lịch sử tổng hợp còn đủ. Monitor chờ Telegram bắt đầu polling trước khi ghi
+  snapshot đầu. [Vận hành](docs/SYSTEM_AUDITOR.md) · [Kiểm thử](docs/TEST_REPORT.md)
+- Antigravity CLI 1.5.25 trả quota JSON, và `agy acp` bắt tay ACP v1 qua stdio trong thư mục tạm.
+  Chưa mở session hay gửi prompt. Cổng runner tự nhận Issue đã phê duyệt còn mở ở O06/C01c.
+
 ## Issue #7 — Giám sát theo giờ và kiểm runner (2026-12-08)
 
 - LaunchAgent dùng vòng lặp hiện có để lấy snapshot API/SQLite readiness, báo cáo Auditor,

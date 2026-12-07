@@ -188,7 +188,7 @@ def doctor(port, project, audit):
     if audit:
         report = _local_api(port, f'system-checks?project_id={project}', payload={}, timeout=10)
     else:
-        reports = _local_api(port, f'system-checks?project_id={project}&limit=1', timeout=3)
+        reports = _local_api(port, f'system-checks?project_id={project}&limit=1&current_runtime=true', timeout=3)
         report = reports[0] if isinstance(reports, list) and reports else {}
     print(json.dumps({'owner_verified': True, 'project_id': project,
                       'coding_enabled': settings.get('enabled') is True,

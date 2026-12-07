@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-08 — Phân biệt phiên chạy System Auditor
+
+- Lọc báo cáo Auditor của Controller theo API đang phục vụ. Giữ lịch sử Auditor độc lập, phân
+  biệt lỗi thật với Telegram đang khởi động, và giảm kiểm SQLite khi chưa tới giờ chạy mới.
+
 ## 2026-12-08 — Giám sát runtime theo giờ
 
 - Ghi snapshot vận hành và CI đúng main trong Controller, giới hạn một lượt mỗi giờ theo dự án.

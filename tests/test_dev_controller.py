@@ -344,7 +344,7 @@ class DevelopmentControllerTests(unittest.TestCase):
         ]}}]
         with patch('aibotmanh.dev_controller._local_api', return_value=reports) as api:
             summary = system_summary(8000, 1)
-        api.assert_called_once_with(8000, 'system-checks?project_id=1&limit=1', timeout=3)
+        api.assert_called_once_with(8000, 'system-checks?project_id=1&limit=1&current_runtime=true', timeout=3)
         self.assertIn('Bản ghi có dấu hiệu chứa dữ liệu nhạy cảm · 2', summary)
         self.assertNotIn('fixture private', summary)
         with patch('aibotmanh.dev_controller._local_api', return_value=[{'status': []}]):

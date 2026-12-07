@@ -76,7 +76,7 @@ def sample(state, project, port, api, official_main, github_read, now):
 
     checks['api_db_readiness'] = 'PASS' if ready(port) else 'FAIL'
     scope = f'?project_id={project}'
-    reports = settings('system-checks' + scope + '&limit=1')
+    reports = settings('system-checks' + scope + '&limit=1&current_runtime=true')
     audit = reports[0] if isinstance(reports, list) and reports and isinstance(reports[0], dict) else {}
     stamp = audit.get('created_at')
     checks['security_auditor'] = checks['worker_leases'] = 'SKIP' if isinstance(reports, list) else 'BLOCKED'
@@ -111,8 +111,11 @@ def sample(state, project, port, api, official_main, github_read, now):
     checks['openclaw_configuration'] = integration(gateway, 'enabled', 'token_configured')
     telegram = state.status()['telegram']
     last_poll = telegram.get('last_poll_at')
-    checks['telegram'] = ('PASS' if type(last_poll) in (int, float) and abs(now - last_poll) < 90
-                          and telegram.get('state') == 'polling' else 'BLOCKED') if telegram.get('paired') else 'SKIP'
+    phase = telegram.get('state')
+    checks['telegram'] = 'SKIP'
+    if telegram.get('paired') and phase not in {'starting', 'disabled'}:
+        checks['telegram'] = ('PASS' if type(last_poll) in (int, float) and abs(now - last_poll) < 90
+                              and phase == 'polling' else 'BLOCKED')
     sha = ci_run = None
     try:
         sha = official_main()
@@ -125,7 +128,7 @@ def sample(state, project, port, api, official_main, github_read, now):
 def tick(state, project, port, api, official_main, github_read):
     now = time.time()
     if not claim(state, project, now):
-        return
+        return False
     with state.db() as db:
         previous = json.loads(db.execute('SELECT report_json FROM ops_watch WHERE project_id=?', (project,)).fetchone()[0])
     report = sample(state, project, port, api, official_main, github_read, now)
@@ -144,3 +147,4 @@ def tick(state, project, port, api, official_main, github_read):
                 dev_reports.enqueue(state, 'OP01', report['sha'], 'blocked', 'monitor_blocked', None)
         except ControlError:
             pass  # Pairing may change before an alert is recorded.
+    return True

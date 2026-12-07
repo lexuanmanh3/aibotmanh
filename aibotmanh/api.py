@@ -49,6 +49,7 @@ Offset = Annotated[int, Query(ge=0, le=2**63-1)]
 
 def create_app(db_path: Path | PostgresTarget | None = None, *, local_mcp_port: int | None = None):
     settings = RuntimeSettings.from_env()
+    audit_instance = settings.instance_id or secrets.token_hex(16)
     path = database_from_env(ROOT) if db_path is None else db_path
     if not isinstance(path, PostgresTarget):
         path = ROOT / Path(path)
@@ -386,15 +387,15 @@ def create_app(db_path: Path | PostgresTarget | None = None, *, local_mcp_port: 
         return chat_service.clear(project_id)
 
     @app.get('/api/system-checks')
-    def checks(project_id: ProjectId, principal: Identity, limit: Limit = 20):
+    def checks(project_id: ProjectId, principal: Identity, limit: Limit = 20, current_runtime: bool = False):
         authorize(principal,project_id)
-        return system_reports(path,project_id,limit)
+        return system_reports(path,project_id,limit,runtime_instance=audit_instance if current_runtime else None)
 
     @app.post('/api/system-checks')
     def run_checks(project_id: ProjectId, principal: Identity):
         authorize(principal,project_id,write=True)
         owner_only(principal)
-        return SystemCheckService(path).run(project_id)
+        return SystemCheckService(path).run(project_id,runtime_instance=audit_instance)
 
     @app.get('/api/overview')
     def overview(project_id: ProjectId, principal: Identity):

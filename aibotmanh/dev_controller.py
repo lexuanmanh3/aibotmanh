@@ -55,6 +55,7 @@ AUDIT_FINDINGS = {
     'stored_sensitive_content': 'Bản ghi có dấu hiệu chứa dữ liệu nhạy cảm',
     'snapshot_hash_mismatch': 'Nội dung đã lưu lệch mã kiểm tra',
     'schema_version_mismatch': 'Sai phiên bản cơ sở dữ liệu',
+    'model_not_configured': 'Model của dự án chưa sẵn sàng trong runtime này',
     'worker_task_fence_mismatch': 'Job và task không khớp quyền xử lý',
     'blocked_jobs': 'Job runtime bị chặn',
     'coding_dispatch_requires_reconciliation': 'Lượt coding cần đối soát',
@@ -536,7 +537,7 @@ def owner_approved(url, candidate):
 
 def system_summary(port, project_id, *, refresh=False):
     try:
-        reports = _local_api(port, f'system-checks?project_id={project_id}&limit=1', timeout=3)
+        reports = _local_api(port, f'system-checks?project_id={project_id}&limit=1&current_runtime=true', timeout=3)
     except ControlError:
         return 'System Auditor: chưa truy cập được runtime local.'
     first = reports[0] if isinstance(reports, list) and reports else None
@@ -571,6 +572,7 @@ def _worker(root, state, port, quit_flag, *, once, stay_alive=False, github_proj
             monitor_project=None):
     last_remote = -REMOTE_INTERVAL
     last_intake = -INTAKE_INTERVAL
+    monitor_due = 0
     while not quit_flag.is_set():
         state.beat()
         mode = state.control()['mode']
@@ -602,8 +604,10 @@ def _worker(root, state, port, quit_flag, *, once, stay_alive=False, github_proj
                 state.intake_result('Chưa đọc hoặc xác minh được Issue GitHub')
         if refresh_audit:
             refresh_audit()
-        if monitor_project:
-            dev_monitor.tick(state, monitor_project, port, _local_api, official_main, github_read)
+        if monitor_project and time.monotonic() >= monitor_due:
+            completed = state.telegram_phase() != 'starting' and dev_monitor.tick(
+                state, monitor_project, port, _local_api, official_main, github_read)
+            monitor_due = time.monotonic() + (dev_monitor.INTERVAL if completed else 30)
         if job := state.claim():
             try:
                 if job['action'] == 'verify':
