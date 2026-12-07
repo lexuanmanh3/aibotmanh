@@ -1,5 +1,11 @@
 # Rà soát độc lập trong phát triển
 
+## Issue #7 — Hợp đồng Tool Registry
+
+Reviewer kiểm owner, cách ly dự án, quyền đọc Knowledge, agent trong registry và kiểm dữ liệu vào.
+Biên nhận chỉ có metadata và số lượng. UI hiển thị schema bằng `textContent`. Chạy 23 fixture
+tập trung, kiểm cú pháp JavaScript và whitespace. Không có thay đổi quyền thực thi công cụ.
+
 ## Issue #7 — Nguồn báo cáo theo phiên API
 
 Reviewer kiểm filter project và giá trị phiên chính xác trước `LIMIT`, hai API chung SQLite,

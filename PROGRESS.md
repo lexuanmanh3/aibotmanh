@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## Issue #7 — Hợp đồng Tool Registry cho Knowledge (2026-12-08)
+
+- Danh mục owner hiển thị JSON Schema đầu vào/biên nhận, phiên bản và SHA-256 của phép kiểm
+  `knowledge.read`. API xác thực biên nhận theo cùng schema. Phạm vi vẫn dùng quyền dự án và
+  agent khai báo hiện có. Quyền riêng có thể cấu hình cho từng agent và vòng đời Skill còn mở.
+  [API](docs/DATA_API.md) · [Kiểm thử](docs/TEST_REPORT.md)
+
 ## Issue #7 — Cách ly nguồn báo cáo Auditor (2026-12-08)
 
 - Lượt monitor thật xác nhận API/DB, lease và queue. Phát hiện launcher cũ ghi báo cáo Auditor

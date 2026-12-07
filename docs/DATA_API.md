@@ -89,6 +89,11 @@ và truy vấn. Mỗi thao tác kiểm tra thành công ghi một biên nhận r
 0 vẫn là lượt truy vấn hợp lệ. Quyền bị từ chối hoặc dự án tạm dừng không tạo biên nhận thành công.
 API không nhận tên RPC, URL, lệnh shell hoặc tham số thực thi tùy ý từ model.
 
+`check.contract` chứa `version`, `input_schema`, `output_schema` và `sha256`. Để tính lại SHA-256,
+bỏ trường `sha256` rồi dùng `json.dumps(..., sort_keys=True, separators=(',', ':'), ensure_ascii=True)`
+và mã hóa UTF-8. Chọn agent từ `agent_ids` của công cụ. API vẫn kiểm quyền dự án và từ chối từ khóa
+không có ký tự từ Unicode hoặc có credential. Schema đầu ra áp dụng cho biên nhận thành công.
+
 SQLite v15 nâng bổ sung bảng và index khi ứng dụng khởi động. Preflight `dev_runtime serve`
 nhận workspace v15 có đủ bảng lõi. Trước khi nâng workspace thật, sao lưu và kiểm bản sao.
 PostgreSQL có đường nâng bổ sung từ v14 và v15. [Báo cáo và giới hạn](TEST_REPORT.md)

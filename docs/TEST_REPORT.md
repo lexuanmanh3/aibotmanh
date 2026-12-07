@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Issue #7 — Schema Tool Registry (2026-12-08)
+
+- 255/256 hồi quy, một ca bỏ qua do thiếu PostgreSQL thử nghiệm. 36 HTTP và 59 Chrome đạt.
+- Fixture đối chiếu hash của hợp đồng, schema đầu vào/đầu ra với model Pydantic dùng trong route
+  và biên nhận thật trên SQLite tạm. Chrome mở phần schema trong dashboard. Reviewer độc lập
+  kiểm 23 ca fixture về Tool, Knowledge, policy và phân quyền.
+- Preflight intake gọi danh sách Issue thật của repo vào state tạm. #5/#6 có nhãn nhưng bị loại
+  theo phạm vi #7, danh sách đợt đủ điều kiện rỗng. Hàng đợi Controller thật giữ nguyên.
+
 ## Issue #7 — Cách ly phiên Auditor và preflight Antigravity (2026-12-08)
 
 - 254/255 hồi quy, một ca bỏ qua do thiếu PostgreSQL thử nghiệm. 36 HTTP và 58 Chrome đạt.

@@ -36,7 +36,7 @@ from aibotmanh.research import ResearchService, settings as research_settings, r
 from aibotmanh import openclaw
 from aibotmanh import openclaw_agents as openclaw_agent_admin
 from aibotmanh.providers import ConfigurationError, ProviderError, SAFE_PROVIDER_ERRORS
-from aibotmanh.schemas import Input, KnowledgeToolCheck, OpenClawAgentDelete, OpenClawAgentSpec, OpenClawAgentUpdate, OpenClawProbe, OpenClawSettings
+from aibotmanh.schemas import Input, KnowledgeToolCheck, KnowledgeToolReceipt, OpenClawAgentDelete, OpenClawAgentSpec, OpenClawAgentUpdate, OpenClawProbe, OpenClawSettings
 from aibotmanh import mcp, mcp_local
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -790,7 +790,7 @@ def create_app(db_path: Path | PostgresTarget | None = None, *, local_mcp_port: 
             project_exists(connection, project_id)
             return tool_registry.checks(connection, project_id, limit)
 
-    @app.post('/api/tools/knowledge.read/check')
+    @app.post('/api/tools/knowledge.read/check', response_model=KnowledgeToolReceipt)
     def check_knowledge_tool(project_id: ProjectId, value: KnowledgeToolCheck, principal: Identity):
         authorize(principal, project_id, write=True)
         owner_only(principal)

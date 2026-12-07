@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-08 — Schema của công cụ Knowledge
+
+- Tool Registry hiển thị schema đầu vào, biên nhận, phiên bản và SHA-256 cho phép kiểm Knowledge.
+  API dùng cùng schema đầu ra để xác thực biên nhận.
+
 ## 2026-12-08 — Phân biệt phiên chạy System Auditor
 
 - Lọc báo cáo Auditor của Controller theo API đang phục vụ. Giữ lịch sử Auditor độc lập, phân

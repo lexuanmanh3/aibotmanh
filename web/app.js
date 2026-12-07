@@ -321,6 +321,13 @@
       card.dataset.toolId=tool.id;
       card.append(element('h3',tool.name),element('p',tool.category+' · '+tool.impact),
         element('p',tool.implemented?(tool.permission_enabled?'Được phép trong dự án':'Quyền đang tắt'):'Chưa triển khai'));
+      if(tool.check?.contract){
+        const details=element('details');
+        details.append(element('summary','Schema và phiên bản công cụ'),
+          element('p','Phiên bản '+tool.check.contract.version+' · SHA-256 '+tool.check.contract.sha256,'muted'),
+          element('pre',JSON.stringify({input:tool.check.contract.input_schema,output:tool.check.contract.output_schema},null,2)));
+        card.append(details);
+      }
       if(tool.implemented)card.append(action(tool.permission_enabled?'Tắt quyền':'Bật quyền',async()=>{
         await api('projects/'+project+'/permissions',{tool:tool.id,enabled:!tool.permission_enabled},'PUT');
         if(current())await Promise.all([refresh(),loadTools()]);

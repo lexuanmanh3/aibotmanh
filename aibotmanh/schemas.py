@@ -115,8 +115,22 @@ class ToolPermission(Input):
 
 
 class KnowledgeToolCheck(Input):
+    agent_id: str = Field(pattern=r'^[a-z_]{2,32}$', description='Chọn từ agent_ids trong danh mục của công cụ.')
+    query: str = Field(min_length=1, max_length=200,
+                       description='Bỏ khoảng trắng hai đầu. Cần ký tự từ Unicode, không nhập khóa truy cập.')
+
+
+KNOWLEDGE_CHECK_LIMIT = 5
+
+
+class KnowledgeToolReceipt(Input):
+    id: str = Field(pattern=r'^[0-9a-f]{32}$')
+    tool_id: Literal['knowledge.read']
+    tool_version: str = Field(pattern=r'^[1-9][0-9]*$')
     agent_id: str = Field(pattern=r'^[a-z_]{2,32}$')
-    query: str = Field(min_length=1, max_length=200)
+    checked_at: float = Field(gt=0)
+    status: Literal['passed']
+    match_count: int = Field(ge=0, le=KNOWLEDGE_CHECK_LIMIT)
 
 
 class ManagerRequest(Input):

@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-07T18:24:36.765Z",
+  "timestamp_utc": "2026-12-07T19:38:08.040Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Models, OAuth, Google Sheets, MCP and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 58,
+  "passed": 59,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -50,6 +50,7 @@
     "mobile viewport has no horizontal overflow",
     "AI connection page opens the existing OpenClaw settings",
     "OpenClaw inventory needs a bound agent and suitable token",
+    "Knowledge catalog displays the versioned input and output contract",
     "owner checks the native Knowledge tool against confirmed fixture evidence",
     "MCP catalog remains unavailable until owner enables its project permission",
     "owner calls the approved MCP fixture once and its output renders as text",

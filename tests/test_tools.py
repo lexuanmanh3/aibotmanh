@@ -1,5 +1,7 @@
 """Actual native-tool receipts with temporary workspace data and scoped API requests."""
 
+import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -9,6 +11,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from aibotmanh.api import create_app
+from aibotmanh.schemas import KnowledgeToolCheck, KnowledgeToolReceipt
 
 
 class ToolRegistryTests(unittest.TestCase):
@@ -55,6 +58,19 @@ class ToolRegistryTests(unittest.TestCase):
         history = self.client.get('/api/tools/checks?project_id=1')
         self.assertEqual([item['match_count'] for item in history.json()], [5, 0])
         self.assertNotIn('coffeefixture', history.text)
+
+    def test_catalog_contract_matches_validated_request_and_receipt(self):
+        catalog = self.client.get('/api/tools?project_id=1').json()
+        tool = next(item for item in catalog if item['id'] == 'knowledge.read')
+        contract = tool['check']['contract']
+        sha = contract.pop('sha256')
+        self.assertEqual(sha, hashlib.sha256(json.dumps(contract, sort_keys=True, separators=(',', ':')).encode()).hexdigest())
+        self.assertEqual(contract['input_schema'], KnowledgeToolCheck.model_json_schema())
+        self.assertEqual(contract['output_schema'], KnowledgeToolReceipt.model_json_schema())
+        self.assertEqual(contract['version'], tool['check']['version'])
+        receipt = KnowledgeToolReceipt.model_validate(self.check().json())
+        self.assertEqual(receipt.tool_version, contract['version'])
+        self.assertEqual(self.check(unsupported_argument='fixture').status_code, 422)
 
     def test_check_rejects_scope_permission_pause_and_secret_before_logging(self):
         reader = self.client.post('/api/projects/1/credentials', json={'label': 'fixture reader', 'role': 'reader'}).json()['token']

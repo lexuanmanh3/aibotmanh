@@ -290,6 +290,13 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
     document.getElementById('refresh-openclaw-inventory').disabled&&
     document.getElementById('openclaw-inventory-status').textContent.includes('Chưa gán agent')`));
   await waitDOM(`!document.getElementById('run-knowledge-tool-check').disabled`,'native tool registry loaded');
+  await click('[data-tool-id="knowledge.read"] summary');
+  check('Knowledge catalog displays the versioned input and output contract',await evaluate(`(()=>{
+    const card=document.querySelector('[data-tool-id="knowledge.read"]');
+    const schemas=JSON.parse(card.querySelector('pre').textContent);
+    return card.querySelector('details').open && /SHA-256 [a-f0-9]{64}/.test(card.textContent)
+      && schemas.input.required.includes('query') && schemas.output.required.includes('match_count');
+  })()`));
   await fill('knowledge-tool-query','policy');
   await submit('knowledge-tool-check');
   await waitDOM(`document.getElementById('knowledge-tool-result').textContent.includes('1 tài liệu')`,'Knowledge tool receipt');

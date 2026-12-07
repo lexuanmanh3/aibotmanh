@@ -1,5 +1,7 @@
 """Inventory over the existing project policy and a bounded native Knowledge check."""
 
+import hashlib
+import json
 import re
 import secrets
 import time
@@ -10,12 +12,19 @@ from aibotmanh.knowledge import retrieve
 from aibotmanh.policy import tool_permissions
 from aibotmanh.queue import is_paused
 from aibotmanh.registry import REGISTRY, definition
+from aibotmanh.schemas import KNOWLEDGE_CHECK_LIMIT, KnowledgeToolCheck, KnowledgeToolReceipt
 from aibotmanh.sensitive import reject_secrets
 
 
 KNOWLEDGE_READ = 'knowledge.read'
 VERSION = '1'
-CHECK_LIMIT = 5
+KNOWLEDGE_CONTRACT = {
+    'version': VERSION,
+    'input_schema': KnowledgeToolCheck.model_json_schema(),
+    'output_schema': KnowledgeToolReceipt.model_json_schema(),
+}
+KNOWLEDGE_CONTRACT_SHA256 = hashlib.sha256(json.dumps(
+    KNOWLEDGE_CONTRACT, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 METADATA = {
     'draft.generate': ('Tạo bản nháp', 'Nội dung', 'gọi model và tính ngân sách'),
     'draft.accept': ('Duyệt bản nháp', 'Phê duyệt', 'thay đổi trạng thái artifact'),
@@ -41,7 +50,8 @@ def catalog(connection, project_id):
         }
         if tool_id == KNOWLEDGE_READ:
             item['check'] = {
-                'version': VERSION, 'max_results': CHECK_LIMIT, 'last_result': dict(last) if last else None,
+                'version': VERSION, 'max_results': KNOWLEDGE_CHECK_LIMIT, 'last_result': dict(last) if last else None,
+                'contract': {**KNOWLEDGE_CONTRACT, 'sha256': KNOWLEDGE_CONTRACT_SHA256},
             }
         items.append(item)
     return items
@@ -62,7 +72,7 @@ def check_knowledge(connection, project_id, value):
     reject_secrets(query)
     if is_paused(connection, project_id):
         raise HTTPException(409, 'Dự án đang tạm dừng.')
-    count = len(retrieve(connection, project_id, query, limit=CHECK_LIMIT))
+    count = len(retrieve(connection, project_id, query, limit=KNOWLEDGE_CHECK_LIMIT))
     receipt = dict(id=secrets.token_hex(16), tool_id=KNOWLEDGE_READ, tool_version=VERSION,
                    agent_id=agent.id, checked_at=time.time(), status='passed', match_count=count)
     connection.execute('''INSERT INTO tool_checks(id,project_id,tool_id,tool_version,agent_id,checked_at,status,match_count)
