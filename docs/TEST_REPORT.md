@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Issue #7 — Giám sát theo giờ (2026-12-08)
+
+- 252/253 hồi quy, một ca bỏ qua vì thiếu PostgreSQL thử nghiệm. 36 HTTP và 58 Chrome đạt.
+  Reviewer độc lập chạy 35 fixture và kiểm tám claim đồng thời trên SQLite chỉ có một lượt được nhận.
+- Fixture xác minh phụ thuộc bị ngắt, HTTP cắt giữa chừng, CI sai SHA/workflow, trạng thái
+  `PASS/FAIL/SKIP/BLOCKED`, khóa một lượt theo giờ qua restart và chống gửi trùng.
+- Monitor chỉ quan sát `/ready` và trạng thái đã lưu hoặc trả về qua API; hồ sơ không chứng minh
+  MCP/OpenClaw hiển thị `PASS` thực thi được model hoặc công cụ. Nghiệm thu live và CI ở Issue #7.
+
 ## Issue #7 — Intake và biên nhận Telegram (2026-12-08)
 
 - 249/250 hồi quy, một ca bỏ qua vì thiếu PostgreSQL thử nghiệm. 36 HTTP và 58 Chrome qua.

@@ -65,6 +65,27 @@ Giới hạn Telegram có phản hồi rõ được thử tối đa ba lượt t
 đối chiếu mã nhiệm vụ, SHA và trạng thái trong chat riêng. Giữ biên nhận để đối soát và tránh gửi
 lặp. Không dùng `setup-telegram` để khôi phục trong lúc poller hiện tại đang chạy.
 
+### Giám sát theo giờ
+
+LaunchAgent có cả `--audit-project` và `--github-project` trỏ cùng dự án sẽ lưu một snapshot mỗi
+giờ, kể cả khi dừng coding. Xem `ops_watch` trong `status` hoặc gửi `/report` để đọc thời điểm,
+trạng thái và cảnh báo. Monitor kiểm `/ready` cho API/DB, lease và hàng đợi, báo cáo Auditor gần
+đây, tình trạng poll Telegram, cấu hình Gateway/MCP và CI `push` của đúng SHA `main`.
+
+`PASS` nghĩa là điều kiện quan sát ở thời điểm ghi đạt. `SKIP` gồm tích hợp tắt, CI đang chờ hoặc
+báo cáo Auditor đã cũ. `BLOCKED` chỉ dữ liệu hoặc cấu hình chưa đủ. `FAIL` là lỗi đã quan sát.
+MCP/OpenClaw chỉ được kiểm trạng thái cấu hình. Monitor không gọi model, đọc workbook hoặc chạy
+hồi quy nặng. Mất GitHub sẽ giữ SHA gần nhất làm mốc cho cảnh báo nếu đã xác minh một lần. Mac
+phải thức và còn phiên đăng nhập có LaunchAgent để tiếp tục giám sát.
+
+### Runner Antigravity
+
+CLI `agy` 1.5.25 trên Mac có headless JSON và ACP qua stdio. Cơ chế headless dùng phiên đăng nhập
+có sẵn, một lần chạy xong thì thoát. Tự nhận Issue, claim/heartbeat theo SHA, checkpoint và giới
+hạn retry thuộc runner của AIBotManh. Chưa có adapter Antigravity đã nghiệm thu các cổng này.
+Mac đã lấy JSON quota bằng phiên hiện có. Phép kiểm này không gửi prompt hay chạy tác vụ model.
+[Google Antigravity Headless](https://antigravity.google/docs/cli/headless/)
+
 ## Thử một lượt kiểm tra thật
 
 ```sh

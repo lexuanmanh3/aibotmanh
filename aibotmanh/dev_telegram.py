@@ -54,6 +54,9 @@ JOB_LABELS = {
     'system_accepted': 'checklist và CI main đã đạt',
 }
 COMPLETE_STATES = {'verified', 'reviewed', 'rejected', 'expired', 'campaign_exhausted', 'system_accepted'}
+WATCH_LABELS = {'api_db_readiness': 'API/DB', 'security_auditor': 'Auditor', 'worker_leases': 'Lease worker',
+                'queue': 'Hàng đợi', 'mcp_configuration': 'Cấu hình MCP', 'openclaw_configuration': 'Cấu hình OpenClaw',
+                'telegram': 'Telegram', 'main_ci': 'CI main'}
 
 
 class TelegramError(ControlError):
@@ -205,6 +208,11 @@ def report(state, command):
             lines.append(f"Issue #{status['reconciliation']['issue']} · {status['reconciliation']['error']}")
         if status['telegram']['error_code']:
             lines.append(f"Lỗi Telegram gần nhất · {status['telegram']['error_operation']} / {status['telegram']['error_code']}")
+        monitor = status.get('ops_watch', {})
+        if watch := monitor.get('checks'):
+            checked_at = datetime.fromtimestamp(monitor['at'], timezone(timedelta(hours=7)))
+            lines.append(f"Giám sát {checked_at:%d/%m %H:%M} (VN) · " + ' · '.join(
+                f'{label} {watch[code]}' for code, label in WATCH_LABELS.items() if code in watch))
     if command == '/security':
         verified = status['last_verification']
         lines.append('Kiểm tra repository gần nhất · ' + (job_line(verified) if verified else 'chưa chạy'))

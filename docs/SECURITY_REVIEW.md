@@ -1,5 +1,11 @@
 # Rà soát độc lập trong phát triển
 
+## Issue #7 — Monitor giờ và giới hạn dữ liệu
+
+Reviewer kiểm claim nguyên tử khi tranh chấp, thiếu phản hồi, API loopback và xác minh workflow
+push main. Snapshot chỉ giữ project, thời điểm, SHA, CI run và enum. Luồng không chạy test nặng,
+không gọi tool MCP/OpenClaw, không đọc nội dung nghiệp vụ và không thay đổi trạng thái duyệt job.
+
 ## Issue #7 — Biên nhận Telegram và kiểm CI
 
 Reviewer kiểm bảng báo cáo riêng, khóa nhiệm vụ/SHA/kết quả, chat riêng đã ghép và bằng chứng CI

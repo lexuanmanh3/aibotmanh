@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-08 — Giám sát runtime theo giờ
+
+- Ghi snapshot vận hành và CI đúng main trong Controller, giới hạn một lượt mỗi giờ theo dự án.
+  Lấy thông tin bằng yêu cầu đọc, lưu mã trạng thái và dùng lại hàng đợi Telegram cho cảnh báo.
+
 ## 2026-12-08 — Báo cáo Issue #7 qua Telegram
 
 - Thêm hàng đợi báo cáo và biên nhận đã xác nhận, kiểm CI đúng SHA và thử lại có giới hạn theo

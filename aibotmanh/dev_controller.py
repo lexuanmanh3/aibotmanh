@@ -1,5 +1,6 @@
 """Standalone controller orchestration. All external write paths are explicit."""
 
+import http.client
 import io
 import json
 import logging
@@ -18,6 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, ProxyHandler, Request
 
 from fastapi import HTTPException
+from aibotmanh import dev_monitor
 from aibotmanh.coding_contract import CONTROLLER_LABEL, controller_issue_keys, request_data
 from aibotmanh.dev_campaign import MAX_ISSUES, MAX_PAGES, TASK_ID, available_tasks, dependencies_done, read_checklist
 from aibotmanh.dev_local_codex import CodexInterrupted, CodexQuota, propose as propose_local
@@ -360,7 +362,7 @@ def _local_api(port, path, *, payload=None, key=None, timeout=52):
         status = error.code
         error.close()
         raise ControlError('local_api_http_' + str(status)) from None
-    except (ValueError, RecursionError, URLError, OSError):
+    except (ValueError, RecursionError, URLError, OSError, http.client.HTTPException):
         raise ControlError('local_api_response_unknown') from None
 
 
@@ -565,7 +567,8 @@ def system_summary(port, project_id, *, refresh=False):
     return '\n'.join([summary, *findings[:5]])
 
 
-def _worker(root, state, port, quit_flag, *, once, stay_alive=False, github_project=None, refresh_audit=None):
+def _worker(root, state, port, quit_flag, *, once, stay_alive=False, github_project=None, refresh_audit=None,
+            monitor_project=None):
     last_remote = -REMOTE_INTERVAL
     last_intake = -INTAKE_INTERVAL
     while not quit_flag.is_set():
@@ -599,6 +602,8 @@ def _worker(root, state, port, quit_flag, *, once, stay_alive=False, github_proj
                 state.intake_result('Chưa đọc hoặc xác minh được Issue GitHub')
         if refresh_audit:
             refresh_audit()
+        if monitor_project:
+            dev_monitor.tick(state, monitor_project, port, _local_api, official_main, github_read)
         if job := state.claim():
             try:
                 if job['action'] == 'verify':
@@ -703,7 +708,8 @@ def run(root, state, bot=None, *, port=8000, once=False, audit_project=None, tok
         def work():
             try:
                 _worker(root, state, port, quit_flag, once=False, stay_alive=bot is not None,
-                        github_project=github_project, refresh_audit=refresh_audit if audit_project else None)
+                        github_project=github_project, refresh_audit=refresh_audit if audit_project else None,
+                        monitor_project=audit_project if audit_project == github_project else None)
             except Exception:
                 failed.set()
 

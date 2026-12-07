@@ -101,7 +101,7 @@ nhận một lần dispatch từ controller đã được duyệt. Local Bridge 
 | L02 | Skill coding cụ thể có validation fixture. | Sau L01, kiểm vòng đời skill tổng quát, sandbox, promotion và rollback. |
 | L03 | Có routing, token ledger và trạng thái usage unknown. | Sau R04, L01 và khi có usage thật, đối soát chi phí và theo dõi kết quả thử nghiệm. |
 | U01 | Dashboard có dữ liệu đã lưu và kiểm project scope. | Nâng cấp theo từng module; nghiệm thu S07 sau khi các module tương ứng có bằng chứng. |
-| OP01 | Auditor, giám sát local và một phần diễn tập restore đã có. | Sau F05, hoàn tất kiểm bảo mật phòng thủ, restore, hiệu năng và runbook. |
+| OP01 | Auditor, giám sát theo giờ trên LaunchAgent, biên nhận Telegram và một phần diễn tập restore đã có. | Sau F05, hoàn tất kiểm bảo mật phòng thủ, restore, hiệu năng và runbook. |
 | O05 | O03/O04 đã kiểm; workflow hiện chạy tuần tự. | Dùng Issue #4 đang dành cho Codex. Phối hợp hàng đợi, ngân sách và checkpoint với R07. |
 | O06 | Đã xác định hướng ACP song song với C01. | Đọc quyền và sandbox ACP sau O03/O04; nghiệm thu adapter riêng. |
 | O07 | Có cấu hình Docker và bằng chứng restore fixture. | Sau F05 và OP01, kiểm môi trường được duyệt, backup/restore và giám sát trước khi triển khai. |

@@ -1,5 +1,15 @@
 # Tiến độ AIBotManh
 
+## Issue #7 — Giám sát theo giờ và kiểm runner (2026-12-08)
+
+- LaunchAgent dùng vòng lặp hiện có để lấy snapshot API/SQLite readiness, báo cáo Auditor,
+  lease worker, hàng đợi, MCP/OpenClaw, Telegram và CI push main. Bản ghi giữ SHA và trạng thái
+  `PASS/FAIL/SKIP/BLOCKED`. Lỗi có thể tạo biên nhận OP01 qua cùng bot. Quota coding và phê duyệt
+  giữ riêng với giám sát. [Vận hành](docs/DEVELOPMENT_CONTROLLER.md) · [Kiểm thử](docs/TEST_REPORT.md)
+- `agy` 1.5.25 hiện có, hỗ trợ CLI headless và lệnh đọc quota trả JSON từ tài khoản hiện có.
+  Chưa nghiệm thu adapter nhận Issue với cách ly và claim theo SHA. OpenClaw chưa bật vì cây dependency
+  đang xét có 5 cảnh báo npm severity cao. Google Sheets live chờ quyền Người xem.
+
 ## Issue #7 — Biên nhận tiến độ và chặn giao trùng (2026-12-08)
 
 - Controller đưa thông báo hoàn thành, lỗi, blocker hoặc cần xem xét vào hàng đợi riêng. Bot đã

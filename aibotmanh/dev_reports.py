@@ -19,11 +19,15 @@ DETAILS = {
     'credential_missing': 'Thiếu credential có quyền theo phạm vi.',
     'runtime_unavailable': 'Runtime yêu cầu chưa sẵn sàng.',
     'checks_failed': 'Có kiểm tra chưa đạt. Xem bằng chứng trên Issue.',
+    'monitor_blocked': 'Giám sát theo giờ có mục đang vướng. Gửi /report để xem kết quả.',
+    'monitor_failed': 'Giám sát theo giờ có mục thất bại. Gửi /report để xem kết quả.',
+    'github_unavailable': 'Chưa đọc được GitHub. Commit bên dưới là mốc đã xác minh trước đó. Gửi /report để xem kết quả.',
     'owner_review': 'Xem quyết định đang chờ trên Issue. Báo cáo này không phải nút phê duyệt.',
 }
 ALLOWED_DETAILS = {
-    'completed': {'verified', 'fixture_only'}, 'blocked': {'credential_missing', 'runtime_unavailable'},
-    'failed': {'checks_failed'}, 'needs_approval': {'owner_review'},
+    'completed': {'verified', 'fixture_only'},
+    'blocked': {'credential_missing', 'runtime_unavailable', 'monitor_blocked', 'github_unavailable'},
+    'failed': {'checks_failed', 'monitor_failed'}, 'needs_approval': {'owner_review'},
 }
 PUBLIC_COLUMNS = 'id,task,sha,outcome,detail,ci_run,delivery,attempts,confirmed_at,error'
 MAIN_WORKFLOW_PATHS = {'.github/workflows/ci.yml', '.github/workflows/ci.yml@main',

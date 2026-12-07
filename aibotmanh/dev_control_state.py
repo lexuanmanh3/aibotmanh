@@ -78,6 +78,10 @@ class State:
                   attempts INTEGER NOT NULL DEFAULT 0, confirmed_at REAL, error TEXT
               );
               CREATE INDEX IF NOT EXISTS progress_reports_due ON progress_reports(delivery,available_at,created_at);
+              CREATE TABLE IF NOT EXISTS ops_watch (
+                  project_id INTEGER PRIMARY KEY, last_attempt REAL NOT NULL,
+                  report_json TEXT NOT NULL DEFAULT '{}'
+              );
               CREATE TABLE IF NOT EXISTS intake (
                   id INTEGER PRIMARY KEY CHECK(id=1), checked_at REAL, outcome TEXT,
                   next_page INTEGER NOT NULL DEFAULT 1
@@ -517,8 +521,10 @@ class State:
             telegram.pop('id')
             telegram['paired'] = bool(db.execute('SELECT bot_id FROM control WHERE id=1').fetchone()[0])
             telegram['offset'] = db.execute('SELECT offset FROM control WHERE id=1').fetchone()[0]
+            watch = db.execute('SELECT report_json FROM ops_watch ORDER BY last_attempt DESC LIMIT 1').fetchone()
             return {**dict(row), 'counts': counts, 'recent': jobs(), 'telegram': telegram,
                     'coding_runtime': db.execute('SELECT name FROM coding_runtime WHERE id=1').fetchone()[0],
+                    'ops_watch': json.loads(watch[0]) if watch else {},
                     'active': jobs("state NOT IN ('verified','reviewed','expired','rejected','campaign_exhausted','system_accepted')"),
                     'problems': jobs("state IN ('blocked','failed','stale','interrupted','dispatch_unknown')", 3),
                     'last_verification': last_verification[0] if last_verification else None,
