@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## R03 — Báo cáo lượt Research hết lease (2026-12-07)
+
+- Sửa trực tiếp Issue #6. API bổ sung lý do `lease_expired_no_automatic_retry` trong phản hồi
+  danh sách, giữ báo cáo đã lưu và không phát sinh lượt crawl. Đã kiểm trạng thái còn lease,
+  trạng thái kết thúc và cách ly dự án. Search, GSC, GA4 và SERP vẫn là các cổng riêng của R03.
+  [Báo cáo kiểm thử](docs/TEST_REPORT.md)
+
 ## F05 — Kiểm định danh runtime local-test (2026-12-07)
 
 - Sửa trực tiếp Issue #5. Runtime từ chối cấu hình `local-test` thiếu ID hoặc có ID sai định

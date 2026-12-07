@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Lý do của lượt Research hết lease
+
+- Lượt crawl hết lease hiển thị `blocked` kèm lý do trong danh sách Research. Thao tác đọc
+  giữ nội dung báo cáo đã lưu và không phát sinh lượt crawl. [Issue #6](https://github.com/lexuanmanh3/aibotmanh/issues/6)
+
 ## 2026-12-07 — Kiểm định danh runtime local-test
 
 - `local-test` yêu cầu ID phiên đúng 32 ký tự hex chữ thường. `workspace` vẫn chấp nhận ID

@@ -161,6 +161,37 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(stored['report']['reason'],'completion_fenced_policy_or_lease_changed')
         self.assertNotIn('LATE SOURCE TEST',json.dumps(stored))
 
+    def test_listing_expired_research_adds_reason_without_changing_storage(self):
+        other = self.client.post('/api/projects', json={'name': 'OTHER RESEARCH PROJECT'}).json()['id']
+        now = time.time()
+        saved = {'pages': [{'title': 'stored evidence fixture'}]}
+        terminal = {'reason': 'completion_fenced_policy_or_lease_changed'}
+        rows = [
+            ('expired', 1, 'running', now - 200, now - 20, json.dumps(saved)),
+            ('active', 1, 'running', now - 5, now + 175, '{}'),
+            ('completed', 1, 'completed', now - 400, now - 220, json.dumps(saved)),
+            ('blocked', 1, 'blocked', now - 600, now - 420, json.dumps(terminal)),
+            ('other-expired', other, 'running', now - 200, now - 20, '{}'),
+        ]
+        with connect(self.path) as db:
+            db.executemany("INSERT INTO research_runs VALUES(?,?,'fixture-policy',?,?,?,?)", rows)
+        with patch('aibotmanh.crawler.request_once') as transport:
+            response = self.client.get(self.runs)
+        transport.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        listed = {item['id']: (item['status'], item['report']) for item in response.json()}
+        self.assertEqual(listed, {
+            'expired': ('blocked', {**saved, 'reason': 'lease_expired_no_automatic_retry'}),
+            'active': ('running', {}),
+            'completed': ('completed', saved),
+            'blocked': ('blocked', terminal),
+        })
+        with connect(self.path) as db:
+            stored = {row['id']: (row['status'], row['report_json']) for row in db.execute(
+                'SELECT id,status,report_json FROM research_runs')}
+            self.assertEqual(stored, {run_id: (status, raw) for run_id, _, status, _, _, raw in rows})
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM research_requests').fetchone()[0], 0)
+
     def test_robots_wildcards_anchors_encoded_path_and_literal_query_are_safe(self):
         robots=b'User-agent: *\nDisallow: /private*\nDisallow: /exact$\nDisallow: /*?add-to-cart=\nAllow: /private/public'
         def transport(url):

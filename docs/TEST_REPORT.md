@@ -1,5 +1,13 @@
 # Báo cáo kiểm thử AIBotManh
 
+## R03 — Lý do hết lease khi đọc danh sách Research (2026-12-07)
+
+- Hồi quy API tái hiện lý do bị thiếu và xác minh bản sửa giữ nội dung báo cáo, trạng thái
+  lượt còn lease và lượt đã kết thúc. Fixture kiểm cách ly dự án, bảng lưu không đổi và
+  không sử dụng transport khi GET. Reviewer kiểm thêm adapter PostgreSQL bằng fixture.
+- Mac/Python 3.14 chạy **227 hồi quy**, **226 đạt**, **1 bỏ qua** vì thiếu PostgreSQL fixture.
+  **36 HTTP smoke**, **51 Chrome**, `pip check`, quét repository và whitespace đạt.
+
 ## F05 — Định danh phiên local-test (2026-12-07)
 
 - Hồi quy mới tái hiện hai trường hợp thiếu hoặc để trống ID trong `local-test`. Sau khi sửa,

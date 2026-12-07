@@ -14,6 +14,9 @@ from aibotmanh.storage import connect
 from aibotmanh.tasks import project_exists
 
 
+LEASE_EXPIRED_REASON = 'lease_expired_no_automatic_retry'
+
+
 def settings(db,project_id):
     row=db.execute('SELECT * FROM research_settings WHERE project_id=?',(project_id,)).fetchone()
     return {'enabled':False,'hosts':[],'status':'blocked_no_confirmed_domains'} if not row else {
@@ -48,7 +51,7 @@ class ResearchService:
             if active:raise HTTPException(409,'A research run is already active')
             previous=db.execute('SELECT started_at FROM research_runs WHERE project_id=? ORDER BY started_at DESC LIMIT 1',(project_id,)).fetchone()
             if previous and now-previous[0]<30:raise HTTPException(429,'Wait 30 seconds between research runs',headers={'Retry-After':'30'})
-            db.execute("UPDATE research_runs SET status='blocked',report_json=? WHERE project_id=? AND status='running' AND lease_until<=?",(json.dumps({'reason':'lease_expired_no_automatic_retry'}),project_id,now))
+            db.execute("UPDATE research_runs SET status='blocked',report_json=? WHERE project_id=? AND status='running' AND lease_until<=?",(json.dumps({'reason':LEASE_EXPIRED_REASON}),project_id,now))
             db.execute("INSERT INTO research_runs VALUES(?,?,?,'running',?,?,'{}')",(run_id,project_id,policy['version'],now,now+180))
 
         def dispatch():
@@ -86,7 +89,16 @@ class ResearchService:
         return {'id':run_id,'project_id':project_id,'status':status,'started_at':now,'report':report}
 
 
-def reports(db,project_id,limit=20):
-    rows=db.execute('SELECT id,status,started_at,report_json,lease_until FROM research_runs WHERE project_id=? ORDER BY started_at DESC LIMIT ?',(project_id,limit))
-    return [{'id':row['id'],'status':'blocked' if row['status']=='running' and row['lease_until']<=time.time() else row['status'],
-             'started_at':row['started_at'],'report':json.loads(row['report_json'])} for row in rows]
+def reports(db, project_id, limit=20):
+    rows = db.execute('SELECT id,status,started_at,report_json,lease_until FROM research_runs '
+                      'WHERE project_id=? ORDER BY started_at DESC LIMIT ?', (project_id, limit))
+    now = time.time()
+    listed = []
+    for row in rows:
+        status = row['status']
+        report = json.loads(row['report_json'])
+        if status == 'running' and row['lease_until'] <= now:
+            status = 'blocked'
+            report['reason'] = LEASE_EXPIRED_REASON
+        listed.append({'id': row['id'], 'status': status, 'started_at': row['started_at'], 'report': report})
+    return listed
