@@ -1,5 +1,12 @@
 # Tiến độ AIBotManh
 
+## T02 — MCP Streamable HTTP cho server local (2026-12-08)
+
+- Tích hợp client MCP theo project, quyền owner và phiên bản `2025-11-25`. Dashboard đọc danh
+  mục thật qua HTTP và thử tool được owner ghim tên, schema, tham số. Quyền mặc định tắt. Đã
+  kiểm bằng server loopback fixture và API thật. Nghiệm thu connector cụ thể chờ địa chỉ runtime,
+  tool đã review và credential nếu server yêu cầu. [Cấu hình và API](docs/DATA_API.md#mcp-streamable-http-theo-dự-án)
+
 ## T01 — Tool Registry nội bộ và kiểm tra Knowledge (2026-12-07)
 
 - Danh mục trong Cài đặt đọc quyền dự án và agent registry hiện có. Owner có thể bật/tắt

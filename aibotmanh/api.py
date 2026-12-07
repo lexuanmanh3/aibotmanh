@@ -36,7 +36,8 @@ from aibotmanh.research import ResearchService, settings as research_settings, r
 from aibotmanh import openclaw
 from aibotmanh import openclaw_agents as openclaw_agent_admin
 from aibotmanh.providers import ConfigurationError, ProviderError, SAFE_PROVIDER_ERRORS
-from aibotmanh.schemas import KnowledgeToolCheck, OpenClawAgentDelete, OpenClawAgentSpec, OpenClawAgentUpdate, OpenClawProbe, OpenClawSettings
+from aibotmanh.schemas import Input, KnowledgeToolCheck, OpenClawAgentDelete, OpenClawAgentSpec, OpenClawAgentUpdate, OpenClawProbe, OpenClawSettings
+from aibotmanh import mcp
 
 ROOT = Path(__file__).resolve().parents[1]
 Identity = Annotated[Principal, Depends(authenticate)]
@@ -758,6 +759,26 @@ def create_app(db_path: Path | PostgresTarget | None = None):
         with connect(path, read_only=True) as connection:
             project_exists(connection, project_id)
             return tool_registry.catalog(connection, project_id)
+
+    @app.get('/api/mcp/settings')
+    def mcp_settings(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        with connect(path, read_only=True) as connection:
+            project_exists(connection, project_id)
+            return mcp.status(connection, project_id)
+
+    @app.post('/api/mcp/catalog')
+    def mcp_catalog(project_id: ProjectId, principal: Identity, _: Input):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return mcp.action(path, project_id)
+
+    @app.post('/api/mcp/check')
+    def mcp_check(project_id: ProjectId, principal: Identity, _: Input):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        return mcp.action(path, project_id, execute=True)
 
     @app.get('/api/tools/checks')
     def tool_checks(project_id: ProjectId, principal: Identity, limit: Limit = 20):

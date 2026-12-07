@@ -110,7 +110,7 @@ class Budget(Input):
 
 
 class ToolPermission(Input):
-    tool: Literal["draft.generate", "draft.accept", "external.publish", "knowledge.ingest", "knowledge.read"]
+    tool: Literal["draft.generate", "draft.accept", "external.publish", "knowledge.ingest", "knowledge.read", "mcp.read"]
     enabled: bool
 
 

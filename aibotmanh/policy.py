@@ -7,7 +7,7 @@ import time
 from fastapi import HTTPException
 
 BUILTIN_DEFAULTS = {"draft.generate": True, "draft.accept": True, "external.publish": False,
-                    'knowledge.ingest': True, 'knowledge.read': True}
+                    'knowledge.ingest': True, 'knowledge.read': True, 'mcp.read': False}
 
 
 def tool_permissions(connection, project_id):

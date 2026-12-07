@@ -154,6 +154,10 @@
     const toolButton=$('run-knowledge-tool-check');
     toolButton.disabled=!state.me?.owner||!state.data?.permissions['knowledge.read']||
       state.data?.overview.paused||!$('knowledge-tool-agent').options.length||toolButton.dataset.busy==='true';
+    const mcpReady=state.me?.owner&&state.mcpSettings?.configured&&state.data?.permissions['mcp.read']&&!state.data?.overview.paused;
+    const mcpBusy=$('read-mcp-catalog').dataset.busy==='true'||$('check-mcp-tool').dataset.busy==='true';
+    $('read-mcp-catalog').disabled=!mcpReady||mcpBusy;
+    $('check-mcp-tool').disabled=!mcpReady||mcpBusy||!state.mcpApproved;
     const bridge=state.data?.bridge;
     $('bridge-start').disabled=!state.me?.owner||!bridge||bridge.mode==='running'||$('bridge-start').dataset.busy==='true';
     $('bridge-pause').disabled=!state.me?.owner||bridge?.mode!=='running'||$('bridge-pause').dataset.busy==='true';
@@ -314,6 +318,7 @@
     panel.dataset.permissions=JSON.stringify(Object.fromEntries(catalog.map(tool=>[tool.id,tool.permission_enabled])));
     const cards=catalog.map(tool=>{
       const card=element('article',undefined,'task-card');
+      card.dataset.toolId=tool.id;
       card.append(element('h3',tool.name),element('p',tool.category+' · '+tool.impact),
         element('p',tool.implemented?(tool.permission_enabled?'Được phép trong dự án':'Quyền đang tắt'):'Chưa triển khai'));
       if(tool.implemented)card.append(action(tool.permission_enabled?'Tắt quyền':'Bật quyền',async()=>{
@@ -335,6 +340,50 @@
     const last=knowledge.check.last_result;
     $('knowledge-tool-result').textContent=last?'Lần kiểm gần nhất tìm thấy '+last.match_count+' tài liệu đã xác nhận.':'Chưa chạy kiểm tra Knowledge.';
     status.textContent='Quyền công cụ trong dự án hiện tại.';
+    applyPermissions();
+    await loadMcpSettings(project, current);
+  }
+  async function loadMcpSettings(project,current) {
+    let settings;
+    try{settings=await api('mcp/settings?project_id='+project);}
+    catch(error){if(current()){
+      state.mcpSettings=null;state.mcpApproved=false;applyPermissions();
+      $('mcp-status').textContent=error.message;
+    }return;}
+    if(!current())return;
+    state.mcpSettings=settings;
+    state.mcpApproved=false;
+    $('mcp-catalog').replaceChildren();
+    $('mcp-output').textContent='';$('mcp-output').hidden=true;
+    $('mcp-status').textContent=!settings.configured?'Chưa cấu hình MCP server local cho dự án.':
+      !settings.permission_enabled?'Đã cấu hình server. Bật quyền “Đọc công cụ qua MCP” để kiểm tra.':
+      settings.paused?'Dự án đang tạm dừng.':'Đã lưu cấu hình server. Đọc danh mục để kiểm tra kết nối.';
+    applyPermissions();
+  }
+  async function useMcp(operation) {
+    const scope=state.scopeEpoch, request=state.toolRequest, token=state.token, project=state.project;
+    const current=()=>scope===state.scopeEpoch&&request===state.toolRequest&&token===state.token;
+    const status=$('mcp-status'), output=$('mcp-output'), catalog=$('mcp-catalog');
+    state.mcpApproved=false;
+    applyPermissions();
+    status.textContent=operation==='catalog'?'Đang đọc danh mục MCP…':'Đang chạy thử tool MCP đã duyệt…';
+    output.textContent='';output.hidden=true;
+    if(operation==='catalog')catalog.replaceChildren();
+    let result;
+    try{result=await api('mcp/'+operation+'?project_id='+project,{});}
+    catch(error){if(current())status.textContent=error.message;return;}
+    if(!current())return;
+    if(operation==='catalog'){
+      state.mcpApproved=result.approved_tool_available;
+      status.textContent='Đã kết nối MCP '+result.protocol+(result.limited?' · Danh mục vượt phạm vi trang đầu.':'');
+      catalog.replaceChildren(table(['Tool','Chỉ đọc theo server','SHA-256 của schema'],result.tools.map(tool=>[
+        tool.name,tool.server_read_only_hint?'Có':'Chưa xác nhận',tool.schema_sha256,
+      ])));
+    }else{
+      status.textContent='Đã nhận kết quả tool '+result.tool+'.';
+      output.textContent=result.text;output.hidden=false;
+      state.mcpApproved=true;
+    }
     applyPermissions();
   }
   function editOpenClawAgent(agent=null) {
@@ -453,6 +502,9 @@
     $('tools-status').textContent='';$('tools-catalog').replaceChildren();
     $('knowledge-tool-check').reset();$('knowledge-tool-agent').replaceChildren();
     $('knowledge-tool-result').textContent='';
+    state.mcpSettings=null;state.mcpApproved=false;
+    $('mcp-status').textContent='';$('mcp-catalog').replaceChildren();
+    $('mcp-output').textContent='';$('mcp-output').hidden=true;
     $('openclaw-token').value='';$('openclaw-probe-result').textContent='';
     $('openclaw-runs').replaceChildren();
     $('openclaw-inventory').replaceChildren();
@@ -689,6 +741,8 @@
   $('refresh-openclaw').addEventListener('click',()=>safe(loadOpenClawRuns,$('refresh-openclaw')));
   $('refresh-openclaw-agents').addEventListener('click',()=>safe(loadOpenClawAgents,$('refresh-openclaw-agents')));
   $('refresh-openclaw-inventory').addEventListener('click',()=>safe(loadOpenClawInventory,$('refresh-openclaw-inventory')));
+  $('read-mcp-catalog').addEventListener('click',()=>safe(()=>useMcp('catalog'),$('read-mcp-catalog')));
+  $('check-mcp-tool').addEventListener('click',()=>safe(()=>useMcp('check'),$('check-mcp-tool')));
   submit('knowledge-tool-check',async()=>{
     const scope=state.scopeEpoch, token=state.token;
     await api('tools/knowledge.read/check?project_id='+state.project,{

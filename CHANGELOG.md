@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-08 — Kết nối MCP local theo dự án
+
+- Thêm client Streamable HTTP và giao diện owner đọc danh mục, thử một tool chỉ đọc có tên,
+  schema và tham số đã duyệt. Dùng quyền project hiện có và xử lý trạng thái chưa cấu hình.
+
 ## 2026-12-07 — Tool Registry và kiểm tra Knowledge
 
 - Thêm danh mục công cụ nội bộ, thao tác kiểm tra `knowledge.read` và biên nhận theo dự án.

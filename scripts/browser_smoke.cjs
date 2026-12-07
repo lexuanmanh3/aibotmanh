@@ -13,7 +13,7 @@ const browserCandidates=process.platform==='win32'
   :['/usr/bin/chromium','/usr/bin/chromium-browser','/usr/bin/google-chrome','/usr/bin/microsoft-edge'];
 const browserPath=process.env.AIBOTMANH_TEST_BROWSER||browserCandidates.find(p=>fs.existsSync(p));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-let server,browser,socket,modelServer,modelCount=0,failModel=false;
+let server,browser,socket,modelServer,mcpServer,modelCount=0,failModel=false;
 const openClawFixture=process.env.AIBOTMANH_OPENCLAW_SMOKE==='1';
 const checks=[];
 const token=crypto.randomBytes(32).toString('base64url');
@@ -41,9 +41,31 @@ async function main(){
       sheetEvidence?.[0]?.rows?.[1]?.cells?.[0]==='https://example.com/sheets-browser-fixture'?'SEO SHEETS MODEL FIXTURE: ưu tiên rà internal link':text;
     res.end(JSON.stringify({choices:[{message:{content}}],usage:{prompt_tokens:10,completion_tokens:10}}));}});});
   const modelPort=await listen(modelServer);
+  const mcpToken=crypto.randomBytes(24).toString('hex'), mcpProtocol='2025-11-25';
+  const mcpTool='read_fixture_summary', mcpSchema={type:'object'};
+  const mcpText='MCP BROWSER FIXTURE <img src=x onerror="window.mcpXss=true">';
+  let mcpCalls=0;
+  mcpServer=http.createServer(async(req,res)=>{
+    if(req.method!=='POST'||req.url!=='/mcp'||req.headers.authorization!=='Bearer '+mcpToken){
+      res.writeHead(403).end();return;
+    }
+    const chunks=[];
+    for await(const chunk of req)chunks.push(chunk);
+    const message=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if(message.method==='notifications/initialized'){res.writeHead(202).end();return;}
+    let result;
+    if(message.method==='initialize')result={protocolVersion:mcpProtocol,capabilities:{tools:{}},serverInfo:{name:'browser-fixture'}};
+    else if(message.method==='tools/list')result={tools:[{name:mcpTool,inputSchema:mcpSchema,annotations:{readOnlyHint:true}}]};
+    else if(message.method==='tools/call'&&message.params.name===mcpTool&&message.params.arguments.project==='VIMICRO-fixture'){
+      mcpCalls++;
+      result={content:[{type:'text',text:mcpText}]};
+    }else{res.writeHead(400).end();return;}
+    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:message.id,result}));
+  });
+  const mcpPort=await listen(mcpServer);
   const probe=http.createServer();const port=await listen(probe);await new Promise(resolve=>probe.close(resolve));
   const base='http://127.0.0.1:'+port;
-  const env={...process.env};for(const key of Object.keys(env))if(/^(LLM_|OPENAI_|VILAO_API_KEY$|CODING_GITHUB_TOKEN$|AIBOTMANH_(OAUTH_|GOOGLE_|CHATGPT_OAUTH_|OPENAI_|GEMINI_|VILAO_|BRIDGE_))/.test(key))delete env[key];
+  const env={...process.env};for(const key of Object.keys(env))if(/^(LLM_|OPENAI_|VILAO_API_KEY$|CODING_GITHUB_TOKEN$|AIBOTMANH_(OAUTH_|GOOGLE_|CHATGPT_OAUTH_|OPENAI_|GEMINI_|VILAO_|BRIDGE_|MCP_))/.test(key))delete env[key];
   if(!openClawFixture)for(const key of Object.keys(env))if(key.startsWith('OPENCLAW_'))delete env[key];
   Object.assign(env,{APP_TOKEN:token,DB_PATH:path.join(temp,'browser.db'),LLM_PROVIDER:'openai-compatible',LLM_BASE_URL:'http://127.0.0.1:'+modelPort+'/v1',LLM_MODEL:'explicit-browser-test-fixture'});
   delete env.AIBOTMANH_DATABASE_URL;
@@ -51,7 +73,10 @@ async function main(){
     AIBOTMANH_PROVIDER_VAULT_KEY:crypto.randomBytes(32).toString('base64url'),AIBOTMANH_RUN_MODE:'local-test',
     AIBOTMANH_INSTANCE_ID:crypto.randomBytes(16).toString('hex'),
     AIBOTMANH_GOOGLE_CLIENT_ID:'BROWSER-TEST-FIXTURE.apps.googleusercontent.com',
-    AIBOTMANH_SHEETS_CREDENTIALS_FILE:path.join(temp,'sheets-fixture-only')});
+    AIBOTMANH_SHEETS_CREDENTIALS_FILE:path.join(temp,'sheets-fixture-only'),
+    AIBOTMANH_MCP_PROJECT_ID:'1',AIBOTMANH_MCP_URL:'http://127.0.0.1:'+mcpPort+'/mcp',AIBOTMANH_MCP_TOKEN:mcpToken,
+    AIBOTMANH_MCP_READ_TOOL:mcpTool,AIBOTMANH_MCP_READ_ARGS:JSON.stringify({project:'VIMICRO-fixture'}),
+    AIBOTMANH_MCP_READ_SCHEMA_SHA256:crypto.createHash('sha256').update(JSON.stringify(mcpSchema)).digest('hex')});
   const sheetsFixtureServer=`
 import json
 import sys
@@ -275,10 +300,24 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
   await selectProject(project);
   await waitDOM(`document.getElementById('tools-admin').dataset.project===${JSON.stringify(String(project))}&&
     document.getElementById('knowledge-tool-result').textContent.includes('Chưa chạy')`,'tools reload on project change');
+  await waitDOM(`document.getElementById('mcp-status').textContent.includes('Bật quyền')`,'MCP defaults to disabled');
+  check('MCP catalog remains unavailable until owner enables its project permission',await evaluate(`document.getElementById('read-mcp-catalog').disabled`));
+  await click('[data-tool-id="mcp.read"] button');
+  await waitDOM(`!document.getElementById('read-mcp-catalog').disabled`,'MCP project permission active');
+  await click('#read-mcp-catalog');
+  await waitDOM(`document.getElementById('mcp-catalog').textContent.includes('read_fixture_summary')&&
+    !document.getElementById('check-mcp-tool').disabled`,'MCP catalog from loopback server');
+  await click('#check-mcp-tool');
+  await waitDOM(`document.getElementById('mcp-output').textContent.includes('MCP BROWSER FIXTURE')`,'MCP tool result');
+  check('owner calls the approved MCP fixture once and its output renders as text',mcpCalls===1&&await evaluate(`
+    !document.getElementById('mcp-output').querySelector('img')&&!window.mcpXss`));
   await selectProject(newProject);
   await waitDOM(`document.getElementById('tools-admin').dataset.project===${JSON.stringify(String(newProject))}&&
     document.getElementById('knowledge-tool-result').textContent.includes('1 tài liệu')`,'scoped tool receipt restored');
   check('tool check receipt stays with the selected project',true);
+  await waitDOM(`document.getElementById('mcp-status').textContent.includes('Chưa cấu hình')`,'MCP is not assigned to other project');
+  check('switching project clears MCP result and blocks the unconfigured project',await evaluate(`
+    document.getElementById('mcp-output').hidden&&document.getElementById('read-mcp-catalog').disabled`));
   if(openClawFixture){
     const gatewayUrl=env.OPENCLAW_GATEWAY_URL;
     await click('[data-view="settings"]');
@@ -384,7 +423,7 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
     })).status===403);
   check('reader cannot manage the project tool registry',await evaluate("document.getElementById('tools-admin').hidden"));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
-  const scope='Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state, Google Sheets and coding submission use test fixtures.'+
+  const scope='Actual installed browser/Uvicorn with isolated databases. Models, OAuth, Google Sheets, MCP and coding submission use test fixtures.'+
     (openClawFixture?' Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.':'');
   const report={timestamp_utc:new Date().toISOString(),scope,browser:path.basename(browserPath),passed:checks.length,checks};
   const reportName=openClawFixture?'openclaw-o03-browser.json':'browser-smoke.json';
@@ -395,6 +434,7 @@ async function cleanup(){
   if(browser&&browser.exitCode===null){await Promise.race([new Promise(resolve=>browser.once('exit',resolve)),delay(3000)]);if(browser.exitCode===null)browser.kill();}
   if(server&&server.exitCode===null){server.kill();await Promise.race([new Promise(resolve=>server.once('exit',resolve)),delay(3000)]);}
   if(modelServer)await new Promise(resolve=>modelServer.close(resolve));
+  if(mcpServer)await new Promise(resolve=>mcpServer.close(resolve));
   const resolved=path.resolve(temp);if(!resolved.startsWith(path.resolve(dataRoot)+path.sep))throw Error('Unsafe cleanup path rejected');
   try{fs.rmSync(resolved,{recursive:true,force:true,maxRetries:20,retryDelay:100});}catch{console.error('Test temp directory retained for manual cleanup; no private production data was used.');}
 }

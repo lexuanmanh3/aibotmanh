@@ -22,6 +22,7 @@ METADATA = {
     'external.publish': ('Xuất bản ra ngoài', 'Xuất bản', 'ghi vào dịch vụ ngoài'),
     'knowledge.ingest': ('Thêm tài liệu', 'Knowledge', 'ghi tài liệu dự án'),
     KNOWLEDGE_READ: ('Tìm Knowledge đã xác nhận', 'Knowledge', 'đọc tài liệu của dự án'),
+    'mcp.read': ('Đọc công cụ qua MCP', 'Kết nối', 'gọi server loopback dành riêng cho dự án'),
 }
 
 

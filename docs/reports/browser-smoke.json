@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-07T15:13:29.313Z",
-  "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state, Google Sheets and coding submission use test fixtures.",
+  "timestamp_utc": "2026-12-07T18:24:36.765Z",
+  "scope": "Actual installed browser/Uvicorn with isolated databases. Models, OAuth, Google Sheets, MCP and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 55,
+  "passed": 58,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -51,7 +51,10 @@
     "AI connection page opens the existing OpenClaw settings",
     "OpenClaw inventory needs a bound agent and suitable token",
     "owner checks the native Knowledge tool against confirmed fixture evidence",
+    "MCP catalog remains unavailable until owner enables its project permission",
+    "owner calls the approved MCP fixture once and its output renders as text",
     "tool check receipt stays with the selected project",
+    "switching project clears MCP result and blocks the unconfigured project",
     "reader sees one project and owner actions disabled",
     "reader cannot start workflows or change bridge controls",
     "reader cannot manage or select Google Sheet sources",

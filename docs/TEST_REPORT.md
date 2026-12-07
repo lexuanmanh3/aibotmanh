@@ -1,5 +1,16 @@
 # Báo cáo kiểm thử AIBotManh
 
+## T02 — MCP local theo dự án (2026-12-08)
+
+- Fixture HTTP loopback kiểm `initialize`, JSON/SSE, phiên, đọc danh mục và gọi tool chỉ đọc đã
+  ghim. Ca từ chối bao gồm reader, project khác, quyền mặc định tắt, redirect, hết hạn chờ, schema
+  đổi, thu hồi quyền trong lúc đọc danh mục và dữ liệu chứa token/mã phiên.
+- Mac/Python 3.14 đạt **238/239 hồi quy**, một ca bỏ qua vì thiếu PostgreSQL fixture. **36 HTTP
+  smoke** và **58 Chrome** đạt. Chrome đi từ cấp quyền dự án tới đọc danh mục và nhận kết quả MCP
+  qua server fixture, kiểm text không render HTML và chuyển dự án loại kết quả cũ.
+- Reviewer kiểm độc lập 15 ca tập trung và các trường hợp wire SSE. Kiểm cú pháp JavaScript,
+  `pip check`, quét repository và whitespace đạt. Chưa chứng minh kết nối MCP với tài khoản thật.
+
 ## T01 — Tool Registry và phép kiểm Knowledge (2026-12-07)
 
 - Hồi quy API chạy adapter Knowledge thật trên tài liệu SQLite fixture đã xác nhận. Kiểm kết quả

@@ -1,5 +1,13 @@
 # Rà soát độc lập trong phát triển
 
+## T02 — MCP Streamable HTTP
+
+Reviewer độc lập kiểm lifecycle, timeout, quyền, giới hạn parser và lọc dữ liệu có chứa mã phiên.
+Gateway loopback phải được khai báo trong môi trường tiến trình và gắn riêng với project. Request
+không nhận URL, tên tool hay tham số từ browser. `tools/call` chỉ chạy khi đúng schema đã ghim,
+danh mục đủ trong trang đầu và server khai báo chỉ đọc. Xử lý phản hồi SSE mở đầu rỗng đã được
+sửa và chạy fixture. Chưa phát hiện P0/P1 trong lát cắt này. [Cấu hình và giới hạn](DATA_API.md#mcp-streamable-http-theo-dự-án)
+
 ## T01 — Tool Registry nội bộ
 
 Reviewer kiểm endpoint owner, project scope, permission hiện có, allowlist agent và biên nhận.

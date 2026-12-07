@@ -93,6 +93,48 @@ SQLite v15 nâng bổ sung bảng và index khi ứng dụng khởi động. Pre
 nhận workspace v15 có đủ bảng lõi. Trước khi nâng workspace thật, sao lưu và kiểm bản sao.
 PostgreSQL có đường nâng bổ sung từ v14 và v15. [Báo cáo và giới hạn](TEST_REPORT.md)
 
+## MCP Streamable HTTP theo dự án
+
+Client ghim giao thức `2025-11-25`. Mỗi thao tác mở một phiên ngắn, thương lượng capability Tools,
+đọc một trang danh mục và đóng phiên nếu server cấp ID. Phản hồi JSON và SSE LF/CRLF được đọc
+theo hạn thời gian và kích thước. Khi mất kết nối, client kết thúc lượt hiện tại.
+[Transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) ·
+[Lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+
+| Endpoint | Hành vi dành cho owner, theo `project_id` |
+|---|---|
+| `GET /api/mcp/settings` | Đọc trạng thái cấu hình, quyền, pause và tên tool đã chọn |
+| `POST /api/mcp/catalog` | Đọc tối đa 80 tên tool trong trang đầu, cờ chỉ đọc và SHA-256 schema |
+| `POST /api/mcp/check` | Chạy thử một tool văn bản với tên, schema và tham số đã duyệt trong cấu hình server |
+
+Hai thao tác POST nhận object JSON rỗng `{}`. API kiểm quyền dự án trước khi kết nối, kiểm lại
+trước khi gọi tool và kiểm trước khi trả kết quả. Kết quả chỉ dùng để hiển thị text trong phiên
+dashboard. Hạn thời gian là 8 giây. Mỗi phản hồi MCP tối đa 128 KiB và kết quả văn bản tối đa
+16.000 byte. Danh mục còn trang chưa đọc sẽ không được dùng để chạy thử tool.
+
+### Cấu hình server local
+
+Cài đặt này dành cho một server loopback đã được owner kiểm duyệt. Khai báo các biến sau trong
+môi trường tiến trình API, sau đó mở **Cài đặt → Công cụ của dự án → Kết nối MCP**.
+
+| Biến | Ý nghĩa |
+|---|---|
+| `AIBOTMANH_MCP_PROJECT_ID` | ID dự án được phép dùng kết nối |
+| `AIBOTMANH_MCP_URL` | URL cố định như `http://127.0.0.1:9001/mcp`, dùng port tường minh và đường dẫn không có query |
+| `AIBOTMANH_MCP_TOKEN` | Token bearer riêng cho server, nếu server yêu cầu |
+| `AIBOTMANH_MCP_READ_TOOL` | Tên chính xác của tool chỉ đọc đã xem xét |
+| `AIBOTMANH_MCP_READ_SCHEMA_SHA256` | SHA-256 schema đầu vào của tool đã duyệt, hiển thị trong danh mục |
+| `AIBOTMANH_MCP_READ_ARGS` | Object JSON tham số đã duyệt theo phạm vi dữ liệu dự án. Mặc định `{}` |
+
+1. Kết nối server tương thích và cấu hình `PROJECT_ID`, `URL` cùng token riêng nếu cần.
+2. Bật quyền **Đọc công cụ qua MCP** rồi bấm **Đọc danh mục MCP**. Quyền mặc định tắt.
+3. Đối chiếu hành vi của tool và schema, ghim tên, SHA-256 và tham số. Sau khi API nhận cấu hình
+   mới, đọc lại danh mục rồi bấm **Chạy thử tool MCP đã duyệt**.
+
+Cờ chỉ đọc và mã băm xác nhận metadata do MCP server cung cấp. Việc duyệt hành vi thật vẫn cần
+kiểm tra server và tool. Giai đoạn này chạy theo thao tác owner. Mở quyền cho agent, server đám
+mây và lịch sử chạy tool là các cổng còn mở. [MCP Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+
 ## Schema đích PostgreSQL (thiết kế P1–P3)
 
 Đây là data dictionary để viết migration sau, **không phải SQL đã chạy**. Khóa đối tượng mới dùng UUID; thời gian TIMESTAMPTZ UTC. Mỗi bảng thuộc project có `project_id NOT NULL`, unique `(project_id,id)`, và composite FK tới parent cùng project để chặn liên kết chéo. Global catalog chỉ chứa definition không private; project binding/capability tách riêng.
