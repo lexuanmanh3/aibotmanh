@@ -1,5 +1,11 @@
 # Changelog — AIBotManh
 
+## 2026-12-08 — Cấu hình AI và tích hợp trên LaunchAgent
+
+- Dùng lại khóa kho provider của launcher, kiểm cấu hình model theo dự án trong System Auditor,
+  hỗ trợ tham chiếu file Sheets và token Gateway riêng trong Keychain.
+- Thêm công cụ MCP chỉ đọc bản xem trước của một nguồn Sheets đã ghim theo dự án.
+
 ## 2026-12-08 — Kết nối MCP local theo dự án
 
 - Thêm client Streamable HTTP và giao diện owner đọc danh mục, thử một tool chỉ đọc có tên,

@@ -1,5 +1,14 @@
 # Tiến độ AIBotManh
 
+## Issue #7 — Khôi phục AI và chuẩn bị MCP Google Sheets (2026-12-08)
+
+- LaunchAgent dùng lại kho khóa riêng bên cạnh SQLite. VIMICRO đã xác minh catalog và một
+  lượt inference Vilao trong giới hạn dự án, System Auditor trả `ok` với cấu hình AI đã lưu.
+- MCP nội bộ ghim một nguồn Google Sheets theo project và dùng adapter chỉ đọc hiện có. Lượt
+  Uvicorn qua socket thật dùng dữ liệu Sheets fixture. Nghiệm thu workbook thật đang chờ tài
+  khoản dịch vụ có quyền Người xem. OpenClaw có đường nạp token riêng từ Keychain cho loopback.
+  Gateway vẫn chưa bật. [Báo cáo](docs/TEST_REPORT.md) · [Issue #7](https://github.com/lexuanmanh3/aibotmanh/issues/7)
+
 ## T02 — MCP Streamable HTTP cho server local (2026-12-08)
 
 - Tích hợp client MCP theo project, quyền owner và phiên bản `2025-11-25`. Dashboard đọc danh

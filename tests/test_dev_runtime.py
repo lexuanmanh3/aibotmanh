@@ -1,6 +1,7 @@
 """Local API launch preflight and Keychain boundaries, without host changes."""
 
 from contextlib import closing
+import os
 from pathlib import Path
 import plistlib
 import sqlite3
@@ -9,6 +10,10 @@ import unittest
 from unittest.mock import patch
 
 from aibotmanh.dev_control_state import ControlError
+from aibotmanh.google_sheets import CREDENTIAL_FILE
+from aibotmanh.local_test import local_provider_vault_key
+from aibotmanh.mcp_local import SOURCE_ENV
+from aibotmanh.oauth_vault import PROVIDER_VAULT_KEY, Vault
 from aibotmanh.storage import SCHEMA_VERSION, connect, initialize
 from scripts.backup_database import backup
 from scripts import dev_runtime
@@ -77,3 +82,59 @@ class DevelopmentRuntimeTests(unittest.TestCase):
             environment = dev_runtime.runtime_environment(Path('/tmp/workspace-fixture.db'), 8000)
         self.assertEqual(environment['APP_TOKEN'], owner)
         self.assertNotIn('CODING_GITHUB_TOKEN', environment)
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX launch account and file permissions')
+    def test_reuses_launcher_vault_and_never_replaces_missing_or_unsafe_key(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True), \
+                patch.object(dev_runtime, 'api_owner_token', return_value='owner-fixture-' + 'x' * 36), \
+                patch.object(dev_runtime, 'keychain_token', side_effect=ControlError('no optional token')):
+            database = Path(folder) / 'workspace.db'
+            key_path = database.with_suffix('.db.provider-vault.key')
+            self.assertNotIn(PROVIDER_VAULT_KEY, dev_runtime.runtime_environment(database, 8000))
+            self.assertFalse(key_path.exists())
+            original = local_provider_vault_key(database)
+            with patch.dict(os.environ, {PROVIDER_VAULT_KEY: original}):
+                vault = Vault(provider_keys=True)
+                aad = vault.aad('fixture', 1, 'vilao_key', 'selected')
+                encrypted = vault.seal({'test': 'existing credential fixture'}, aad)
+            with patch.dict(os.environ, dev_runtime.runtime_environment(database, 8000)):
+                self.assertEqual(Vault(provider_keys=True).open(encrypted, aad)['test'], 'existing credential fixture')
+            key_path.chmod(0o644)
+            self.assertNotIn(PROVIDER_VAULT_KEY, dev_runtime.runtime_environment(database, 8000))
+            self.assertEqual(key_path.read_text(), original)
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX launch account and file permissions')
+    def test_sheets_keychain_reference_resolves_only_to_owner_private_file(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True), \
+                patch.object(dev_runtime, 'api_owner_token', return_value='owner-fixture-' + 'x' * 36):
+            database = Path(folder) / 'workspace.db'
+            credential = Path(folder) / 'google-sheets.json'
+            credential.write_text('{}', encoding='utf-8')
+            credential.chmod(0o600)
+            link = credential.with_name('link.json')
+            link.symlink_to(credential)
+            source = '1:' + 'a' * 32
+            with patch.object(dev_runtime, 'keychain_token', side_effect=['', str(credential), source, '']) as keychain:
+                environment = dev_runtime.runtime_environment(database, 8000)
+                self.assertIn('com.aibotmanh.local-api.sheets-file.8000', [call.args[0] for call in keychain.call_args_list])
+                self.assertEqual(environment[CREDENTIAL_FILE], str(credential.resolve()))
+                self.assertEqual(environment[SOURCE_ENV], source)
+            for rejected in (link, credential):
+                if rejected == credential:
+                    credential.chmod(0o644)
+                with patch.object(dev_runtime, 'keychain_token', side_effect=['', str(rejected), '']):
+                    self.assertNotIn(CREDENTIAL_FILE, dev_runtime.runtime_environment(database, 8000))
+
+    def test_gateway_keychain_credential_is_separate_and_bound_to_default_loopback(self):
+        owner = 'owner-fixture-' + 'x' * 36
+        token = 'gateway-fixture-' + 'o' * 32
+        database = Path('/tmp/workspace-fixture.db')
+        with patch.dict(os.environ, {}, clear=True), patch.object(dev_runtime, 'api_owner_token', return_value=owner):
+            for candidate, accepted in ((token, True), (owner, False)):
+                with patch.object(dev_runtime, 'keychain_token', side_effect=['', '', candidate]) as keychain:
+                    environment = dev_runtime.runtime_environment(database, 8000)
+                self.assertEqual('OPENCLAW_GATEWAY_TOKEN' in environment, accepted)
+                keychain.assert_called_with('com.aibotmanh.local-api.openclaw.8000')
+            with patch.dict(os.environ, {'OPENCLAW_GATEWAY_URL': 'ws://127.0.0.1:9999'}), \
+                    patch.object(dev_runtime, 'keychain_token', return_value=token):
+                self.assertNotIn('OPENCLAW_GATEWAY_TOKEN', dev_runtime.runtime_environment(database, 8000))

@@ -11,7 +11,7 @@ từ `docs.openclaw.ai` và npm registry trong phiên 2026-12-05. Nghiên cứu 
 |---|---|---|
 | npm package | `openclaw@2026.12.2` (latest tại thời điểm kiểm tra) | registry.npmjs.org/openclaw |
 | Repository | `https://github.com/openclaw/openclaw.git`, MIT | npm manifest |
-| Integrity dist | `sha512-+XmyPxA8GjIZvSwkkYpTdhmAtUjY0Ho1eTNcj5aAO9ZF37HTmLUGwaz9hmWY4pjaxVwNwkjtdUMHq/ztbjuajw==` (ghi đúng giá trị npm trả về khi cài) | npm metadata |
+| Integrity dist | `sha512-+XmyPxA8GjIZvSwkkYpTdhmAtUjY0Ho1eTNcj5aAO9ZF37HTmLUGwaz3hmWY4pjaxVwNwkjtdUMHq/ztbjuajw==` | npm metadata và [release v2026.12.2](https://github.com/openclaw/openclaw/releases/tag/v2026.12.2) |
 | Node engine | `>=24.16.0 <25 \|\| >=26.1.0` — máy hiện tại có Node 24.19.0 → đạt | npm manifest |
 | Pin review trước | commit `0ebe4149…`, manifest 2026.11.11, MIT (R01) | upstream-review.json |
 | Docker image | `ghcr.io/openclaw/openclaw:<version>` hoặc Docker Hub `openclaw/openclaw`; có tag version cụ thể (vd `2026.9.3`), `slim`, `browser`; **cần pin tag version, không dùng `latest`** | docs.openclaw.ai/install/docker |

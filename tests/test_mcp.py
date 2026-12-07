@@ -12,10 +12,14 @@ import time
 import unittest
 from unittest.mock import patch
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from aibotmanh.api import create_app
+from aibotmanh.google_sheets import CREDENTIAL_FILE
 from aibotmanh.mcp import PROTOCOL
+from aibotmanh.mcp_local import NAME as SHEETS_TOOL, SOURCE_ENV, mount
+from aibotmanh.storage import connect, initialize
 
 
 TOOL = 'read_project_summary'
@@ -24,6 +28,61 @@ SCHEMA_HASH = hashlib.sha256(json.dumps(SCHEMA, sort_keys=True, separators=(',',
 OWNER = 'owner-only-mcp-fixture-credential'
 TOKEN = 'mcp-server-fixture-only-credential'
 SESSION = 'fixture-session-should-not-be-visible'
+
+
+class NativeMCPTests(unittest.TestCase):
+    def test_sheets_tool_reads_only_the_pinned_source_and_rechecks_permission_and_scope(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        database = folder / 'native.sqlite3'
+        initialize(database)
+        selected = 'a' * 32
+        with connect(database) as db:
+            db.execute("INSERT INTO projects(id,name,description) VALUES(2,'Other project fixture','')")
+            for project_id, source_id in ((1, selected), (2, 'b' * 32)):
+                db.execute('''INSERT INTO google_sheet_sources(id,project_id,label,workbook,gid,cell_range)
+                           VALUES(?,?,?,'sheet_fixture_workbook',0,'A1:B8')''', (source_id, project_id, 'SEO fixture'))
+        self.enterContext(patch.dict(os.environ, {'AIBOTMANH_MCP_PROJECT_ID': '',
+                                                  CREDENTIAL_FILE: '/fixture-only.json', SOURCE_ENV: '1:' + selected}))
+        app = FastAPI()
+        configure = mount(app, database, 8765)
+        profile = configure(1)
+        self.assertIsNone(configure(2))
+        client = self.enterContext(TestClient(app, base_url='http://127.0.0.1:8765', client=('127.0.0.1', 40000)))
+        client.headers.update({'Authorization': 'Bearer ' + profile.token, 'MCP-Protocol-Version': PROTOCOL,
+                               'Accept': 'application/json, text/event-stream'})
+
+        def rpc(method, params=None, path=None, headers=None):
+            return client.post(path or profile.path, headers=headers,
+                               json={'jsonrpc': '2.0', 'method': method, 'params': params or {}, 'id': 1})
+
+        self.assertEqual(rpc('initialize', {'protocolVersion': PROTOCOL}).json()['result']['protocolVersion'], PROTOCOL)
+        self.assertEqual(rpc('tools/list', headers={'Origin': 'https://other.example'}).status_code, 403)
+        self.assertEqual(rpc('tools/list', path=profile.path.rsplit('/', 1)[0] + '/2').status_code, 401)
+        self.assertEqual(rpc('tools/list', headers={'Host': 'other.example'}).status_code, 403)
+        self.assertEqual(rpc('tools/list', headers={'Authorization': 'Bearer ' + OWNER}).status_code, 401)
+        self.assertEqual(rpc('tools/list').status_code, 403)
+        with connect(database) as db:
+            db.execute("INSERT INTO project_tool_permissions(project_id,tool,enabled) VALUES(1,'mcp.read',1)")
+        self.assertEqual(rpc('tools/list').json()['result']['tools'][0]['name'], SHEETS_TOOL)
+        call = {'name': SHEETS_TOOL, 'arguments': {}}
+        fixture = {'label': 'SEO fixture', 'cell_range': 'A1:B8', 'read_at': 123, 'row_count': 6,
+                   'url': 'workbook identity omitted', 'rows': [{'row': 1, 'cells': ['Title', 'SEO ghi chú']}]}
+        with patch('aibotmanh.google_sheets.read_context', return_value=[fixture]) as read:
+            response = rpc('tools/call', call)
+            self.assertEqual(read.call_args.args[0][0]['id'], selected)
+        self.assertEqual(response.status_code, 200)
+        rendered = json.loads(response.json()['result']['content'][0]['text'])
+        self.assertEqual(rendered['rows'], fixture['rows'])
+        self.assertTrue(rendered['truncated'])
+        self.assertNotIn('workbook identity omitted', response.text)
+        self.assertIn('error', rpc('tools/call', {**call, 'arguments': {'project_id': 2}}).json())
+        with connect(database) as db:
+            db.execute('INSERT INTO project_controls(project_id,paused) VALUES(1,1)')
+        self.assertEqual(rpc('tools/call', call).status_code, 409)
+        with connect(database) as db:
+            db.execute('DELETE FROM project_controls WHERE project_id=1')
+            db.execute('DELETE FROM google_sheet_sources WHERE id=?', (selected,))
+        self.assertEqual(rpc('tools/call', call).status_code, 404)
 
 
 class MCPHandler(BaseHTTPRequestHandler):

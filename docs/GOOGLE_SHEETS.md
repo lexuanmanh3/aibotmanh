@@ -20,9 +20,18 @@ giá trị ô vào ngữ cảnh của model đang dùng cho dự án, rồi lưu
 
    Với API chạy trên VPS, cung cấp biến môi trường trên cho tiến trình API qua cấu hình dịch vụ.
    Adapter yêu cầu scope `spreadsheets.readonly`. [Phạm vi Google Sheets API](https://developers.google.com/workspace/sheets/api/scopes)
+
+   Với LaunchAgent API trên Mac, mục Keychain `com.aibotmanh.local-api.sheets-file.8000` lưu **đường
+   dẫn tuyệt đối** của file JSON ngoài repo. File phải thuộc tài khoản chạy API và chỉ tài khoản
+   đó đọc được. Dùng tên mục có hậu tố theo cổng API, rồi khởi động lại LaunchAgent API.
 3. Trong **AI Chat → Nguồn Google Sheets của dự án**, nhập tên nguồn, link của tab có `gid`
    và vùng có cả tiêu đề cột nếu vùng dùng hàng tiêu đề. Bấm **Thêm nguồn**, rồi **Xem trước**
    để xác nhận đúng dữ liệu và quyền đọc. Có thể thêm nhiều tab và nhiều vùng.
+
+Để dùng cùng nguồn qua MCP, lấy `id` từ API `GET /api/google-sheets/sources?project_id=…` bằng
+quyền owner. Mục Keychain `com.aibotmanh.local-api.sheets-mcp.8000` nhận `<project_id>:<source_id>`.
+Khởi động lại API, bật **Đọc công cụ qua MCP** và chạy thử `google_sheets_read`. Kết quả là tối đa
+năm dòng xem trước, giới hạn 14 KB, kèm cờ `truncated` nếu còn dòng. Thao tác không gửi ô vào AI Chat.
 
 ## Lên kế hoạch SEO
 

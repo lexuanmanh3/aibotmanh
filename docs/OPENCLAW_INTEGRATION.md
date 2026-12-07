@@ -18,6 +18,8 @@ sử Chat, Memory, Knowledge đã xác nhận, hàng đợi, phê duyệt và s�
    `[::1]` với cổng tường minh, không theo proxy hay redirect. Token Gateway chuyên dụng dài tối
    thiểu 24 ký tự, khác owner token, khóa provider và credential GitHub. Token runtime chỉ được gửi
    đến URL khớp với môi trường. Tùy chọn `OPENCLAW_TIMEOUT_SECONDS` nhận 1–180 giây, mặc định 60.
+   LaunchAgent API có thể đọc mục Keychain `com.aibotmanh.local-api.openclaw.8000`, với hậu tố là
+   cổng API. Mục này chỉ áp dụng cho Gateway mặc định `ws://127.0.0.1:18789`.
 3. Vào **Cài đặt → OpenClaw Gateway** ở dự án. Kiểm tra kết nối bằng token môi trường hoặc token
    nhập một lần. Ô mật khẩu được xóa khi gửi. API không lưu hoặc trả giá trị đã nhập.
 4. Nhập ID agent, model dạng `provider/model`, giới hạn token và đánh dấu xác nhận cấu hình văn

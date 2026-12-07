@@ -57,6 +57,8 @@ class GoogleSheetsTests(unittest.TestCase):
                                                      serialization.NoEncryption()).decode(),
             'token_uri': 'https://ignored.invalid/token',
         }), encoding='utf-8')
+        if os.name == 'posix':
+            credential_file.chmod(0o600)
         os.environ[google_sheets.CREDENTIAL_FILE] = str(credential_file)
         seen = []
 

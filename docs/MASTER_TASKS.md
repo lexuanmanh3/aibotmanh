@@ -114,7 +114,7 @@ nhận một lần dispatch từ controller đã được duyệt. Local Bridge 
 | O03 — danh mục | PARTIAL. WebSocket fixture kiểm đọc Tools lõi và metadata Skills gắn agent | Chạy lại browser smoke với OpenClaw đã review cùng cấu hình Gateway chuyên dụng |
 | T01 — Tool Management | PARTIAL. Danh mục nội bộ dùng quyền dự án, agent registry và phép chạy thử `knowledge.read` có biên nhận | Tiếp tục kiểm chuẩn giao diện schema, tool connector, quyền gán theo agent và giới hạn thực thi ngoài runtime |
 | L02 — Skills | Skill quản lý riêng cho Coding đã có. Registry nghiệp vụ và Skill Creator trong ứng dụng NOT_STARTED | Version, nguồn, dependency và eval trước kích hoạt |
-| T02 — MCP | PARTIAL. Client loopback theo dự án đã kiểm bắt tay, đọc danh mục và thử một tool chỉ đọc được ghim schema bằng fixture | Nghiệm thu server và tool cụ thể được owner duyệt. Sau đó mở lịch sử, gán tool cho agent và connector đám mây theo quyền |
+| T02 — MCP | PARTIAL. Client loopback đã kiểm catalog/call. Tool Google Sheets đã kiểm qua socket Uvicorn với dữ liệu fixture | Nghiệm thu workbook SEO cần tài khoản dịch vụ có quyền Người xem. Sau đó mở lịch sử và gán tool cho agent theo quyền |
 | O05 — Điều phối | PARTIAL. Đã có queue, retry, workflow theo quy tắc. Issue #4 đã dành cho Codex | Hoàn thiện Agent Management, quyền Tools/Skills và luồng DAG có giới hạn rồi nghiệm thu liên mô-đun |
 | Learning, nghiệp vụ và vận hành | PARTIAL. Candidate Learning, VIMICRO crawl, nội dung nháp và backup fixture đã có | Review/rollback Learning, thử workflow nghiệp vụ theo dữ liệu được cấp, đo tải và nghiệm thu Docker/VPS theo môi trường |
 

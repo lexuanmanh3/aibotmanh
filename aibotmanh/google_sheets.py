@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import stat
 import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -117,6 +118,20 @@ def select_sources(db, project_id, source_ids):
     return sources
 
 
+def open_credential_file(path):
+    if os.name != 'posix':
+        return Path(path).open('rb')
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        entry = os.fstat(fd)
+        if not stat.S_ISREG(entry.st_mode) or entry.st_uid != os.getuid() or entry.st_mode & 0o077:
+            raise PermissionError('Sheets credential must be a private, owner-owned file')
+        return os.fdopen(fd, 'rb')
+    except Exception:
+        os.close(fd)
+        raise
+
+
 def _access_token():
     import jwt
 
@@ -124,7 +139,7 @@ def _access_token():
     if not path:
         raise HTTPException(503, 'Chưa cấu hình tài khoản Google Sheets chỉ đọc trên máy chủ.')
     try:
-        with Path(path).open('rb') as stream:
+        with open_credential_file(path) as stream:
             data = stream.read(24001)
         if len(data) > 24000:
             raise ValueError()

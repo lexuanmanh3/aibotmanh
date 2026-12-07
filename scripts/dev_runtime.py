@@ -1,6 +1,7 @@
 """Run the development API on macOS against an explicitly selected SQLite workspace."""
 
 import argparse
+from contextlib import suppress
 import getpass
 import hmac
 import json
@@ -14,12 +15,20 @@ import sqlite3
 import subprocess
 import sys
 
+from fastapi import HTTPException
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from aibotmanh.dev_control_state import ControlError
 from aibotmanh.dev_controller import APP_TOKEN_ENV, _local_api
-from aibotmanh.local_test import LaunchError, LaunchOptions, prepare_environment
+from aibotmanh.google_sheets import CREDENTIAL_FILE, open_credential_file
+from aibotmanh.local_test import LaunchError, LaunchOptions, local_provider_vault_key, prepare_environment
+from aibotmanh.mcp_local import SOURCE_ENV, source_profile
+from aibotmanh.oauth_vault import PROVIDER_VAULT_KEY
+from aibotmanh.openclaw import DEFAULT_URL as OPENCLAW_DEFAULT_URL, credential as gateway_credential
+from aibotmanh.providers import ConfigurationError
+from aibotmanh.sensitive import SECRET_NAMES, reject_secrets
 from aibotmanh.storage import SCHEMA_VERSION, connect
 from scripts.dev_controller import LABEL as CONTROLLER_LABEL, api_owner_service, api_owner_token, keychain_token
 
@@ -54,12 +63,34 @@ def runtime_environment(database, port):
         environment = prepare_environment(LaunchOptions(port=port, db_path=database), base={'APP_TOKEN': owner})
     except (ControlError, LaunchError):
         raise RuntimeOwnerKeyError('Token owner API trong Keychain còn thiếu hoặc sai định dạng.') from None
+    if os.name == 'posix' and not os.getenv(PROVIDER_VAULT_KEY):
+        with suppress(OSError, ValueError):
+            environment[PROVIDER_VAULT_KEY] = local_provider_vault_key(database, create=False)
     try:
         github = keychain_token(CONTROLLER_LABEL + '.github')
     except ControlError:
         github = ''
     if github != owner and re.fullmatch(r'(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{25,}', github):
         environment['CODING_GITHUB_TOKEN'] = github
+    if not os.getenv(CREDENTIAL_FILE):
+        with suppress(ControlError, OSError, ValueError):
+            path = Path(keychain_token(f'{LABEL}.sheets-file.{port}'))
+            if path.is_absolute():
+                resolved = path.resolve(strict=True)
+                if not resolved.is_relative_to(ROOT):
+                    with open_credential_file(path):
+                        environment[CREDENTIAL_FILE] = str(resolved)
+    if (CREDENTIAL_FILE in environment or os.getenv(CREDENTIAL_FILE)) and not os.getenv(SOURCE_ENV):
+        with suppress(ControlError):
+            source = keychain_token(f'{LABEL}.sheets-mcp.{port}')
+            if source_profile(source):
+                environment[SOURCE_ENV] = source
+    if not os.getenv('OPENCLAW_GATEWAY_TOKEN') and os.getenv('OPENCLAW_GATEWAY_URL', OPENCLAW_DEFAULT_URL) == OPENCLAW_DEFAULT_URL:
+        with suppress(ControlError, ConfigurationError, HTTPException):
+            token = keychain_token(f'{LABEL}.openclaw.{port}')
+            gateway_credential(OPENCLAW_DEFAULT_URL, override=token)
+            reject_secrets(token, configured=[environment.get(name, '') for name in SECRET_NAMES])
+            environment['OPENCLAW_GATEWAY_TOKEN'] = token
     return environment
 
 
@@ -144,7 +175,7 @@ def serve(database, port):
     # This service reads its owner and coding credentials from Keychain.
     os.environ.pop('CODING_GITHUB_TOKEN', None)
     os.environ.update(environment)
-    uvicorn.run(create_app(database), host='127.0.0.1', port=port, proxy_headers=False,
+    uvicorn.run(create_app(database, local_mcp_port=port), host='127.0.0.1', port=port, proxy_headers=False,
                 access_log=False, log_level='error', timeout_graceful_shutdown=3)
 
 

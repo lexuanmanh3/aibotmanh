@@ -37,7 +37,7 @@ from aibotmanh import openclaw
 from aibotmanh import openclaw_agents as openclaw_agent_admin
 from aibotmanh.providers import ConfigurationError, ProviderError, SAFE_PROVIDER_ERRORS
 from aibotmanh.schemas import Input, KnowledgeToolCheck, OpenClawAgentDelete, OpenClawAgentSpec, OpenClawAgentUpdate, OpenClawProbe, OpenClawSettings
-from aibotmanh import mcp
+from aibotmanh import mcp, mcp_local
 
 ROOT = Path(__file__).resolve().parents[1]
 Identity = Annotated[Principal, Depends(authenticate)]
@@ -47,7 +47,7 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=2**63-1)]
 
 
-def create_app(db_path: Path | PostgresTarget | None = None):
+def create_app(db_path: Path | PostgresTarget | None = None, *, local_mcp_port: int | None = None):
     settings = RuntimeSettings.from_env()
     path = database_from_env(ROOT) if db_path is None else db_path
     if not isinstance(path, PostgresTarget):
@@ -60,6 +60,7 @@ def create_app(db_path: Path | PostgresTarget | None = None):
         yield
 
     app = FastAPI(title="AIBotManh", version="1.2.0", lifespan=lifespan)
+    mcp_configuration = mcp_local.mount(app, path, local_mcp_port) if local_mcp_port is not None else mcp.configuration
     app.state.db_path = path
     from aibotmanh.ai_connections import OAuthCallbackLogGuard, router as ai_router
     app.include_router(ai_router)
@@ -766,19 +767,19 @@ def create_app(db_path: Path | PostgresTarget | None = None):
         owner_only(principal)
         with connect(path, read_only=True) as connection:
             project_exists(connection, project_id)
-            return mcp.status(connection, project_id)
+            return mcp.status(connection, project_id, configure=mcp_configuration)
 
     @app.post('/api/mcp/catalog')
     def mcp_catalog(project_id: ProjectId, principal: Identity, _: Input):
         authorize(principal, project_id, write=True)
         owner_only(principal)
-        return mcp.action(path, project_id)
+        return mcp.action(path, project_id, configure=mcp_configuration)
 
     @app.post('/api/mcp/check')
     def mcp_check(project_id: ProjectId, principal: Identity, _: Input):
         authorize(principal, project_id, write=True)
         owner_only(principal)
-        return mcp.action(path, project_id, execute=True)
+        return mcp.action(path, project_id, execute=True, configure=mcp_configuration)
 
     @app.get('/api/tools/checks')
     def tool_checks(project_id: ProjectId, principal: Identity, limit: Limit = 20):

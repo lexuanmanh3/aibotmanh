@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import secrets
 import tempfile
 import subprocess
 import sys
@@ -9,7 +10,9 @@ import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from aibotmanh.ai_connections import Selection, save_selection
 from aibotmanh.api import create_app
+from aibotmanh.oauth_vault import PROVIDER_VAULT_KEY
 from aibotmanh.storage import SCHEMA_VERSION, connect, initialize
 from aibotmanh.system_checks import inspect_project
 
@@ -34,6 +37,14 @@ class SystemCheckTests(unittest.TestCase):
         self.assertIn({'code':'model_not_configured','status':'warning','count':1},report['checks'])
         with connect(self.path) as db:
             self.assertEqual(before,'\n'.join(db.iterdump()))
+
+    def test_auditor_checks_saved_project_model_without_network(self):
+        with patch.dict(os.environ, {PROVIDER_VAULT_KEY: secrets.token_urlsafe(32)}):
+            save_selection(self.path, 1, Selection(mode='vilao_key', model='fixture-model',
+                                                    api_key='provider-fixture-' + 'v' * 32))
+            with patch('socket.create_connection', side_effect=AssertionError('No network allowed')):
+                report = inspect_project(self.path, 1)
+        self.assertIn({'code': 'model_not_configured', 'status': 'passed', 'count': 0}, report['checks'])
 
     def test_findings_are_scoped_sanitized_and_persist_after_restart(self):
         self.client.post('/api/projects',json={'name':'OTHER CHECK TEST'})

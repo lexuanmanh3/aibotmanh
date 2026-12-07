@@ -85,9 +85,10 @@ def prepare_environment(options,base=None):
     return env
 
 
-def local_provider_vault_key(path):
+def local_provider_vault_key(path, *, create=True):
     """Read or create the protected POSIX master key without overwriting an existing key."""
-    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if create:
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     name = path.name + '.provider-vault.key'
     read_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -98,6 +99,8 @@ def local_provider_vault_key(path):
         try:
             fd = os.open(name, read_flags, dir_fd=directory)
         except FileNotFoundError:
+            if not create:
+                raise
             temporary = '.provider-vault-' + secrets.token_hex(12) + '.key'
             fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
             try:

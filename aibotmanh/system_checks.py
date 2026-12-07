@@ -8,7 +8,8 @@ import time
 
 from fastapi import HTTPException
 
-from aibotmanh.providers import ConfigurationError, ModelSettings
+from aibotmanh.ai_connections import status as ai_connection_status
+from aibotmanh.openclaw import status_settings as openclaw_status
 from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import DATABASE_ERRORS, SCHEMA_VERSION, connect, insertion_order, is_postgres, schema_version
 from aibotmanh.tasks import project_exists
@@ -65,11 +66,12 @@ def inspect_project(path: Path, project_id: int):
             add('knowledge_current_version_missing',count("""SELECT count(*) FROM knowledge_items k LEFT JOIN knowledge_versions v
                 ON v.id=k.current_version AND v.item_id=k.id AND v.project_id=k.project_id WHERE k.project_id=? AND v.id IS NULL"""),'error')
             add('expired_confirmed_knowledge',count("SELECT count(*) FROM knowledge_items WHERE project_id=? AND status='confirmed' AND expires_at<=?",(project_id,time.time())))
-            try:
-                ModelSettings.from_env()
-                add('model_not_configured',0)
-            except ConfigurationError:
-                add('model_not_configured',1)
+            gateway = openclaw_status(db, project_id)
+            if gateway['enabled']:
+                model_configured = bool(gateway['agent_id'] and gateway['model'] and gateway['token_configured'])
+            else:
+                model_configured = ai_connection_status(path, project_id)['configured']
+            add('model_not_configured', int(not model_configured))
             scanned_bytes=0
             sensitive_count=integrity_count=invalid_count=0
             sources={

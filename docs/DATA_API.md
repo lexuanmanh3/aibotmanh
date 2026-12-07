@@ -117,6 +117,9 @@ dashboard. Hạn thời gian là 8 giây. Mỗi phản hồi MCP tối đa 128 K
 Cài đặt này dành cho một server loopback đã được owner kiểm duyệt. Khai báo các biến sau trong
 môi trường tiến trình API, sau đó mở **Cài đặt → Công cụ của dự án → Kết nối MCP**.
 
+LaunchAgent API cũng có connector riêng cho một nguồn Google Sheets đã ghim. Nó dùng `mcp.read`,
+khóa riêng theo dự án và tối đa năm dòng xem trước. [Cấu hình Google Sheets](GOOGLE_SHEETS.md)
+
 | Biến | Ý nghĩa |
 |---|---|
 | `AIBOTMANH_MCP_PROJECT_ID` | ID dự án được phép dùng kết nối |

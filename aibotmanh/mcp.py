@@ -36,6 +36,7 @@ class Endpoint:
     schema_hash: str
     arguments: dict = field(repr=False)
     token: str = field(repr=False)
+    timeout: int | None = None
 
 
 def configuration(project_id):
@@ -72,8 +73,8 @@ def configuration(project_id):
     return Endpoint(int(matched[1]), matched[2], tool, schema_hash, arguments, token)
 
 
-def status(connection, project_id):
-    endpoint = configuration(project_id)
+def status(connection, project_id, *, configure=configuration):
+    endpoint = configure(project_id)
     return {
         'configured': endpoint is not None,
         'permission_enabled': tool_permissions(connection, project_id)[PERMISSION],
@@ -127,7 +128,7 @@ def interrupt_socket(sock):
 class Client:
     def __init__(self, endpoint):
         self.endpoint = endpoint
-        self.deadline = time.monotonic() + TIMEOUT
+        self.deadline = time.monotonic() + (endpoint.timeout or TIMEOUT)
         self.session_id = None
         self.next_id = 1
         self.initialized = False
@@ -273,7 +274,7 @@ def tool_text(result, session_id):
     return text
 
 
-def action(path, project_id, *, execute=False):
+def action(path, project_id, *, execute=False, configure=configuration):
     def gate():
         with connect(path, read_only=True) as connection:
             project_exists(connection, project_id)
@@ -282,7 +283,7 @@ def action(path, project_id, *, execute=False):
                 raise HTTPException(409, 'Dự án đang tạm dừng.')
 
     gate()
-    endpoint = configuration(project_id)
+    endpoint = configure(project_id)
     if endpoint is None or (execute and not (endpoint.tool and endpoint.schema_hash)):
         raise HTTPException(409, 'Dự án chưa có cấu hình MCP hoặc schema của tool đọc đã được ghim.')
     with Client(endpoint).open() as client:

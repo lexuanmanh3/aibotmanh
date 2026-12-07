@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Issue #7 — LaunchAgent Vilao và MCP Google Sheets (2026-12-08)
+
+- `scripts/run_checks.py` exit 0, 243/244 đạt, một ca bỏ qua vì thiếu PostgreSQL thử nghiệm.
+  `scripts/smoke_http.py` và `scripts/browser_smoke.cjs` exit 0 với 36 và 58 kiểm tra.
+- Uvicorn loopback thật đi qua API owner, bắt tay, catalog và MCP call tới nguồn Sheets được
+  ghim. Google Sheets trong phép kiểm này dùng fixture. Reviewer riêng kiểm 29 ca tập trung,
+  gồm từ chối đổi project/nguồn, quyền bị thu hồi lúc đọc và giới hạn 14 KB.
+- LaunchAgent thật mở lại khóa Vilao đã lưu, `metadata_verified`, `inference_verified` và System
+  Auditor `ok`. OpenClaw chưa bật. Google Sheets chưa có tài khoản dịch vụ runtime.
+
 ## T02 — MCP local theo dự án (2026-12-08)
 
 - Fixture HTTP loopback kiểm `initialize`, JSON/SSE, phiên, đọc danh mục và gọi tool chỉ đọc đã

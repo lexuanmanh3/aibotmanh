@@ -1,5 +1,12 @@
 # Rà soát độc lập trong phát triển
 
+## Issue #7 — Kho khóa runtime và MCP Google Sheets
+
+Giữ nguyên khóa hiện có và kiểm owner, kiểu file và quyền POSIX khi mở. MCP dùng bearer
+riêng theo project, kiểm loopback, Host và Origin, ghim một nguồn, từ chối tham số đổi đích và
+kiểm lại quyền sau khi đọc. Kết quả xem trước giới hạn 14 KB. Reviewer đã tái hiện lỗi giao
+dịch SQLite lồng nhau trong bản nháp và kiểm bản sửa. Chưa thấy P0/P1 trong phạm vi này.
+
 ## T02 — MCP Streamable HTTP
 
 Reviewer độc lập kiểm lifecycle, timeout, quyền, giới hạn parser và lọc dữ liệu có chứa mã phiên.
