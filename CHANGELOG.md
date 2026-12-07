@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Phát hành lại phê duyệt Local Codex chưa dùng
+
+- Cho phép gửi yêu cầu duyệt mới khi yêu cầu phục hồi đã hết hạn và chưa được nhận. Nút duyệt
+  cũ vẫn hết hạn và lịch sử những lượt đã chạy được giữ để đối soát.
+
 ## 2026-12-07 — Local Codex Runtime qua ChatGPT
 
 - Cho phép Controller sinh và review bản sửa qua Codex CLI trong sandbox Mac, áp dụng trên

@@ -145,8 +145,16 @@ class State:
                 WHERE state IN ('running','remote_pending','dispatch_unknown','waiting_ci','review_required') LIMIT 1""").fetchone():
                 raise ControlError('Tạm dừng controller và đối soát lượt đang chạy trước khi đổi runtime.')
             if issue is not None:
-                old = db.execute('SELECT * FROM jobs WHERE issue=? ORDER BY created_at DESC LIMIT 1', (issue,)).fetchone()
+                latest = db.execute('SELECT * FROM jobs WHERE issue=? ORDER BY rowid DESC LIMIT 1', (issue,)).fetchone()
                 now = time.time()
+                renewal = (latest and latest['state'] == 'expired' and latest['expires_at'] <= now
+                           and latest['runner'] in CHATGPT_RUNNERS and latest['attempts'] == 0
+                           and not latest['remote_run_id'])
+                old = latest
+                if renewal:
+                    old = db.execute("""SELECT j.* FROM jobs j JOIN events e ON e.code='local_retry_of:' || j.id
+                        WHERE e.job_id=? AND j.action='coding' AND j.issue=? AND j.scope=?""",
+                                     (latest['id'], issue, latest['scope'])).fetchone()
                 campaign = db.execute("""SELECT * FROM jobs WHERE action='campaign' AND state='campaign_active'
                                           AND expires_at>? ORDER BY created_at DESC LIMIT 1""", (now,)).fetchone()
                 if (not old or old['state'] != 'blocked' or old['runner'] not in (None, 'cloud', 'chatgpt')
@@ -158,7 +166,8 @@ class State:
                 scope = json.loads(old['scope'])
                 if scope.get('issue_version') != issue_version:
                     raise ControlError('Issue đã đổi so với lượt trước.')
-                reuse = not local_retry and campaign and {'number': issue, 'scope': scope} in json.loads(campaign['scope'])['issues']
+                reuse = (not renewal and not local_retry and campaign
+                         and {'number': issue, 'scope': scope} in json.loads(campaign['scope'])['issues'])
                 status, expires = ('approved', campaign['expires_at']) if reuse else ('awaiting_approval', now + APPROVAL_SECONDS)
                 job_id = secrets.token_hex(16)
                 runner = 'chatgpt-retry' if local_retry else 'chatgpt'

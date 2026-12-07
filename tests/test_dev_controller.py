@@ -464,6 +464,7 @@ class DevelopmentControllerTests(unittest.TestCase):
     def test_local_retry_preserves_cloud_failure_and_requires_approval_after_campaign_ends(self):
         scope = {'project_id': 1, 'issue_version': 'original-version', 'instruction': 'Local fixture',
                  'paths': ['web/app.js'], 'task_id': 'F05'}
+        self.state.pair(55, 77, 77, 0)
         campaign = self.state.queue('campaign', self.sha, {'issues': [{'number': 5, 'scope': scope}]})
         self.state.decide_local(campaign['id'], campaign['fingerprint'], 'approved')
         self.state.mode('running')
@@ -494,8 +495,24 @@ class DevelopmentControllerTests(unittest.TestCase):
         self.assertEqual(retry['state'], 'awaiting_approval')
         self.state.mode('running')
         self.assertIsNone(self.state.claim())
-        self.state.decide_local(retry['id'], retry['fingerprint'], 'approved')
-        self.assertTrue(self.state.mark_local_dispatch(self.state.claim()))
+        with patch('aibotmanh.dev_control_state.time.time', return_value=retry['expires_at'] + 1):
+            self.assertIsNone(self.state.claim())
+            self.state.mode('paused')
+            self.state.enable_local_coding(5, 'd' * 40, 'original-version')
+            renewed = self.state.pending_notice()
+            with self.assertRaises(ControlError):
+                self.state.enable_local_coding(5, 'd' * 40, 'original-version')
+        self.assertEqual(renewed['runner'], 'chatgpt-retry')
+        self.assertEqual(renewed['state'], 'awaiting_approval')
+        self.assertNotEqual(renewed['id'], retry['id'])
+        self.state.mark_announced(renewed['id'])
+        self.assertEqual(self.state.telegram(1, 77, 77, decision=(retry['id'], 'approved')), 'expired_or_used')
+        self.state.mode('running')
+        self.assertIsNone(self.state.claim())
+        self.assertEqual(self.state.telegram(2, 77, 77, decision=(renewed['id'], 'approved')), 'accepted')
+        claimed = self.state.claim()
+        self.assertEqual(claimed['id'], renewed['id'])
+        self.assertTrue(self.state.mark_local_dispatch(claimed))
         self.state.recover()
         with patch('aibotmanh.dev_controller._local_api', return_value={'status': 'dispatching'}) as api:
             reconcile(self.state, 8000, self.state.remote_job())

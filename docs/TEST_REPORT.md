@@ -1,5 +1,13 @@
 # Báo cáo kiểm thử AIBotManh
 
+## Phát hành lại phê duyệt Telegram (2026-12-07)
+
+- Lượt phục hồi thật của Issue #5 hết hạn với số lần nhận bằng 0. Đợt Issue #6 có yêu cầu
+  và hạn dùng riêng. Hồi quy kiểm yêu cầu #5 mới có ID khác, nút cũ bị từ chối, owner duyệt
+  được qua Telegram giả lập và receipt GitHub của lượt phục hồi vẫn được đối soát đúng.
+- **222/223 hồi quy đạt**, một ca bỏ qua vì thiếu PostgreSQL fixture. **36 HTTP smoke**,
+  **51 Chrome**, `pip check`, quét repository và kiểm whitespace đạt.
+
 ## Local Codex Runtime (2026-12-07)
 
 - Codex CLI native `0.174.0` xác nhận đăng nhập bằng ChatGPT và trả JSON đúng schema với

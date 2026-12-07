@@ -1,5 +1,11 @@
 # Tiến độ AIBotManh
 
+## Phát hành lại yêu cầu duyệt Local Codex đã hết hạn (2026-12-07)
+
+- Đối chiếu Telegram và state thật. Yêu cầu phục hồi Issue #5 hết hạn trước khi được nhận.
+  Đợt Issue #6 độc lập cũng hết hạn. Controller có thể phát hành lại yêu cầu chưa dùng
+  của Issue #5 với ID và hạn mới, giữ nguyên biên bản và quyền duyệt theo SHA.
+
 ## Local Codex Runtime (2026-12-07)
 
 - Development Controller lưu chế độ ChatGPT local và giữ cơ chế duyệt Telegram, kiểm SHA,

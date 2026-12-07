@@ -133,7 +133,8 @@ cloud và giữ nguyên phiên bản. Nếu đợt còn hiệu lực và bao g�
 đã có. Các trường hợp còn lại cần phê duyệt lượt mới qua Telegram. API kiểm publisher cũ đã
 bỏ qua và nhánh cũ vắng mặt, rồi tạo receipt local riêng. Nếu lượt local thất bại trước xuất bản,
 lệnh này cho phép đúng một lượt phục hồi trên SHA `main` mới, cùng phạm vi Issue và có phê
-duyệt mới qua Telegram. Khi ChatGPT báo giới
+duyệt mới qua Telegram. Nếu yêu cầu duyệt hết hạn sau 15 phút và lượt phục hồi chưa được nhận,
+có thể chạy lại lệnh để gửi yêu cầu duyệt mới. Lịch sử và nút duyệt cũ vẫn hết hạn. Khi ChatGPT báo giới
 hạn sử dụng, controller báo qua Telegram và tạm dừng. Sau khi hạn mức được cấp lại, owner có
 thể gửi `/resume` và quyền duyệt còn hạn được giữ. Controller chỉ dùng ChatGPT ở chế độ local.
 [Codex non-interactive](https://developers.openai.com/codex/noninteractive) ·
