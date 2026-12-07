@@ -112,7 +112,7 @@ nhận một lần dispatch từ controller đã được duyệt. Local Bridge 
 | O01, O02 | COMPLETED cho nghiên cứu và PoC Gateway 2026.12.2 | Lượt dùng provider thật cần runtime, model và quyền đã cấp |
 | O03, O04 | COMPLETED cho luồng văn bản và quản lý agent đã kiểm với Gateway thật và model fixture | Giữ biên bản lịch sử tại [OpenClaw](OPENCLAW_INTEGRATION.md) |
 | O03 — danh mục | PARTIAL. WebSocket fixture kiểm đọc Tools lõi và metadata Skills gắn agent | Chạy lại browser smoke với OpenClaw đã review cùng cấu hình Gateway chuyên dụng |
-| Tool Management | PARTIAL. Đã có registry capability trong code, quyền theo project và công cụ nội bộ hiện hữu | Hợp nhất metadata, kiểm thử thực thi công cụ ít quyền và ghi audit trước khi nối connector ngoài |
+| T01 — Tool Management | PARTIAL. Danh mục nội bộ dùng quyền dự án, agent registry và phép chạy thử `knowledge.read` có biên nhận | Tiếp tục kiểm chuẩn giao diện schema, tool connector, quyền gán theo agent và giới hạn thực thi ngoài runtime |
 | L02 — Skills và MCP | Skill quản lý riêng cho Coding đã có. Registry nghiệp vụ, Skill Creator trong ứng dụng và MCP tổng quát NOT_STARTED | Version, nguồn, dependency và eval trước kích hoạt. MCP chỉ mở transport và scope đã review |
 | O05 — Điều phối | PARTIAL. Đã có queue, retry, workflow theo quy tắc. Issue #4 đã dành cho Codex | Hoàn thiện Agent Management, quyền Tools/Skills và luồng DAG có giới hạn rồi nghiệm thu liên mô-đun |
 | Learning, nghiệp vụ và vận hành | PARTIAL. Candidate Learning, VIMICRO crawl, nội dung nháp và backup fixture đã có | Review/rollback Learning, thử workflow nghiệp vụ theo dữ liệu được cấp, đo tải và nghiệm thu Docker/VPS theo môi trường |

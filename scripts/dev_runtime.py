@@ -30,7 +30,7 @@ class RuntimeOwnerKeyError(ControlError):
     pass
 
 
-def existing_database(path):
+def existing_database(path, *, allow_v15_upgrade=False):
     if path.is_symlink() or not path.is_file():
         raise ControlError('Chọn một database SQLite hiện có để chạy API.')
     path = path.resolve()
@@ -40,7 +40,10 @@ def existing_database(path):
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     except sqlite3.Error:
         raise ControlError('Không đọc được database SQLite đã chọn.') from None
-    if version != SCHEMA_VERSION or not {'projects', 'coding_settings', 'system_check_reports'} <= tables:
+    core = {'projects', 'coding_settings', 'system_check_reports'}
+    current = version == SCHEMA_VERSION and 'tool_checks' in tables
+    upgradeable = allow_v15_upgrade and version == 15 and {'google_sheet_sources', 'chat_sheet_evidence'} <= tables
+    if not (current or upgradeable) or not core <= tables:
         raise ControlError('Cần database AIBotManh ở schema hiện tại. Kiểm tra workspace, bản sao lưu và migration.')
     return path
 
@@ -185,7 +188,7 @@ def main():
                 raise ControlError('Project ID không hợp lệ.')
             doctor(args.port, args.project_id, args.run_audit)
         else:
-            database = existing_database(args.database)
+            database = existing_database(args.database, allow_v15_upgrade=args.command == 'serve')
             if args.command == 'install':
                 install(database, args.port, args.confirm, args.provision_owner_key)
             else:

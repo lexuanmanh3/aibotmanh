@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 from aibotmanh.dev_control_state import ControlError
-from aibotmanh.storage import SCHEMA_VERSION, initialize
+from aibotmanh.storage import SCHEMA_VERSION, connect, initialize
+from scripts.backup_database import backup
 from scripts import dev_runtime
 
 
@@ -31,6 +32,30 @@ class DevelopmentRuntimeTests(unittest.TestCase):
             workspace = Path(folder) / 'aibotmanh.db'
             initialize(workspace)
             self.assertEqual(dev_runtime.existing_database(workspace), workspace.resolve())
+
+    def test_additive_tool_schema_upgrade_preserves_existing_sqlite_and_backup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'before.db'
+            saved = Path(folder) / 'saved.db'
+            initialize(source)
+            with connect(source) as db:
+                db.execute('DROP TABLE tool_checks')
+                db.execute('PRAGMA user_version=15')
+                db.execute('INSERT INTO memory(project_id,content) VALUES(1,?)', ('RESTORE FIXTURE',))
+            backup(source, saved)
+            with self.assertRaises(ControlError):
+                dev_runtime.existing_database(saved)
+            self.assertEqual(dev_runtime.existing_database(saved, allow_v15_upgrade=True), saved.resolve())
+            initialize(saved)
+            initialize(saved)
+            with connect(saved, read_only=True) as db:
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], SCHEMA_VERSION)
+                self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM tool_checks').fetchone()[0], 0)
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory WHERE content=?', ('RESTORE FIXTURE',)).fetchone()[0], 1)
+            with connect(source, read_only=True) as db:
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 15)
 
     def test_auditor_startup_does_not_require_github_pat_or_embed_owner_in_plist(self):
         owner = 'owner-fixture-' + 'x' * 36

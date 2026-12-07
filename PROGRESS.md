@@ -1,5 +1,14 @@
 # Tiến độ AIBotManh
 
+## T01 — Tool Registry nội bộ và kiểm tra Knowledge (2026-12-07)
+
+- Danh mục trong Cài đặt đọc quyền dự án và agent registry hiện có. Owner có thể bật/tắt
+  quyền và thử `knowledge.read` trên dữ liệu đã xác nhận. API kiểm agent, project, quyền và pause.
+- Schema v16 ghi biên nhận metadata theo dự án. Rà soát độc lập kiểm nâng SQLite v15 trên bản
+  sao, chạy lại migration, integrity, foreign keys, backup/restore và mô phỏng adapter PostgreSQL.
+  Cổng tiếp theo là quản lý Skill candidate theo `SKILL.md`, gắn dependency Tool và kiểm duyệt phiên bản.
+  [API và biên nhận](docs/DATA_API.md#tool-registry-nội-bộ--schema-v16)
+
 ## O03 — Đọc danh mục OpenClaw theo agent (2026-12-07)
 
 - Thêm API và giao diện owner đọc Tools lõi và metadata Skills theo agent đã gán. Kiểm quyền

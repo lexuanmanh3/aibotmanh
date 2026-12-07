@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-07 — Tool Registry và kiểm tra Knowledge
+
+- Thêm danh mục công cụ nội bộ, thao tác kiểm tra `knowledge.read` và biên nhận theo dự án.
+  Schema v16 bổ sung bảng kiểm tra. Runtime local nhận workspace v15 cho lần nâng bổ sung.
+
 ## 2026-12-07 — Danh mục Tools và Skills của OpenClaw
 
 - Thêm chức năng đọc metadata từ Gateway cho agent được gán trong dự án. Dashboard báo trạng

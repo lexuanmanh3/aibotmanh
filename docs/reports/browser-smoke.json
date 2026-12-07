@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-07T15:04:05.456Z",
+  "timestamp_utc": "2026-12-07T15:13:29.313Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state, Google Sheets and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 52,
+  "passed": 55,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -50,11 +50,14 @@
     "mobile viewport has no horizontal overflow",
     "AI connection page opens the existing OpenClaw settings",
     "OpenClaw inventory needs a bound agent and suitable token",
+    "owner checks the native Knowledge tool against confirmed fixture evidence",
+    "tool check receipt stays with the selected project",
     "reader sees one project and owner actions disabled",
     "reader cannot start workflows or change bridge controls",
     "reader cannot manage or select Google Sheet sources",
     "reader cannot edit AI connections, enter a key or start OAuth",
     "reader cannot view managed Gateway agents",
+    "reader cannot manage the project tool registry",
     "revocation clears private UI state"
   ]
 }

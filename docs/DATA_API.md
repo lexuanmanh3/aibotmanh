@@ -72,6 +72,27 @@ List limit 1–100, offset ≥0; dữ liệu chuỗi được trim, field lạ b
 
 API action đã thay đổi so với V1: client phải gửi project_id, whitespace/extra fields bị từ chối, list có giới hạn. SQLite schema vẫn tương thích dữ liệu cũ. Chưa có API version prefix; khi thêm client tích hợp ổn định sẽ chốt `/api/v1` và migration window.
 
+## Tool Registry nội bộ — schema v16
+
+Các endpoint sau chỉ dành cho owner và nhận `project_id`.
+
+| Endpoint | Hành vi |
+|---|---|
+| `GET /api/tools` | Đọc metadata của công cụ nội bộ, quyền dự án hiện có, các agent đã khai báo và lần kiểm thử gần nhất |
+| `PUT /api/projects/{id}/permissions` | Bật hoặc tắt quyền qua chính sách F04 hiện có |
+| `POST /api/tools/knowledge.read/check` | Nhận `agent_id` và `query` dài tối đa 200 ký tự, kiểm tra trong Knowledge đã xác nhận của dự án |
+| `GET /api/tools/checks` | Đọc biên nhận theo dự án, có `limit` từ 1 đến 100 |
+
+`tool_checks` lưu ID, project, tool, phiên bản bộ kiểm, agent, thời điểm, kết quả và số mục tìm
+được. Bộ kiểm sử dụng tối đa năm kết quả từ truy vấn Knowledge hiện có rồi bỏ nội dung tài liệu
+và truy vấn. Mỗi thao tác kiểm tra thành công ghi một biên nhận riêng. `passed` với số mục bằng
+0 vẫn là lượt truy vấn hợp lệ. Quyền bị từ chối hoặc dự án tạm dừng không tạo biên nhận thành công.
+API không nhận tên RPC, URL, lệnh shell hoặc tham số thực thi tùy ý từ model.
+
+SQLite v15 nâng bổ sung bảng và index khi ứng dụng khởi động. Preflight `dev_runtime serve`
+nhận workspace v15 có đủ bảng lõi. Trước khi nâng workspace thật, sao lưu và kiểm bản sao.
+PostgreSQL có đường nâng bổ sung từ v14 và v15. [Báo cáo và giới hạn](TEST_REPORT.md)
+
 ## Schema đích PostgreSQL (thiết kế P1–P3)
 
 Đây là data dictionary để viết migration sau, **không phải SQL đã chạy**. Khóa đối tượng mới dùng UUID; thời gian TIMESTAMPTZ UTC. Mỗi bảng thuộc project có `project_id NOT NULL`, unique `(project_id,id)`, và composite FK tới parent cùng project để chặn liên kết chéo. Global catalog chỉ chứa definition không private; project binding/capability tách riêng.

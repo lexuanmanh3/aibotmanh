@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử AIBotManh
 
+## T01 — Tool Registry và phép kiểm Knowledge (2026-12-07)
+
+- Hồi quy API chạy adapter Knowledge thật trên tài liệu SQLite fixture đã xác nhận. Kiểm kết quả
+  tối đa năm, bỏ nguồn candidate, sai dự án, reader, agent sai quyền, dự án tạm dừng, quyền bị
+  tắt và credential trong input. Lịch sử chỉ chứa biên nhận metadata.
+- Chrome thật chạy qua dashboard, nhận kết quả adapter nội bộ, đổi dự án và kiểm người đọc không
+  thấy mục quản trị. Mac chạy **234 hồi quy**, **233 đạt**, **1 bỏ qua** vì thiếu PostgreSQL fixture.
+  **36 HTTP smoke**, **55 Chrome**, kiểm dependency, repository và whitespace đạt.
+- Nâng bản sao SQLite v15, chạy lại migration và kiểm integrity/foreign keys. Reviewer độc lập
+  kiểm cả backup/restore biên nhận mới và fixture adapter PostgreSQL v14/v15. Workspace thật và
+  PostgreSQL live chưa được nâng trong phiên này.
+
 ## O03 — Danh mục Tools và Skills theo dự án (2026-12-07)
 
 - **18 kiểm thử OpenClaw** dùng WebSocket loopback fixture, gồm scope đọc, chặn reader và

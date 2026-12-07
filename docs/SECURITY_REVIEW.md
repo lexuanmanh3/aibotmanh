@@ -1,5 +1,12 @@
 # Rà soát độc lập trong phát triển
 
+## T01 — Tool Registry nội bộ
+
+Reviewer kiểm endpoint owner, project scope, permission hiện có, allowlist agent và biên nhận.
+Không phát hiện P0/P1 trong phạm vi tính năng này. Đã sửa nguy cơ kết quả cũ hiển thị khi đổi
+dự án hoặc quyền đổi trong lúc gọi API. Truy vấn, trích đoạn và ID tài liệu không đi vào lịch sử
+kiểm thử. Nhánh chạy thử dùng đúng một adapter nội bộ với input đã kiểm và giới hạn năm kết quả.
+
 ## O03 — Danh mục OpenClaw
 
 Reviewer độc lập đối chiếu source v2026.12.2, scope, ràng buộc agent và projection. Trong phạm vi

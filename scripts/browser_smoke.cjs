@@ -264,7 +264,21 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
   check('OpenClaw inventory needs a bound agent and suitable token',await evaluate(`
     document.getElementById('refresh-openclaw-inventory').disabled&&
     document.getElementById('openclaw-inventory-status').textContent.includes('Chưa gán agent')`));
+  await waitDOM(`!document.getElementById('run-knowledge-tool-check').disabled`,'native tool registry loaded');
+  await fill('knowledge-tool-query','policy');
+  await submit('knowledge-tool-check');
+  await waitDOM(`document.getElementById('knowledge-tool-result').textContent.includes('1 tài liệu')`,'Knowledge tool receipt');
+  check('owner checks the native Knowledge tool against confirmed fixture evidence',true);
   const newProject=await evaluate(`Number(document.getElementById('project').value)`);
+  const selectProject=id=>evaluate(`(()=>{const picker=document.getElementById('project');
+    picker.value=${JSON.stringify(String(id))};picker.dispatchEvent(new Event('change'));})()`);
+  await selectProject(project);
+  await waitDOM(`document.getElementById('tools-admin').dataset.project===${JSON.stringify(String(project))}&&
+    document.getElementById('knowledge-tool-result').textContent.includes('Chưa chạy')`,'tools reload on project change');
+  await selectProject(newProject);
+  await waitDOM(`document.getElementById('tools-admin').dataset.project===${JSON.stringify(String(newProject))}&&
+    document.getElementById('knowledge-tool-result').textContent.includes('1 tài liệu')`,'scoped tool receipt restored');
+  check('tool check receipt stays with the selected project',true);
   if(openClawFixture){
     const gatewayUrl=env.OPENCLAW_GATEWAY_URL;
     await click('[data-view="settings"]');
@@ -368,6 +382,7 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
     (await fetch(base+'/api/openclaw/managed-agents?project_id='+newProject,{
       headers:{Authorization:'Bearer '+credential.token}
     })).status===403);
+  check('reader cannot manage the project tool registry',await evaluate("document.getElementById('tools-admin').hidden"));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
   const scope='Actual installed browser/Uvicorn with isolated databases. Model responses, OAuth state, Google Sheets and coding submission use test fixtures.'+
     (openClawFixture?' Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.':'');

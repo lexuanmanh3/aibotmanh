@@ -160,6 +160,19 @@
         </div>
       </section>
       <section id="view-settings" data-page hidden><div class="split"><section class="panel"><h2>Cấu hình hiện tại</h2><div id="settings-summary"></div><button id="pause-project">Tạm dừng dự án</button></section><section class="panel"><h2>Ngân sách project</h2><p class="muted">Giới hạn request và output token trên vòng đời project; chưa là ngân sách tiền tệ.</p><form id="budget-form"><label for="request-limit">Request limit</label><input id="request-limit" type="number" min="0" max="1000000" required><label for="token-limit">Output token limit</label><input id="token-limit" type="number" min="0" max="1000000000" required><div class="actions"><button id="save-budget" class="primary">Lưu giới hạn</button></div></form><div class="actions"><button id="toggle-generation">Tắt tạo draft</button></div></section></div>
+      <section id="tools-admin" class="panel" hidden>
+        <h2>Công cụ của dự án</h2>
+        <p id="tools-status" class="muted" role="status"></p>
+        <div id="tools-catalog"></div>
+        <form id="knowledge-tool-check">
+          <label for="knowledge-tool-agent">Agent dùng để kiểm tra Knowledge</label>
+          <select id="knowledge-tool-agent" required></select>
+          <label for="knowledge-tool-query">Từ khóa tìm tài liệu đã xác nhận</label>
+          <input id="knowledge-tool-query" maxlength="200" required>
+          <button id="run-knowledge-tool-check" type="submit">Chạy kiểm tra Knowledge</button>
+        </form>
+        <p id="knowledge-tool-result" role="status"></p>
+      </section>
       <section id="openclaw-admin" class="panel" hidden>
         <h2 id="openclaw-heading" tabindex="-1">OpenClaw Gateway</h2>
         <p id="openclaw-status" class="muted" role="status"></p>

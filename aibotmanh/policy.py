@@ -10,6 +10,12 @@ BUILTIN_DEFAULTS = {"draft.generate": True, "draft.accept": True, "external.publ
                     'knowledge.ingest': True, 'knowledge.read': True}
 
 
+def tool_permissions(connection, project_id):
+    values = {row['tool']: bool(row['enabled']) for row in connection.execute(
+        'SELECT tool,enabled FROM project_tool_permissions WHERE project_id=?', (project_id,))}
+    return {tool: values.get(tool, default) for tool, default in BUILTIN_DEFAULTS.items()}
+
+
 def require_tool(connection, project_id, tool):
     row = connection.execute("SELECT enabled FROM project_tool_permissions WHERE project_id=? AND tool=?", (project_id, tool)).fetchone()
     if tool not in BUILTIN_DEFAULTS or not (bool(row[0]) if row else BUILTIN_DEFAULTS[tool]):

@@ -17,12 +17,13 @@ from aibotmanh.config import RuntimeSettings
 from aibotmanh.middleware import BodyLimitMiddleware
 from aibotmanh.schemas import Budget, ChatMessage, Credential, Dependencies, Enqueue, KnowledgeCreate, KnowledgeReview, KnowledgeRollback, KnowledgeVersion, ManagerRequest, Memory, Pause, Project, ResearchRun, ResearchSettings, Review, Task, ToolPermission
 from aibotmanh.chat import ChatService
-from aibotmanh.policy import BUILTIN_DEFAULTS, budget_summary
+from aibotmanh.policy import budget_summary, tool_permissions
 from aibotmanh.postgres import DatabaseBusy, DatabaseUnavailable
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY, WORKFLOW_MODES
 from aibotmanh.manager import resolve
 from aibotmanh import google_sheets, issue_bridge, workflow
+from aibotmanh import tools as tool_registry
 from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
 from aibotmanh.sensitive import reject_secrets
 from aibotmanh.storage import (DATABASE_CONFLICT, DATABASE_ERRORS, PostgresTarget, connect,
@@ -35,7 +36,7 @@ from aibotmanh.research import ResearchService, settings as research_settings, r
 from aibotmanh import openclaw
 from aibotmanh import openclaw_agents as openclaw_agent_admin
 from aibotmanh.providers import ConfigurationError, ProviderError, SAFE_PROVIDER_ERRORS
-from aibotmanh.schemas import OpenClawAgentDelete, OpenClawAgentSpec, OpenClawAgentUpdate, OpenClawProbe, OpenClawSettings
+from aibotmanh.schemas import KnowledgeToolCheck, OpenClawAgentDelete, OpenClawAgentSpec, OpenClawAgentUpdate, OpenClawProbe, OpenClawSettings
 
 ROOT = Path(__file__).resolve().parents[1]
 Identity = Annotated[Principal, Depends(authenticate)]
@@ -740,8 +741,7 @@ def create_app(db_path: Path | PostgresTarget | None = None):
         authorize(principal, project_id)
         with connect(path) as connection:
             project_exists(connection, project_id)
-            values = {row['tool']: bool(row['enabled']) for row in connection.execute('SELECT tool,enabled FROM project_tool_permissions WHERE project_id=?', (project_id,))}
-            return {tool: values.get(tool, default) for tool, default in BUILTIN_DEFAULTS.items()}
+            return tool_permissions(connection, project_id)
 
     @app.put('/api/projects/{project_id}/permissions')
     def set_permission(project_id: RecordId, value: ToolPermission, principal: Identity):
@@ -750,6 +750,31 @@ def create_app(db_path: Path | PostgresTarget | None = None):
             project_exists(connection, project_id)
             connection.execute('INSERT INTO project_tool_permissions(project_id,tool,enabled) VALUES(?,?,?) ON CONFLICT(project_id,tool) DO UPDATE SET enabled=excluded.enabled', (project_id, value.tool, int(value.enabled)))
         return {'tool': value.tool, 'enabled': value.enabled}
+
+    @app.get('/api/tools')
+    def tools_catalog(project_id: ProjectId, principal: Identity):
+        authorize(principal, project_id)
+        owner_only(principal)
+        with connect(path, read_only=True) as connection:
+            project_exists(connection, project_id)
+            return tool_registry.catalog(connection, project_id)
+
+    @app.get('/api/tools/checks')
+    def tool_checks(project_id: ProjectId, principal: Identity, limit: Limit = 20):
+        authorize(principal, project_id)
+        owner_only(principal)
+        with connect(path, read_only=True) as connection:
+            project_exists(connection, project_id)
+            return tool_registry.checks(connection, project_id, limit)
+
+    @app.post('/api/tools/knowledge.read/check')
+    def check_knowledge_tool(project_id: ProjectId, value: KnowledgeToolCheck, principal: Identity):
+        authorize(principal, project_id, write=True)
+        owner_only(principal)
+        with connect(path) as connection:
+            connection.execute('BEGIN IMMEDIATE')
+            project_exists(connection, project_id)
+            return tool_registry.check_knowledge(connection, project_id, value)
 
     @app.get('/api/approvals')
     def approvals(project_id: ProjectId, principal: Identity, limit: Limit = 100, offset: Offset = 0):

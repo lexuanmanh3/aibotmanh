@@ -114,6 +114,11 @@ class ToolPermission(Input):
     enabled: bool
 
 
+class KnowledgeToolCheck(Input):
+    agent_id: str = Field(pattern=r'^[a-z_]{2,32}$')
+    query: str = Field(min_length=1, max_length=200)
+
+
 class ManagerRequest(Input):
     request: str = Field(min_length=1, max_length=10000)
     project_id: PositiveId | None = None

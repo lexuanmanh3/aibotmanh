@@ -11,7 +11,7 @@ from pathlib import Path
 from aibotmanh import postgres
 from aibotmanh.postgres import PostgresTarget
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 DATABASE_ERRORS = (sqlite3.Error, postgres.DatabaseError)
 DATABASE_BUSY = (sqlite3.OperationalError, postgres.DatabaseBusy, postgres.DatabaseUnavailable)
 DATABASE_CONFLICT = (sqlite3.IntegrityError, postgres.DatabaseConflict)
@@ -68,8 +68,15 @@ GOOGLE_SHEETS_TABLES = (
        REFERENCES chat_messages(id) ON DELETE CASCADE, sources_json TEXT NOT NULL)""",
 )
 
+TOOL_CHECK_TABLE = """CREATE TABLE IF NOT EXISTS tool_checks(id TEXT PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, tool_id TEXT NOT NULL,
+    tool_version TEXT NOT NULL, agent_id TEXT NOT NULL, checked_at REAL NOT NULL,
+    status TEXT NOT NULL, match_count INTEGER NOT NULL CHECK(match_count>=0))"""
+TOOL_CHECK_INDEX = 'CREATE INDEX IF NOT EXISTS tool_checks_scope ON tool_checks(project_id, tool_id, checked_at)'
+
 TABLES = (
     "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL)",
+    TOOL_CHECK_TABLE,
     """CREATE TABLE IF NOT EXISTS coding_settings(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
        enabled INTEGER NOT NULL DEFAULT 0,daily_limit INTEGER NOT NULL DEFAULT 3)""",
     """CREATE TABLE IF NOT EXISTS coding_runs(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -209,6 +216,7 @@ INDEXES = (
     'CREATE INDEX IF NOT EXISTS chat_messages_project ON chat_messages(project_id,id)',
     'CREATE INDEX IF NOT EXISTS chat_usage_project ON chat_usage(project_id,state)',
     'CREATE INDEX IF NOT EXISTS openclaw_runs_scope ON openclaw_runs(project_id,created_at)',
+    TOOL_CHECK_INDEX,
 )
 
 
@@ -255,9 +263,13 @@ def initialize_postgres(connection, *, importing=False):
         version = schema_version(connection)
         if version == SCHEMA_VERSION:
             return
-        if version == 14:
-            for statement in GOOGLE_SHEETS_TABLES:
-                connection.execute(_postgres_definition(statement))
+        if version in (14, 15):
+            if version == 14:
+                for statement in GOOGLE_SHEETS_TABLES:
+                    connection.execute(_postgres_definition(statement))
+            connection.execute(_postgres_definition(TOOL_CHECK_TABLE).replace(
+                'CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ', 1))
+            connection.execute(TOOL_CHECK_INDEX)
             connection.execute('UPDATE aibotmanh_schema SET version=? WHERE id=1', (SCHEMA_VERSION,))
             return
     require_empty_postgres(connection)
