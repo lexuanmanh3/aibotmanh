@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử AIBotManh
 
+## L02 — Đối chiếu nguồn năm Skill SEO (2026-12-09)
+
+- Đối chiếu 28 file UTF-8 gồm tài liệu Markdown, 5 bộ eval JSON và LICENSE với Git blob
+  của commit `b985a4d730746020a35e0cc5b40b41ce09b296d4`. Tổng dung lượng 261.985 byte.
+  Cả 28 file dùng Git mode 100644. JSON đều phân tích được.
+- Kiểm tra repository quét toàn bộ bản sao. Đường dẫn web minh họa `/features/analytics`
+  trong Skill Site Architecture được nhận diện riêng khi kiểm liên kết nội bộ.
+  [Chỉ mục nguồn](../third_party/marketingskills/README.md)
+
 ## R04 và L02 — Kiểm tra Skill SEO (2026-12-09)
 
 - Regression chạy 258 ca với 257 pass. Một ca tích hợp PostgreSQL được bỏ qua vì thiếu

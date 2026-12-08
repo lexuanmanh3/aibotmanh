@@ -15,6 +15,9 @@ PATTERNS = {
     "telegram_bot_token": re.compile(r"\b[0-9]{6,16}:[A-Za-z0-9_-]{30,100}\b"),
     "github_token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b"),
 }
+WEBSITE_LINK_EXAMPLES = {
+    ("third_party/marketingskills/skills/site-architecture/SKILL.md", "/features/analytics"),
+}
 
 
 def main():
@@ -44,7 +47,7 @@ def main():
                 problems.append({"file": name, "kind": kind})
         if path.suffix == ".md":
             for target in re.findall(r"\]\(([^)]+)\)", text):
-                if target.startswith(("https:", "http:", "mailto:", "#")):
+                if target.startswith(("https:", "http:", "mailto:", "#")) or (name, target) in WEBSITE_LINK_EXAMPLES:
                     continue
                 target = unquote(target.split("#")[0])
                 if target and not (path.parent / target).exists():

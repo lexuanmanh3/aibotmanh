@@ -1,5 +1,13 @@
 # Tiến độ AIBotManh
 
+## L02 — Nguồn đầy đủ của năm Skill SEO (2026-12-09)
+
+- Lưu toàn bộ năm thư mục đã chọn và giấy phép MIT tại
+  [third_party/marketingskills](third_party/marketingskills/README.md). Đối chiếu 28 file
+  từ Git commit đã ghim. Giữ cả tài liệu tham chiếu và ca đánh giá gốc.
+- Dashboard dùng `seo-audit` nội bộ. Bốn Skill còn lại chờ tích hợp với dữ liệu hoặc công cụ
+  tương ứng. [Kiểm chứng](docs/TEST_REPORT.md)
+
 ## R04 và L02 — Skill SEO kỹ thuật (2026-12-09)
 
 - Mục Skills chạy `seo-audit` qua hàng đợi của dự án theo SHA-256 manifest. Worker đọc

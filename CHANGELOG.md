@@ -1,5 +1,9 @@
 # Changelog — AIBotManh
 
+## 2026-12-09 — Mã nguồn tham khảo cho bộ Skill SEO
+
+- Lưu nguyên bản năm thư mục Skill SEO, kèm bản quyền MIT, tài liệu tham chiếu và ca đánh giá.
+
 ## 2026-12-09 — Skill kiểm tra SEO kỹ thuật
 
 - Mở mục Skills để owner chạy kiểm tra SEO trên các trang crawl đã lưu của dự án. Kết quả

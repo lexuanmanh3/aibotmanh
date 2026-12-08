@@ -51,6 +51,10 @@ cần quyền owner. Quyền kiểm tra chỉ đọc và quy trình duyệt báo
 `site-architecture`, `schema`, `content-strategy` và `analytics` có nguồn ghim trong danh mục
 ứng viên. Giao diện ghi điều kiện còn thiếu cho từng mục.
 
+Source repository lưu đủ năm thư mục nguồn, tài liệu `references`, ca đánh giá `evals` và
+giấy phép MIT ở [third_party/marketingskills](../third_party/marketingskills/README.md).
+Runtime kiểm SEO dùng mã nội bộ như mô tả ở trên.
+
 ## Local Bridge
 
 Bridge đọc từ repository chính thức bằng GitHub REST API `2026-03-10`. Đặt `AIBOTMANH_BRIDGE_GITHUB_TOKEN` trong môi trường server với fine-grained token giới hạn repository và quyền **Issues: Read**. Đặt `AIBOTMANH_BRIDGE_AUTHOR_ID` bằng ID số của tài khoản owner GitHub được phép tạo yêu cầu. Kết nối này dùng credential riêng. [GitHub REST — List repository issues](https://docs.github.com/en/rest/issues/issues?apiVersion=2026-03-10#list-repository-issues).
