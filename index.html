@@ -22,7 +22,7 @@
         <button data-view="overview" class="active">Tổng quan</button><button data-view="chat">AI Chat</button><button data-view="testing">Bắt đầu test</button>
         <button data-view="office">AI Office</button><button data-view="projects">Dự án</button><button disabled>Mục tiêu · chưa sẵn sàng</button>
         <button data-view="tasks">Nhiệm vụ</button><button data-view="research">Research / SEO</button><button data-view="knowledge">Knowledge</button>
-        <button data-view="memory">Memory</button><button disabled>Skills · chưa sẵn sàng</button><button data-view="bridge">Local Bridge</button><button disabled>Learning · chưa sẵn sàng</button>
+        <button data-view="memory">Memory</button><button data-view="skills">Skills</button><button data-view="bridge">Local Bridge</button><button disabled>Learning · chưa sẵn sàng</button>
         <button disabled>Thử nghiệm · chưa sẵn sàng</button><button data-view="approvals">Phê duyệt</button><button disabled>Báo cáo · chưa kết nối</button>
         <button data-view="costs">Ngân sách / Usage</button><button data-view="logs">Nhật ký</button><button data-view="diagnostics">Kiểm tra hệ thống</button><button data-view="ai-connections">Cấu hình AI</button><button data-view="settings">Cài đặt</button>
       </nav><footer>Local workspace · dữ liệu thật<br>Chưa có quyền tự xuất bản.</footer>
@@ -228,6 +228,14 @@
         <div id="openclaw-runs"></div>
       </section></section>
       <section id="view-diagnostics" data-page hidden><section class="panel"><h2>Agent kiểm tra hệ thống</h2><p class="muted">Đọc trạng thái thực trong snapshot database, kiểm tra lease, ngân sách, integrity và secret patterns. Không gọi AI, không tự sửa dữ liệu. Tối đa một lần mỗi 30 giây/project.</p><button id="run-system-check" class="primary">Chạy kiểm tra</button><div id="system-check-reports"></div></section></section>
+      <section id="view-skills" data-page hidden>
+        <section class="panel">
+          <h2>Kiểm tra SEO kỹ thuật</h2>
+          <div id="seo-audit-skill"></div>
+          <div class="actions"><button id="run-seo-audit" class="primary" disabled>Chạy kiểm tra SEO</button><button data-open-view="research">Mở dữ liệu crawl</button></div>
+        </section>
+        <section class="panel"><h2>Skills SEO chờ dữ liệu hoặc công cụ</h2><div id="seo-skill-candidates"></div></section>
+      </section>
       <section id="view-research" data-page hidden>
         <div class="split"><section class="panel"><h2>Nguồn web được phép đọc</h2><p id="research-status" class="muted"></p><form id="research-settings-form"><label for="research-hosts">Domain chính xác, phân cách bằng dấu phẩy</label><input id="research-hosts" maxlength="2540" placeholder="domain.vn, www.domain.vn" required><label for="research-attestation">Xác nhận phạm vi được phép đọc công khai</label><textarea id="research-attestation" maxlength="2000" required></textarea><label><input id="research-enabled" type="checkbox"> Cho phép crawl công khai các domain trên</label><button id="save-research" class="primary">Lưu phạm vi</button></form></section>
           <section class="panel"><h2>Thu thập bằng chứng công khai</h2><p class="muted">1–5 URL HTTPS, mỗi dòng một URL. Chỉ HTML/text; không JavaScript. GSC/GA4/SERP chưa có adapter/credentials được xác minh; không có số liệu ranking hoặc traffic.</p><form id="research-form"><label for="research-urls">URL trong allowlist</label><textarea id="research-urls" maxlength="10005" required></textarea><button id="run-research" class="primary">Crawl và lưu báo cáo nguồn</button></form></section></div>

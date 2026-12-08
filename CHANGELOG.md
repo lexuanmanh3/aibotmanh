@@ -1,5 +1,10 @@
 # Changelog — AIBotManh
 
+## 2026-12-09 — Skill kiểm tra SEO kỹ thuật
+
+- Mở mục Skills để owner chạy kiểm tra SEO trên các trang crawl đã lưu của dự án. Kết quả
+  lưu bằng chứng và mức ưu tiên trong nhiệm vụ. Danh mục hiển thị thêm bốn ứng viên SEO theo nguồn ghim.
+
 ## 2026-12-08 — Schema của công cụ Knowledge
 
 - Tool Registry hiển thị schema đầu vào, biên nhận, phiên bản và SHA-256 cho phép kiểm Knowledge.

@@ -20,6 +20,7 @@ class CrawlPage:
     title: str
     h1: str
     excerpt: str
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,12 @@ def _page(project_id, run_id, record):
     fields = [clean(record[key], limit) if record[key] else '' for key, limit in
               (('title', 300), ('h1_text', 1000), ('excerpt', 12000))]
     content_type = clean(record['content_type'], 100)
-    return CrawlPage(project_id, run_id, url, observed, record['body_sha256'], content_type, *fields)
+    description = record.get('description')
+    if isinstance(description, str):
+        description = clean(description, 1000) if description.strip() else ''
+    else:
+        description = None
+    return CrawlPage(project_id, run_id, url, observed, record['body_sha256'], content_type, *fields, description)
 
 
 def load_pages(connection, principal, project_id, run_ids=()):

@@ -24,6 +24,33 @@ Content, Chat và task văn bản đơn dùng [cấu hình AI theo dự án](AI_
 [OpenClaw Gateway](OPENCLAW_INTEGRATION.md), các bước gọi model chạy qua Gateway và giữ sổ ngân
 sách và lease của AIBotManh. Các Agent theo quy tắc chạy local trong phạm vi dữ liệu của dự án.
 
+## Skills SEO
+
+Chọn dự án rồi mở **Skills → Chạy kiểm tra SEO**. Owner đưa lượt kiểm vào hàng đợi hiện có.
+Kết quả lưu trong **Nhiệm vụ**, kèm URL, thời điểm, ID lượt crawl, SHA-256 của nội dung, quan sát,
+mức ưu tiên và đề xuất. Khi chưa có trang HTML đã lưu, báo cáo hướng người dùng tới **Research / SEO**.
+
+`seo-audit` phiên bản 1.0.0 đọc tối đa 25 URL HTML đã crawl ở lịch sử gần đây của dự án. Phép kiểm
+dùng metadata đã trích xuất để phát hiện title, H1, meta description trống và title trùng trong mẫu.
+Trường chưa lưu trong báo cáo cũ được ghi là chưa quan sát. Kết quả dựa trên lần tải HTML đã lưu.
+Phạm vi chưa gồm HTML sau khi chạy JavaScript, canonical, lập chỉ mục hoặc số liệu tìm kiếm.
+
+Triển khai nội bộ tham khảo [Marketing Skills seo-audit 2.2.13](https://github.com/coreyhaines31/marketingskills/blob/b985a4d730746020a35e0cc5b40b41ce09b296d4/skills/seo-audit/SKILL.md)
+theo [MIT](https://github.com/coreyhaines31/marketingskills/blob/b985a4d730746020a35e0cc5b40b41ce09b296d4/LICENSE).
+Đã đối chiếu tài liệu Google về [title](https://developers.google.com/search/docs/appearance/title-link)
+và [meta description](https://developers.google.com/search/docs/appearance/snippet).
+Trang advisory công khai của nguồn chưa liệt kê advisory vào ngày rà soát. Lượt kiểm dùng mã Python
+trong ứng dụng và chỉ đọc dữ liệu dự án đã lưu. [GitHub Security](https://github.com/coreyhaines31/marketingskills/security/advisories)
+
+API `GET /api/settings` trả danh mục theo dự án đã xác thực. Khi tạo workflow SEO độc lập, owner
+gửi `seo_audit_sha256` từ danh mục cùng `Idempotency-Key`. Workflow giữ SHA-256 của manifest trong
+options và đối chiếu khi worker chạy. Đổi hành vi thực thi cần tăng version manifest. Replay đúng
+yêu cầu cũ vẫn trả lại nhiệm vụ ban đầu. Tạo mới bằng SHA cũ bị từ chối. Xếp lại nhiệm vụ Skill
+cần quyền owner. Quyền kiểm tra chỉ đọc và quy trình duyệt báo cáo nội bộ dùng hàng đợi hiện có.
+
+`site-architecture`, `schema`, `content-strategy` và `analytics` có nguồn ghim trong danh mục
+ứng viên. Giao diện ghi điều kiện còn thiếu cho từng mục.
+
 ## Local Bridge
 
 Bridge đọc từ repository chính thức bằng GitHub REST API `2026-03-10`. Đặt `AIBOTMANH_BRIDGE_GITHUB_TOKEN` trong môi trường server với fine-grained token giới hạn repository và quyền **Issues: Read**. Đặt `AIBOTMANH_BRIDGE_AUTHOR_ID` bằng ID số của tài khoản owner GitHub được phép tạo yêu cầu. Kết nối này dùng credential riêng. [GitHub REST — List repository issues](https://docs.github.com/en/rest/issues/issues?apiVersion=2026-03-10#list-repository-issues).

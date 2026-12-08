@@ -16,6 +16,8 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [x] R02 Scoped knowledge ingestion, retrieval, source verification and versions; acceptance: S04 isolation, S06 injection.
 - [ ] R03 Search/crawl and GSC/GA4/SERP adapters, research report; acceptance: S02 evidence, missing credentials clearly blocked.
 - [ ] R04 SEO analysis, goals and experiment planning; acceptance: real provenance, hypothesis and rollback.
+  Skill SEO kỹ thuật đọc metadata crawl đã lưu và tạo báo cáo có provenance. Search Console,
+  GA4, SERP và vòng đo thử nghiệm còn mở. [Luồng SEO](SYSTEM_INTEGRATION.md#skills-seo)
 - [ ] R05 Content/Design/QA pipeline, versioned artifacts; acceptance: S01 revision and evidence tests.
 - [ ] R06 Approved publishing and external integrations (Facebook/WordPress/Drive/n8n/Zalo); acceptance: sandbox/test destination, duplicate prevention, S01/S06.
   Google Sheets đã có luồng đọc theo dự án cho AI Chat. Kết nối runtime thật chờ tài khoản dịch vụ có quyền Người xem. [Google Sheets](GOOGLE_SHEETS.md)
@@ -115,7 +117,7 @@ nhận một lần dispatch từ controller đã được duyệt. Local Bridge 
 | O03, O04 | COMPLETED cho luồng văn bản và quản lý agent đã kiểm với Gateway thật và model fixture | Giữ biên bản lịch sử tại [OpenClaw](OPENCLAW_INTEGRATION.md) |
 | O03 — danh mục | PARTIAL. WebSocket fixture kiểm đọc Tools lõi và metadata Skills gắn agent | Chạy lại browser smoke với OpenClaw đã review cùng cấu hình Gateway chuyên dụng |
 | T01 — Tool Management | PARTIAL. Danh mục nội bộ dùng quyền dự án, agent registry và phép thử `knowledge.read` có biên nhận, schema phiên bản và SHA-256 | Mở rộng connector, quyền gán riêng theo agent và giới hạn thực thi ngoài runtime |
-| L02 — Skills | Skill quản lý riêng cho Coding đã có. Registry nghiệp vụ và Skill Creator trong ứng dụng NOT_STARTED | Version, nguồn, dependency và eval trước kích hoạt |
+| L02 — Skills | Coding có skill riêng. Danh mục SEO tích hợp `seo-audit` chỉ đọc và hiển thị bốn ứng viên ghim nguồn. | Còn vòng đời candidate, approval, eval và rollback dùng chung. |
 | T02 — MCP | PARTIAL. Client loopback đã kiểm catalog/call. Tool Google Sheets đã kiểm qua socket Uvicorn với dữ liệu fixture | Nghiệm thu workbook SEO cần tài khoản dịch vụ có quyền Người xem. Sau đó mở lịch sử và gán tool cho agent theo quyền |
 | O05 — Điều phối | PARTIAL. Đã có queue, retry, workflow theo quy tắc. Issue #4 đã dành cho Codex | Hoàn thiện Agent Management, quyền Tools/Skills và luồng DAG có giới hạn rồi nghiệm thu liên mô-đun |
 | Learning, nghiệp vụ và vận hành | PARTIAL. Candidate Learning, VIMICRO crawl, nội dung nháp và backup fixture đã có | Review/rollback Learning, thử workflow nghiệp vụ theo dữ liệu được cấp, đo tải và nghiệm thu Docker/VPS theo môi trường |

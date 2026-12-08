@@ -22,7 +22,7 @@ from aibotmanh.postgres import DatabaseBusy, DatabaseUnavailable
 from aibotmanh.queue import DurableQueue, Worker
 from aibotmanh.registry import REGISTRY, WORKFLOW_MODES
 from aibotmanh.manager import resolve
-from aibotmanh import google_sheets, issue_bridge, workflow
+from aibotmanh import google_sheets, issue_bridge, seo_skills, workflow
 from aibotmanh import tools as tool_registry
 from aibotmanh.knowledge import KnowledgeService, find_item, retrieve
 from aibotmanh.sensitive import reject_secrets
@@ -434,7 +434,7 @@ def create_app(db_path: Path | PostgresTarget | None = None, *, local_mcp_port: 
         return {'provider': provider, 'runtime': {'max_body_bytes': settings.max_body_bytes, 'worker_lease_seconds': settings.worker_lease_seconds,'run_mode':settings.run_mode},
                 'integrations': {name: {'status': 'unavailable', 'reason': 'Adapter not yet implemented/configured'}
                                  for name in ['web_search','gsc','ga4','serp','design','publishing','drive','zalo']},
-                'ai_connection': ai, 'openclaw': openclaw_status,
+                'ai_connection': ai, 'openclaw': openclaw_status, 'seo_skills': seo_skills.catalog(),
                 'public_crawl': {'status':'implemented_owner_policy_required','settings_endpoint':'/api/research/settings'}}
 
     @app.post("/api/projects")
@@ -661,6 +661,11 @@ def create_app(db_path: Path | PostgresTarget | None = None, *, local_mcp_port: 
     def enqueue(task_id: RecordId, project_id: ProjectId, value: Enqueue, principal: Identity,
                 idempotency_key: str | None = Header(default=None)):
         authorize(principal, project_id, write=True)
+        if not principal.owner:
+            with connect(path) as connection:
+                plan = workflow.get(connection, project_id, task_id)
+                if plan and plan[1].get('seo_audit_sha256'):
+                    owner_only(principal)
         return queue.enqueue(task_id, project_id, idempotency_key, value.max_attempts, value.acknowledge_ambiguous_cost)
 
     @app.put("/api/tasks/{task_id}/dependencies")

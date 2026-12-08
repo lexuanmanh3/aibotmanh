@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử AIBotManh
 
+## R04 và L02 — Kiểm tra Skill SEO (2026-12-09)
+
+- Regression chạy 258 ca với 257 pass. Một ca tích hợp PostgreSQL được bỏ qua vì thiếu
+  database fixture riêng. HTTP smoke qua 36 kiểm tra và Chrome qua 60 kiểm tra.
+  `pip check`, kiểm cú pháp JavaScript và kiểm diff qua.
+- Ca mới kiểm nguồn cùng dự án, metadata cũ chưa quan sát, title trùng trong mẫu, file
+  text bị loại, giới hạn quyền owner, pause, phiên bản cũ và replay idempotency.
+  Review độc lập xác minh lại hai sửa đổi liên quan đến replay và quyền chạy lại.
+- Probe thật qua API và worker dùng database tạm. Crawler lấy `https://vimicro.vn/`
+  với HTTP 200. Worker kiểm một trang và lưu báo cáo chờ duyệt. Mẫu này không ghi nhận
+  lỗi trong các trường đã kiểm. Phần đo Traffic, Analytics và lập chỉ mục vẫn chưa nghiệm thu.
+
 ## Issue #7 — Schema Tool Registry (2026-12-08)
 
 - 255/256 hồi quy, một ca bỏ qua do thiếu PostgreSQL thử nghiệm. 36 HTTP và 59 Chrome đạt.

@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-07T19:38:08.040Z",
+  "timestamp_utc": "2026-12-08T19:05:02.869Z",
   "scope": "Actual installed browser/Uvicorn with isolated databases. Models, OAuth, Google Sheets, MCP and coding submission use test fixtures.",
   "browser": "Google Chrome",
-  "passed": 59,
+  "passed": 60,
   "checks": [
     "login gates private workspace",
     "token cleared from DOM and never stored",
@@ -24,6 +24,7 @@
     "browser creates a persisted Manager plan and queue job",
     "worker displays deterministic QA for structured Content fixture",
     "browser approves exact workflow artifact after QA",
+    "owner runs pinned SEO skill and sees actual missing-source result without a prompt",
     "bridge blocks polling without an Issues credential",
     "owner changes persisted bridge controls",
     "project switch removes VIMICRO memory",
@@ -57,7 +58,7 @@
     "tool check receipt stays with the selected project",
     "switching project clears MCP result and blocks the unconfigured project",
     "reader sees one project and owner actions disabled",
-    "reader cannot start workflows or change bridge controls",
+    "reader cannot start workflows, run the SEO skill or change bridge controls",
     "reader cannot manage or select Google Sheet sources",
     "reader cannot edit AI connections, enter a key or start OAuth",
     "reader cannot view managed Gateway agents",

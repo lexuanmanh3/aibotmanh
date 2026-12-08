@@ -16,6 +16,7 @@ from aibotmanh.auth import Principal, authorize, owner_only
 from aibotmanh.policy import save_artifact
 from aibotmanh.queue import event, is_paused
 from aibotmanh.schemas import Input, PositiveId
+from aibotmanh import seo_skills
 from aibotmanh.sensitive import reject_context, reject_secrets
 from aibotmanh.storage import insertion_order
 
@@ -49,13 +50,17 @@ class WorkflowRequest(Input):
     project_id: PositiveId | None = None
     qa_artifact_id: ArtifactId | None = None
     learning: LearningInput | None = None
+    seo_audit_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
 def create(connection, queue, principal, value, key, *, enqueue=True):
     if not key or not 1 <= len(key) <= 128:
         raise HTTPException(422, 'Cần Idempotency-Key từ 1 đến 128 ký tự.')
     key = ('api:' if enqueue else 'bridge:') + key
-    options = value.model_dump(exclude={'request', 'project_id'})
+    options = value.model_dump(exclude={'request', 'project_id', 'seo_audit_sha256'})
+    if value.seo_audit_sha256 is not None:
+        owner_only(principal)
+        options['seo_audit_sha256'] = value.seo_audit_sha256
     reject_context((value.request, options, key))
     try:
         plan = manager.plan_request(connection, principal, value.request, value.project_id,
@@ -69,6 +74,9 @@ def create(connection, queue, principal, value, key, *, enqueue=True):
     project_id = plan.project_id
     authorize(principal, project_id, write=True)
     roles = {step.agent for step in plan.steps}
+    if value.seo_audit_sha256 is not None:
+        if roles != {'seo'} or plan.blocked_actions or value.qa_artifact_id or value.learning:
+            raise HTTPException(422, 'Lượt Skill này chỉ chạy kiểm tra SEO.')
     if value.learning is not None:
         owner_only(principal)
         if 'learning' not in roles:
@@ -80,6 +88,8 @@ def create(connection, queue, principal, value, key, *, enqueue=True):
         if existing['request_hash'] != fingerprint:
             raise HTTPException(409, 'Idempotency-Key đã gắn với yêu cầu khác.')
         return {**public_plan, 'task_id': existing['task_id'], 'task_status': existing['status'], 'deduplicated': True}
+    if value.seo_audit_sha256 is not None and value.seo_audit_sha256 != seo_skills.AUDIT_SHA256:
+        raise HTTPException(409, 'Phiên bản Skill đã đổi. Tải lại danh mục để chạy.')
     if is_paused(connection, project_id):
         raise HTTPException(409, 'Dự án đang tạm dừng.')
     if value.qa_artifact_id:
@@ -114,6 +124,8 @@ def details(connection, project_id, task_id):
         FROM jobs j LEFT JOIN agent_workflow_results r ON j.id=r.job_id
         WHERE j.task_id=? AND j.project_id=? ORDER BY j.{insertion_order(connection)} DESC LIMIT 1''', (task_id, project_id)).fetchone()
     response = {'plan': workflow[0]}
+    if workflow[1].get('seo_audit_sha256'):
+        response['skill'] = 'seo-audit'
     if latest:
         response.update(artifact_version_id=latest['artifact_id'], results=json.loads(latest['report'] or '{}'),
                         learning_decision=json.loads(latest['learning_decision'] or 'null'),
@@ -188,14 +200,21 @@ def run_local_steps(connection, task, workflow, *, steps=None, draft=None):
             report = asdict(research.build_report(connection, principal, project_id, request[:4000]))
             for observation in report['observations']:
                 observation['source'].pop('excerpt')
+                observation['source'].pop('description')
             steps[role] = report
         elif role == 'seo':
-            report = asdict(seo.analyze(connection, principal, project_id))
-            for page in report['pages']:
-                page.pop('excerpt')
-            for finding in report['page_findings']:
-                finding['page'].pop('excerpt')
-            steps[role] = report
+            expected = options.get('seo_audit_sha256')
+            if expected:
+                steps[role] = seo_skills.audit(connection, principal, project_id, expected)
+            else:
+                report = asdict(seo.analyze(connection, principal, project_id))
+                for page in report['pages']:
+                    page.pop('excerpt')
+                    page.pop('description')
+                for finding in report['page_findings']:
+                    finding['page'].pop('excerpt')
+                    finding['page'].pop('description')
+                steps[role] = report
         elif role == 'design':
             steps[role] = asdict(design.prepare_design(connection, principal, project_id, request[:4000]))
         elif role == 'qa':

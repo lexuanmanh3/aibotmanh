@@ -26,6 +26,7 @@
     projects:['Dự án','Mọi dữ liệu được giới hạn theo quyền truy cập dự án.'],
     memory:['Memory','Ghi nhớ thủ công có phạm vi; chưa tự học hoặc semantic verification.'],
     knowledge:['Knowledge','Nguồn văn bản/version, owner verification và FTS retrieval theo dự án.'],
+    skills:['Skills','Chọn một kỹ năng và chạy trên dữ liệu của dự án đang mở.'],
     approvals:['Phê duyệt','Approval gắn artifact/hash/action/destination và thời hạn.'],
     costs:['Ngân sách / Usage','Usage có provenance từ provider hoặc trạng thái unknown.'],
     logs:['Nhật ký','Sự kiện thực của các nhiệm vụ trong dự án.'],
@@ -146,6 +147,8 @@
     for(const id of ['add-project','save-budget','pause-project','toggle-generation','worker-tick','run-system-check','save-research','run-research','clear-chat'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
     if(!state.data?.researchPolicy.enabled)$('run-research').disabled=true;
     if(!state.data||state.data.overview.paused){$('worker-tick').disabled=true;$('add-run-task').disabled=true;$('start-workflow').disabled=true;$('send-chat').disabled=true;}
+    const auditButton=$('run-seo-audit');
+    auditButton.disabled=!state.me?.owner||!selectedSeoAudit()||state.data.overview.paused||auditButton.dataset.busy==='true';
     if(!chatReady()||!state.data?.permissions['draft.generate'])$('send-chat').disabled=true;
     for(const id of ['save-openclaw','probe-openclaw','refresh-openclaw','refresh-openclaw-agents','save-managed-agent'])$(id).disabled=!state.me?.owner||$(id).dataset.busy==='true';
     const inventoryButton=$('refresh-openclaw-inventory');
@@ -523,6 +526,9 @@
     editOpenClawAgent();
     delete $('openclaw-form').dataset.revision;
     state.workflowSubmission=null;
+    state.seoAuditSubmission=null;
+    $('seo-audit-skill').replaceChildren();
+    $('seo-skill-candidates').replaceChildren();
     $('bridge-status').textContent='';$('bridge-receipts').replaceChildren();
     clearOAuthLink();$('ai-connection-status').textContent='';delete $('ai-connection-status').dataset.state;
     aiModes.value='legacy';
@@ -647,6 +653,7 @@
     }
     $('settings-summary').replaceChildren(element('p','Model: '+(data.settings.provider.configured?data.settings.provider.provider+' / '+data.settings.provider.model:'Chưa cấu hình')),element('p','Worker lease: '+data.settings.runtime.worker_lease_seconds+' giây'),element('p','HTTP body limit: '+data.settings.runtime.max_body_bytes+' bytes'),element('p','Draft generation: '+(data.permissions['draft.generate']?'được phép':'bị tắt')),element('small','Không hiển thị secret hoặc credential hash.'));
     renderOpenClawSettings(data.settings.openclaw);
+    renderSeoSkills(data.settings.seo_skills||[]);
     $('tools-admin').hidden=!state.me?.owner;
     if(document.activeElement!==$('request-limit'))$('request-limit').value=budget.request_limit;
     if(document.activeElement!==$('token-limit'))$('token-limit').value=budget.output_token_limit;
@@ -678,6 +685,42 @@
     const body=await response.json();if(!response.ok)throw Error(body.detail||'Không enqueue được.');notify('Đã lưu job. Worker cần chạy để xử lý.');await refresh();
     if(state.project===task.project_id)await openTask({...task,status:'queued'});
   }
+  function selectedSeoAudit() {
+    if(state.data?.overview.project_id===state.project)
+      return state.data.settings.seo_skills?.find(skill=>skill.id==='seo-audit'&&skill.status==='available');
+  }
+  function renderSeoSkills(skills) {
+    const audit=selectedSeoAudit();
+    const details=$('seo-audit-skill');
+    if(audit){
+      const link=element('a','Nguồn Skill trên GitHub');
+      link.href=audit.source;link.target='_blank';link.rel='noopener noreferrer';
+      details.replaceChildren(element('p',audit.scope),element('p','Phiên bản '+audit.version+' · '+audit.license),link);
+      if(!state.me?.owner)details.append(element('p','Owner có quyền đưa lượt kiểm tra vào hàng đợi.','muted'));
+    }else details.replaceChildren(empty('Máy chủ chưa có Skill kiểm tra SEO.'));
+    $('seo-skill-candidates').replaceChildren(...skills.filter(skill=>skill.status==='candidate').map(skill=>{
+      const item=element('article',undefined,'task-card');
+      item.append(element('h3',skill.label),element('p',skill.scope));
+      return item;
+    }));
+  }
+  function seoAuditEvidence(report) {
+    const section=element('section');
+    section.append(element('h3','Kết quả kiểm tra SEO'),element('p',report.pages_checked+' trang HTML đã kiểm tra.'));
+    for(const page of report.pages){
+      const item=element('article',undefined,'task-card');
+      item.append(element('h4',page.url),element('p','Crawl lúc '+new Date(page.fetched_at*1000).toLocaleString('vi-VN')));
+      if(page.findings.length)item.append(table(['Quan sát','Ưu tiên','Đề xuất'],
+        page.findings.map(finding=>[finding.observation,finding.priority,finding.recommendation])));
+      else item.append(element('p','Chưa thấy vấn đề trong các trường đã quan sát.'));
+      if(page.unobserved_fields.includes('description'))item.append(element('p','Bản crawl này chưa lưu meta description.','muted'));
+      const provenance=element('details');
+      provenance.append(element('summary','Bằng chứng crawl'),element('p','Lượt crawl '+page.run_id),element('p',page.body_sha256,'hash'));
+      item.append(provenance);section.append(item);
+    }
+    for(const gap of report.gaps)section.append(element('p',gap,'muted'));
+    return section;
+  }
   async function openTask(task,silent=false) {
     const project=task.project_id, generation=++state.detailGeneration;route('tasks');
     if(!silent)$('task-detail').hidden=true;
@@ -686,7 +729,9 @@
     task=currentTask;
     const panel=$('task-detail');panel.hidden=false;panel.dataset.taskId=task.id;panel.replaceChildren(element('h2','Nhiệm vụ #'+task.id),chip(task.status),element('p',task.request));
     const actions=element('div',undefined,'actions');
-    if(['pending','failed','revision','blocked'].includes(task.status))actions.append(action('Đưa vào hàng đợi',()=>enqueue(task),canWrite()));
+    const current=artifacts[0], workflow=task.workflow;
+    if(['pending','failed','revision','blocked'].includes(task.status))actions.append(action('Đưa vào hàng đợi',()=>enqueue(task),
+      canWrite()&&(workflow?.skill!=='seo-audit'||state.me.owner)));
     if(task.recovery_available)actions.append(action('Phục hồi run bị treo',async()=>{if(!confirm('Provider có thể vẫn đang chạy hoặc đã tính phí. Chỉ phục hồi sau khi kiểm tra; không tự retry.'))return;await api(`tasks/${task.id}/recover?project_id=${project}`,{});await refresh();if(state.project===project&&state.token)await openTask(task);},canWrite()));
     if(!['approved','cancelled','succeeded','executing'].includes(task.status))actions.append(action('Hủy nhiệm vụ',async()=>{
       const result=await api(`tasks/${task.id}/cancel?project_id=${project}`,{});
@@ -697,7 +742,6 @@
       await refresh();
       if(state.project===project&&state.token)await openTask({...task,status:'cancelled'});
     },canWrite(),'danger'));
-    const current=artifacts[0], workflow=task.workflow;
     const qa=workflow?.results?.qa;
     const attest=qa?.status==='needs_evidence_review'||workflow?.results?.learning?.status==='candidate';
     if(workflow){
@@ -707,6 +751,7 @@
         plan.append(element('li',step.agent+' · '+step.output+(result?' · '+result.status:'')));
       }
       panel.append(element('h3','Kế hoạch Agent'),plan);
+      if(workflow.results?.seo?.skill?.id==='seo-audit')panel.append(seoAuditEvidence(workflow.results.seo));
       for(const reason of workflow.plan.blocked_actions)panel.append(element('p',reason,'muted'));
       if(workflow.job_error)panel.append(element('p',workflow.job_error,'error'));
       if(workflow.results&&Object.keys(workflow.results).length){
@@ -978,6 +1023,18 @@
     $('request').value='';state.taskOffset=0;await refresh();
     if(project===state.project&&token===state.token)await openTask({id:result.task_id,project_id:project});
   },$('start-workflow')));
+  $('run-seo-audit').addEventListener('click',()=>safe(async()=>{
+    const {project,token}=state, audit=selectedSeoAudit();
+    if(!audit||!state.me?.owner)return;
+    if(state.seoAuditSubmission?.sha256!==audit.sha256)
+      state.seoAuditSubmission={sha256:audit.sha256,key:crypto.randomUUID()};
+    const result=await api('manager/workflows',{project_id:project,request:'Kiểm tra SEO kỹ thuật',
+      seo_audit_sha256:audit.sha256},'POST',{'Idempotency-Key':state.seoAuditSubmission.key});
+    if(project!==state.project||token!==state.token)return;
+    if(!result.task_id)throw Error(result.message||'Chưa tạo được nhiệm vụ SEO.');
+    state.seoAuditSubmission=null;state.taskOffset=0;await refresh();
+    if(project===state.project&&token===state.token)await openTask({id:result.task_id,project_id:project});
+  },$('run-seo-audit')));
   for(const [id,mode] of [['bridge-start','running'],['bridge-pause','paused'],['bridge-stop','stopped']]){
     $(id).addEventListener('click',()=>safe(async()=>{
       const {project,token}=state;

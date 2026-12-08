@@ -166,6 +166,13 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
   await clickDetail('Duyệt đúng phiên bản');
   await waitDOM(`document.querySelector('#task-detail [data-state="approved"]')!==null`,'workflow approved');
   check('browser approves exact workflow artifact after QA',true);
+  await click('[data-view="skills"]');
+  await waitDOM(`!document.getElementById('run-seo-audit').disabled`,'SEO skill ready');
+  await click('#run-seo-audit');
+  await waitDOM(`document.querySelector('#task-detail [data-state="queued"]')!==null`,'SEO skill queued');
+  await tick();await click('[data-view="tasks"]');await taskDetail();
+  await waitDOM(`document.getElementById('task-detail').textContent.includes('0 trang HTML đã kiểm tra')`,'SEO skill reports missing crawl evidence');
+  check('owner runs pinned SEO skill and sees actual missing-source result without a prompt',true);
   await click('[data-view="bridge"]');await click('#bridge-start');
   await waitDOM(`document.getElementById('bridge-status').textContent.includes('Đang nhận Issue')`,'bridge mode running');
   check('bridge blocks polling without an Issues credential',await evaluate(`document.getElementById('bridge-poll').disabled`));
@@ -421,7 +428,7 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
   const credential=await(await fetch(base+`/api/projects/${newProject}/credentials`,{method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER TEST ONLY',role:'reader'})})).json();
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
-  check('reader cannot start workflows or change bridge controls',await evaluate(`document.getElementById('start-workflow').disabled&&document.getElementById('bridge-start').disabled`));
+  check('reader cannot start workflows, run the SEO skill or change bridge controls',await evaluate(`document.getElementById('start-workflow').disabled&&document.getElementById('run-seo-audit').disabled&&document.getElementById('bridge-start').disabled`));
   check('reader cannot manage or select Google Sheet sources',await evaluate(`document.getElementById('sheet-settings').hidden&&document.getElementById('chat-sheet-context').hidden`));
   check('reader cannot edit AI connections, enter a key or start OAuth',await evaluate(`document.getElementById('ai-mode').disabled&&document.getElementById('ai-key-settings').hidden&&document.getElementById('start-ai-oauth').hidden&&document.getElementById('disconnect-ai-connection').disabled`));
   check('reader cannot view managed Gateway agents',await evaluate("document.getElementById('openclaw-admin').hidden")&&

@@ -68,11 +68,11 @@ class SystemIntegrationTests(TestCase):
             self.assertEqual(response.status_code, 200, response.text)
         return record
 
-    def fixture_crawl(self, project_id, marker):
+    def fixture_crawl(self, project_id, marker, **metadata):
         report = {'kind': 'public_crawl_evidence', 'pages': [{
             'http_status': 200, 'source_status': 'fetched_public_https', 'body_sha256': 'a' * 64,
             'url': f'https://example.org/{marker}', 'fetched_at': time.time(), 'content_type': 'text/html',
-            'title': '', 'h1_text': '', 'excerpt': 'Logistics fixture công bố lịch giao hàng.',
+            'title': '', 'h1_text': '', 'excerpt': 'Logistics fixture công bố lịch giao hàng.', **metadata,
         }]}
         with connect(self.path) as db:
             db.execute("INSERT INTO research_runs VALUES(?,?,?,'completed',?,0,?)",
@@ -204,6 +204,70 @@ class SystemIntegrationTests(TestCase):
         self.assertEqual(row['results']['research']['status'], 'review')
         self.assertEqual(row['results']['seo']['status'], 'review')
         self.assertNotIn('qa', row['results'])
+
+    def test_seo_skill_uses_only_scoped_stored_crawl_and_preserves_unknown_metadata(self):
+        audit, *candidates = self.client.get('/api/settings' + self.query).json()['seo_skills']
+        self.assertEqual((audit['id'], audit['status']), ('seo-audit', 'available'))
+        self.assertEqual(len(candidates), 4)
+        self.assertTrue(all(skill['status'] == 'candidate' for skill in candidates))
+        self.fixture_crawl(self.project, 'legacy-audit-fixture', title='Page title')
+        self.fixture_crawl(self.project, 'audit-fixture', title='PAGE TITLE', description='')
+        self.fixture_crawl(self.project, 'plain-audit-fixture', content_type='text/plain')
+        self.fixture_crawl(self.other, 'other-audit-fixture', title='Page title', description='')
+        options = {'seo_audit_sha256': audit['sha256']}
+        task = self.plan('Kiểm tra SEO kỹ thuật', key='audit-fixture', **options)
+        self.assertEqual(self.plan('Kiểm tra SEO kỹ thuật', key='audit-fixture', **options)['task_id'],
+                         task['task_id'])
+        with patch('aibotmanh.tasks.create_provider') as model, patch('aibotmanh.crawler.request_once') as crawl:
+            self.assertEqual(Worker(self.path).run_once(self.project)['status'], 'review')
+            model.assert_not_called()
+            crawl.assert_not_called()
+        workflow = self.detail(task['task_id'])['workflow']
+        self.assertEqual(set(workflow['results']), {'seo'})
+        report = workflow['results']['seo']
+        self.assertEqual(report['skill']['sha256'], audit['sha256'])
+        self.assertEqual(report['pages_checked'], 2)
+        pages = {row['run_id']: row for row in report['pages']}
+        old = pages['legacy-audit-fixture']
+        self.assertEqual(old['unobserved_fields'], ['description'])
+        self.assertEqual({item['field'] for item in old['findings']}, {'title', 'h1'})
+        current = pages['audit-fixture']
+        self.assertEqual(current['body_sha256'], 'a' * 64)
+        self.assertEqual(current['url'], 'https://example.org/audit-fixture')
+        self.assertEqual(current['unobserved_fields'], [])
+        self.assertEqual({(item['field'], item['code']) for item in current['findings']},
+                         {('title', 'duplicate_in_sample'), ('description', 'missing'), ('h1', 'missing')})
+        self.assertNotIn('excerpt', json.dumps(report))
+        self.assertTrue(workflow['artifact_version_id'])
+
+    def test_seo_skill_submission_and_worker_enforce_exact_version_owner_and_pause(self):
+        audit = self.client.get('/api/settings' + self.query).json()['seo_skills'][0]['sha256']
+        payload = {'project_id': self.project, 'request': 'Kiểm tra SEO kỹ thuật', 'seo_audit_sha256': audit}
+        headers = {'Idempotency-Key': 'audit-permissions-fixture'}
+        editor = self.credential('editor')
+        unauthorized = self.client.post(self.route, json=payload, headers={**headers, **editor})
+        self.assertEqual(unauthorized.status_code, 403)
+        stale = self.client.post(self.route, json={**payload, 'seo_audit_sha256': '0' * 64}, headers=headers)
+        self.assertEqual(stale.status_code, 409)
+        expanded = self.client.post(self.route, json={**payload, 'request': 'Viết bản nháp SEO'}, headers=headers)
+        self.assertEqual(expanded.status_code, 422)
+        pause = f'/api/projects/{self.project}/pause'
+        self.assertEqual(self.client.put(pause, json={'paused': True}).status_code, 200)
+        self.assertEqual(self.client.post(self.route, json=payload, headers=headers).status_code, 409)
+        self.assertEqual(self.client.put(pause, json={'paused': False}).status_code, 200)
+        task = self.plan(payload['request'], key='exact-audit-fixture', seo_audit_sha256=audit)['task_id']
+        self.fixture_crawl(self.project, 'stale-audit-fixture')
+        with patch('aibotmanh.seo_skills.AUDIT_SHA256', '1' * 64):
+            replay = self.plan(payload['request'], key='exact-audit-fixture', seo_audit_sha256=audit)
+            self.assertEqual(replay['task_id'], task)
+            self.assertTrue(replay['deduplicated'])
+            self.assertEqual(Worker(self.path).run_once(self.project)['status'], 'blocked')
+        report = self.detail(task)['workflow']['results']['seo']
+        self.assertEqual(report['status'], 'blocked')
+        self.assertIn('Phiên bản Skill đã đổi', report['reason'])
+        enqueue = self.client.post(f'/api/tasks/{task}/enqueue' + self.query, json={},
+                                   headers={**headers, **editor})
+        self.assertEqual(enqueue.status_code, 403)
 
     def test_deterministic_work_retains_blocked_reason_without_model(self):
         cases = [('Thiết kế hình ảnh', 'design', 'unavailable'),

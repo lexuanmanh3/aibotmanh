@@ -1,5 +1,14 @@
 # Tiến độ AIBotManh
 
+## R04 và L02 — Skill SEO kỹ thuật (2026-12-09)
+
+- Mục Skills chạy `seo-audit` qua hàng đợi của dự án theo SHA-256 manifest. Worker đọc
+  metadata crawl đã lưu, ghi báo cáo có URL, thời điểm, hash, mức ưu tiên và đề xuất.
+  Tạo và xếp lại lượt Skill cần quyền owner.
+- Kiểm thật một trang công khai VIMICRO trong database tạm. HTTP 200 và một báo cáo được lưu
+  để duyệt. Bốn Skill khác xuất hiện dưới dạng ứng viên kèm điều kiện còn thiếu.
+  [Luồng sử dụng](docs/SYSTEM_INTEGRATION.md#skills-seo) · [Kiểm thử](docs/TEST_REPORT.md)
+
 ## Issue #7 — Hợp đồng Tool Registry cho Knowledge (2026-12-08)
 
 - Danh mục owner hiển thị JSON Schema đầu vào/biên nhận, phiên bản và SHA-256 của phép kiểm
