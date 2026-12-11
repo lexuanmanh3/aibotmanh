@@ -64,3 +64,36 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --check
           exit $LASTEXITCODE
+  linux-browser:
+    if: ${{ github.event_name != 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '24'
+      - name: Install reviewed hashed wheels
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r requirements-linux.lock.txt
+          awk '/^(httpx|httpcore|certifi)==/' requirements-dev.lock.txt > "$RUNNER_TEMP/linux-test-wheels.txt"
+          .venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/linux-test-wheels.txt"
+          .venv/bin/python -m pip check
+      - name: Linux regression and local HTTP smoke
+        run: |
+          .venv/bin/python scripts/run_checks.py
+          .venv/bin/python scripts/smoke_http.py
+      - name: Sandbox-enabled Chrome smoke
+        env:
+          AIBOTMANH_TEST_BROWSER: /usr/bin/google-chrome
+        run: |
+          "$AIBOTMANH_TEST_BROWSER" --version
+          node scripts/browser_smoke.cjs
