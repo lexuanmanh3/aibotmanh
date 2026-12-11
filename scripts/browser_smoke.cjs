@@ -108,12 +108,21 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
   browser.stderr.setEncoding('utf8');
   browser.stderr.on('data',captureStartup);
   browser.once('error',error=>{startupError=error;});
-  browser.once('close',(code,signal)=>{startupExit=signal||'exit '+code;});
+  browser.once('exit',(code,signal)=>{startupExit=signal||'exit '+code;});
   try {
-    while (!startupError && !startupExit && !fs.existsSync(activePort) && Date.now()<startupDeadline) {
+    while (!startupError && !startupExit && Date.now()<startupDeadline) {
+      if (!socket && fs.existsSync(activePort)) {
+        const [debugPort,debugPath]=fs.readFileSync(activePort,'utf8').trim().split(/\r?\n/);
+        if (debugPort && debugPath) {
+          socket=new WebSocket('ws://127.0.0.1:'+debugPort+debugPath);
+          socket.addEventListener('error',()=>{startupError=Error('DevTools WebSocket handshake failed');},{once:true});
+        }
+      }
+      if (socket?.readyState===WebSocket.OPEN) break;
       await delay(100);
     }
-    if (startupError || startupExit || !fs.existsSync(activePort)) {
+    if (startupError || startupExit || socket?.readyState!==WebSocket.OPEN) {
+      if (startupExit) await delay(100);
       const reason=startupError?.message||startupExit||'timeout waiting for DevTools';
       const detail=startupStderr.trim();
       throw Error('Browser startup failed ('+browserPath+'): '+reason+(detail?'\n'+detail:''));
@@ -122,9 +131,6 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
     browser.stderr.off('data',captureStartup);
     browser.stderr.resume();
   }
-  const [debugPort,debugPath]=fs.readFileSync(activePort,'utf8').trim().split(/\r?\n/);
-  socket=new WebSocket('ws://127.0.0.1:'+debugPort+debugPath);
-  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
   socket.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.id&&pending.has(message.id)){const item=pending.get(message.id);pending.delete(message.id);clearTimeout(item.timer);message.error?item.reject(Error(message.error.message)):item.resolve(message.result);}});
   const target=await cdp('Target.createTarget',{url:'about:blank'});
   session=(await cdp('Target.attachToTarget',{targetId:target.targetId,flatten:true})).sessionId;
@@ -467,7 +473,9 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
 }
 async function cleanup(){
   if(socket?.readyState===WebSocket.OPEN){try{await cdp('Browser.close');}catch{}socket.close();}
+  if(socket?.readyState===WebSocket.CONNECTING)socket.close();
   if(browser?.pid&&browser.exitCode===null&&browser.signalCode===null){await Promise.race([new Promise(resolve=>browser.once('exit',resolve)),delay(3000)]);if(browser.exitCode===null&&browser.signalCode===null)browser.kill();}
+  browser?.stderr.destroy();
   if(server&&server.exitCode===null){server.kill();await Promise.race([new Promise(resolve=>server.once('exit',resolve)),delay(3000)]);}
   if(modelServer)await new Promise(resolve=>modelServer.close(resolve));
   if(mcpServer)await new Promise(resolve=>mcpServer.close(resolve));
