@@ -18,6 +18,8 @@ def backup(source: Path, destination: Path):
         pass
     try:
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as reader:
+            if reader.execute("PRAGMA page_count").fetchone()[0] == 0:
+                raise ValueError("Source database is empty or uninitialized")
             with closing(sqlite3.connect(destination)) as writer:
                 reader.backup(writer)
                 if writer.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
