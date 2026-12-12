@@ -1,5 +1,9 @@
 # Changelog — AIBotManh
 
+## 2026-12-12 — Chromium sandbox trên Codex Cloud
+
+Thêm `scripts/playwright_sandbox_smoke.py` cho Linux với Playwright Python 1.62.0 và Chromium tại `/usr/lib/chromium/chromium`. Cần quyền tạo user namespace. Bài kiểm thử dừng khi thiếu lớp bảo vệ bắt buộc và không tự tắt sandbox.
+
 ## 2026-12-09 — Mã nguồn tham khảo cho bộ Skill SEO
 
 - Lưu nguyên bản năm thư mục Skill SEO, kèm bản quyền MIT, tài liệu tham chiếu và ca đánh giá.

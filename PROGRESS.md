@@ -1,5 +1,9 @@
 # Tiến độ AIBotManh
 
+## 2026-12-12 — Chromium sandbox trên Codex Cloud
+
+Đã chạy `python scripts/playwright_sandbox_smoke.py` với quyền tạo user namespace trên Codex Cloud. Chromium 156 báo Namespace, PID, Network và Seccomp-BPF bật. Form đăng nhập từ tệp cục bộ chặn token trống. Chưa kiểm tra API trong bài này.
+
 ## L02 — Nguồn đầy đủ của năm Skill SEO (2026-12-09)
 
 - Lưu toàn bộ năm thư mục đã chọn và giấy phép MIT tại
