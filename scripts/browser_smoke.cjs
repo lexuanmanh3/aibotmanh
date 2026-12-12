@@ -480,6 +480,41 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
   check('reader cannot manage the project tool registry',await evaluate("document.getElementById('tools-admin').hidden"));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
   check('revoked reader API returns 401',(await fetch(base+'/api/projects',{headers:readerHeaders})).status===401);
+  const editorResponse=await fetch(base+`/api/projects/${newProject}/credentials`,{
+    method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER EDITOR FIXTURE',role:'editor'})
+  });
+  if(!editorResponse.ok)throw Error('Cannot issue editor fixture');
+  const editor=await editorResponse.json();
+  const editorHeaders={Authorization:'Bearer '+editor.token,'Content-Type':'application/json'};
+  await fill('token',editor.token);
+  await submit('login-form');
+  await waitDOM(`!document.getElementById('workspace').hidden&&!document.getElementById('add-task').disabled`,'editor login');
+  check('editor UI lists only assigned project and disables project creation',await evaluate(`
+    document.getElementById('project').options.length===1&&
+    Number(document.getElementById('project').value)===${newProject}&&document.getElementById('add-project').disabled`));
+  await click('[data-view="overview"]');
+  const draftText='BROWSER EDITOR FIXTURE '+crypto.randomUUID();
+  await fill('request',draftText);
+  await click('#add-task');
+  await waitDOM(`document.getElementById('tasks').textContent.includes(${JSON.stringify(draftText)})`,'editor task rendered');
+  const tasksFor=async id=>(await fetch(base+'/api/tasks?project_id='+id,{headers:auth})).json();
+  const draft=(await tasksFor(newProject)).find(item=>item.request===draftText);
+  check('owner sees pending task created by editor in UI',draft?.status==='pending');
+  check('editor cannot approve own task',(await fetch(base+`/api/tasks/${draft.id}/review?project_id=${newProject}`,{
+    method:'POST',headers:editorHeaders,body:JSON.stringify({action:'approve'})
+  })).status===403);
+  check('editor cannot write to another project',(await fetch(base+'/api/tasks',{
+    method:'POST',headers:editorHeaders,body:JSON.stringify({project_id:project,request:draftText})
+  })).status===404);
+  check('denied operations leave both projects unchanged',
+    (await tasksFor(newProject)).some(item=>item.id===draft.id&&item.status==='pending')&&
+    !(await tasksFor(project)).some(item=>item.request===draftText));
+  await fetch(base+`/api/projects/${newProject}/credentials/${editor.id}`,{method:'DELETE',headers:auth});
+  check('revoked editor cannot create tasks',(await fetch(base+'/api/tasks',{
+    method:'POST',headers:editorHeaders,body:JSON.stringify({project_id:newProject,request:draftText})
+  })).status===401);
+  await click('#refresh');
+  await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'editor logout');
   const scope='Actual installed browser/Uvicorn with isolated databases. Models, OAuth, Google Sheets, MCP and coding submission use test fixtures.'+
     (openClawFixture?' Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.':'');
   const report={timestamp_utc:new Date().toISOString(),scope,browser:path.basename(browserPath),passed:checks.length,checks};

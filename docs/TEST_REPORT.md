@@ -1,5 +1,9 @@
 # Báo cáo kiểm thử AIBotManh
 
+## 2026-12-13 — Phân quyền editor
+
+Playwright và CDP đạt 70 kiểm tra trên SQLite tạm. Sáu kiểm tra mới bao gồm phạm vi dự án, tạo task pending qua UI, từ chối tự duyệt (403), từ chối ghi chéo dự án (404), xác minh trạng thái qua API owner và chặn ghi sau thu hồi (401). Chromium 156 bật Namespace và Seccomp-BPF. Bốn kiểm thử trong test_authorization.py cũng đạt.
+
 ## 2026-12-12 — Playwright với API và luồng nghiệp vụ
 
 Chạy `python scripts/playwright_sandbox_smoke.py` trên Linux với quyền tạo user namespace, Python Playwright 1.62.0, Node 24, Chromium tại `/usr/lib/chromium/chromium` và backend trong `.venv`. Trình chạy tạo SQLite và profile tạm, truyền token thử qua pipe và chỉ chuyển cổng CDP cho bộ Node sau khi xác minh sandbox, API và đăng nhập. Không ghi đè báo cáo JSON của chế độ Node riêng.

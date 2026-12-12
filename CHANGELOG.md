@@ -1,5 +1,9 @@
 # Changelog — AIBotManh
 
+## 2026-12-13 — Phân quyền editor
+
+Thêm luồng editor tạo nhiệm vụ từ giao diện, kiểm tra API từ phía owner và kiểm tra giới hạn quyền ghi, duyệt và thu hồi.
+
 ## 2026-12-12 — Playwright với API và luồng nghiệp vụ
 
 Mở rộng Playwright từ form tĩnh sang Uvicorn, kiểm tra API và chạy lại các luồng CDP trong cùng Chromium đã xác minh sandbox. Thêm kiểm tra quyền reader và thu hồi token.

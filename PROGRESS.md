@@ -1,5 +1,9 @@
 # Tiến độ AIBotManh
 
+## 2026-12-13 — Phân quyền editor
+
+Đã chạy 70 kiểm tra trình duyệt/API với Chromium sandbox qua user namespace và 4 kiểm thử test_authorization.py. Tất cả đều đạt.
+
 ## 2026-12-12 — Playwright với API và luồng nghiệp vụ
 
 Playwright đã chạy với user namespace, Chromium 156 và SQLite tạm. Đạt 64 kiểm tra trong bộ trình duyệt/API và 36 kiểm tra HTTP riêng. Chi tiết tại docs/TEST_REPORT.md.
