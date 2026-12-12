@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử AIBotManh
 
+## 2026-12-12 — Playwright với API và luồng nghiệp vụ
+
+Chạy `python scripts/playwright_sandbox_smoke.py` trên Linux với quyền tạo user namespace, Python Playwright 1.62.0, Node 24, Chromium tại `/usr/lib/chromium/chromium` và backend trong `.venv`. Trình chạy tạo SQLite và profile tạm, truyền token thử qua pipe và chỉ chuyển cổng CDP cho bộ Node sau khi xác minh sandbox, API và đăng nhập. Không ghi đè báo cáo JSON của chế độ Node riêng.
+
+- Chromium 156.0.8078.79 xác nhận Namespace, PID, Network và Seccomp-BPF. Playwright kiểm tra health, xác thực, validation, dự án, danh sách task và form đăng nhập.
+- Đạt 64 kiểm tra Node/CDP và API gồm Chat, Research, hàng đợi, worker, sửa và duyệt phiên bản, lỗi provider, hủy task, Manager, QA, SEO, Knowledge, đổi dự án, công cụ và quyền reader (200/404/403/401).
+- Chạy riêng `.venv/bin/python scripts/smoke_http.py` đạt 36 kiểm tra HTTP.
+- Model, OAuth, Sheets, MCP và gửi yêu cầu coding dùng fixture. Chưa kiểm thử Gateway OpenClaw thật, dịch vụ ngoài, PostgreSQL hoặc triển khai production.
+
 ## L02 — Đối chiếu nguồn năm Skill SEO (2026-12-09)
 
 - Đối chiếu 28 file UTF-8 gồm tài liệu Markdown, 5 bộ eval JSON và LICENSE với Git blob

@@ -14,6 +14,7 @@ const browserCandidates=process.platform==='win32'
 const browserPath=process.env.AIBOTMANH_TEST_BROWSER||browserCandidates.find(p=>fs.existsSync(p));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let server,browser,socket,modelServer,mcpServer,modelCount=0,failModel=false;
+const playwrightMode=process.argv.includes('--playwright');
 const openClawFixture=process.env.AIBOTMANH_OPENCLAW_SMOKE==='1';
 const checks=[];
 const token=crypto.randomBytes(32).toString('base64url');
@@ -32,6 +33,7 @@ async function taskDetail(){await click('#tasks .task-card button');await waitDO
 async function clickDetail(label){await evaluate(`[...document.querySelectorAll('#task-detail button')].find(b=>b.textContent.startsWith(${JSON.stringify(label)})).click()`);}
 async function tick(){await click('[data-view="office"]');await click('#worker-tick');await waitDOM(`!document.getElementById('worker-tick').disabled`,'worker completion');}
 async function main(){
+  if(playwrightMode&&!process.env.PLAYWRIGHT_TEST_PYTHON)throw Error('Run python scripts/playwright_sandbox_smoke.py');
   if(!browserPath)throw Error('No installed test browser. Set AIBOTMANH_TEST_BROWSER; no browser will be installed automatically.');
   modelServer=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{res.setHeader('Content-Type','application/json');if(failModel){res.statusCode=503;res.end(JSON.stringify({error:'TEST FIXTURE outage'}));}else{modelCount++;const text='BROWSER TEST FIXTURE ONLY — version '+modelCount;
     const messages=JSON.parse(body).messages;
@@ -98,9 +100,15 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
 `;
   server=spawn(python,['-c',sheetsFixtureServer,String(port)],{cwd:root,env,stdio:'ignore',windowsHide:true});
   await waitUntil(async()=>{if(server.exitCode!==null)throw Error('Server exited');return(await fetch(base+'/ready')).ok;},'server ready');
-  browser=spawn(browserPath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--no-proxy-server','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+path.join(temp,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
-  const activePort=path.join(temp,'profile','DevToolsActivePort');
-  const startupDeadline=Date.now()+15000;
+  if(playwrightMode){
+    browser=spawn(process.env.PLAYWRIGHT_TEST_PYTHON,[
+      path.join(root,'scripts','playwright_sandbox_smoke.py'),'--fixture',base,temp
+    ],{stdio:['pipe','inherit','pipe']});
+    browser.stdin.on('error',error=>{startupError=error;});
+    browser.stdin.write(token+'\n');
+  }else browser=spawn(browserPath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--no-proxy-server','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+path.join(temp,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
+  const activePort=playwrightMode?path.join(temp,'verified-port'):path.join(temp,'profile','DevToolsActivePort');
+  const startupDeadline=Date.now()+(playwrightMode?60000:15000);
   let startupStderr='';
   let startupError;
   let startupExit;
@@ -454,6 +462,12 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
     check('owner deletes an unused managed Gateway agent and the roster refreshes',true);
   }
   const credential=await(await fetch(base+`/api/projects/${newProject}/credentials`,{method:'POST',headers:auth,body:JSON.stringify({label:'BROWSER TEST ONLY',role:'reader'})})).json();
+  const readerHeaders={Authorization:'Bearer '+credential.token,'Content-Type':'application/json'};
+  check('reader API allows own project',(await fetch(base+'/api/tasks?project_id='+newProject,{headers:readerHeaders})).status===200);
+  check('reader API hides other projects',(await fetch(base+'/api/tasks?project_id='+project,{headers:readerHeaders})).status===404);
+  check('reader API rejects writes',(await fetch(base+'/api/tasks',{
+    method:'POST',headers:readerHeaders,body:JSON.stringify({project_id:newProject,request:'Forbidden test fixture'})
+  })).status===403);
   await click('#logout');await fill('token',credential.token);await submit('login-form');await waitDOM(`!document.getElementById('workspace').hidden`,'reader login');
   check('reader sees one project and owner actions disabled',await evaluate(`document.getElementById('project').options.length===1&&document.getElementById('add-task').disabled&&document.getElementById('add-run-task').disabled&&document.getElementById('send-chat').disabled&&document.getElementById('clear-chat').disabled&&document.getElementById('worker-tick').disabled&&document.getElementById('add-project').disabled&&document.getElementById('run-system-check').disabled`));
   check('reader cannot start workflows, run the SEO skill or change bridge controls',await evaluate(`document.getElementById('start-workflow').disabled&&document.getElementById('run-seo-audit').disabled&&document.getElementById('bridge-start').disabled`));
@@ -465,15 +479,18 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
     })).status===403);
   check('reader cannot manage the project tool registry',await evaluate("document.getElementById('tools-admin').hidden"));
   await fetch(base+`/api/projects/${newProject}/credentials/${credential.id}`,{method:'DELETE',headers:auth});await click('#refresh');await waitDOM(`document.getElementById('workspace').hidden&&!document.getElementById('login').hidden`,'revoked credential logout');check('revocation clears private UI state',await evaluate(`document.getElementById('project').options.length===0&&!document.getElementById('mem').textContent.includes('BROWSER TEST <img')`));
+  check('revoked reader API returns 401',(await fetch(base+'/api/projects',{headers:readerHeaders})).status===401);
   const scope='Actual installed browser/Uvicorn with isolated databases. Models, OAuth, Google Sheets, MCP and coding submission use test fixtures.'+
     (openClawFixture?' Stock OpenClaw Gateway 2026.12.2 used a labeled local model fixture.':'');
   const report={timestamp_utc:new Date().toISOString(),scope,browser:path.basename(browserPath),passed:checks.length,checks};
   const reportName=openClawFixture?'openclaw-o03-browser.json':'browser-smoke.json';
-  fs.writeFileSync(path.join(root,'docs','reports',reportName),JSON.stringify(report,null,2)+'\n');console.log('PASS: '+checks.length+' actual browser checks; model explicitly a fixture');
+  if(!playwrightMode)fs.writeFileSync(path.join(root,'docs','reports',reportName),JSON.stringify(report,null,2)+'\n');
+  console.log('PASS: '+checks.length+' actual browser checks; model explicitly a fixture');
 }
 async function cleanup(){
-  if(socket?.readyState===WebSocket.OPEN){try{await cdp('Browser.close');}catch{}socket.close();}
+  if(socket?.readyState===WebSocket.OPEN){try{if(!playwrightMode)await cdp('Browser.close');}catch{}socket.close();}
   if(socket?.readyState===WebSocket.CONNECTING)socket.close();
+  if(playwrightMode)browser?.stdin.end();
   if(browser?.pid&&browser.exitCode===null&&browser.signalCode===null){await Promise.race([new Promise(resolve=>browser.once('exit',resolve)),delay(3000)]);if(browser.exitCode===null&&browser.signalCode===null)browser.kill();}
   browser?.stderr.destroy();
   if(server&&server.exitCode===null){server.kill();await Promise.race([new Promise(resolve=>server.once('exit',resolve)),delay(3000)]);}

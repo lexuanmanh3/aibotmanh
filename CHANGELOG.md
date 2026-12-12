@@ -1,5 +1,9 @@
 # Changelog — AIBotManh
 
+## 2026-12-12 — Playwright với API và luồng nghiệp vụ
+
+Mở rộng Playwright từ form tĩnh sang Uvicorn, kiểm tra API và chạy lại các luồng CDP trong cùng Chromium đã xác minh sandbox. Thêm kiểm tra quyền reader và thu hồi token.
+
 ## 2026-12-12 — Chromium sandbox trên Codex Cloud
 
 Thêm `scripts/playwright_sandbox_smoke.py` cho Linux với Playwright Python 1.62.0 và Chromium tại `/usr/lib/chromium/chromium`. Cần quyền tạo user namespace. Bài kiểm thử dừng khi thiếu lớp bảo vệ bắt buộc và không tự tắt sandbox.

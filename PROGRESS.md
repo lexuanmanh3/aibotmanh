@@ -1,5 +1,9 @@
 # Tiến độ AIBotManh
 
+## 2026-12-12 — Playwright với API và luồng nghiệp vụ
+
+Playwright đã chạy với user namespace, Chromium 156 và SQLite tạm. Đạt 64 kiểm tra trong bộ trình duyệt/API và 36 kiểm tra HTTP riêng. Chi tiết tại docs/TEST_REPORT.md.
+
 ## 2026-12-12 — Chromium sandbox trên Codex Cloud
 
 Đã chạy `python scripts/playwright_sandbox_smoke.py` với quyền tạo user namespace trên Codex Cloud. Chromium 156 báo Namespace, PID, Network và Seccomp-BPF bật. Form đăng nhập từ tệp cục bộ chặn token trống. Chưa kiểm tra API trong bài này.
