@@ -13,11 +13,16 @@ Lượt cài ban đầu kẹt khi ghi cache; cài lại không dùng cache đạ
 | `python scripts/smoke_http.py` | 0 | 37 kiểm tra HTTP loopback PASS |
 | `python -m pip check`, `python scripts/check_repository.py`, `git diff --check` | 0 | PASS |
 | `node --check web/app.js`, `node --check scripts/browser_smoke.cjs` | 0 | PASS |
-| `node scripts/browser_smoke.cjs` — Edge và Chrome cài sẵn | 1 | `CDP timeout: Page.navigate`, 0 assertion; cần CI browser đúng SHA |
+| `node scripts/browser_smoke.cjs` — Edge và Chrome local | 1 | `CDP timeout: Page.navigate`, 0 assertion |
+| CI Linux của `d51e740` | 0 | 271 PASS, 1 SKIP PostgreSQL; 37 HTTP, 71 browser PASS |
+| CI Windows của `d51e740` | 0 | 268 PASS, 4 SKIP; 37 HTTP, 71 browser PASS |
 
 Bốn ca SKIP thuộc ba kiểm tra môi trường POSIX/controller và một PostgreSQL thiếu DB fixture.
 Không diễn giải SKIP thành nghiệm thu trên những môi trường này. Browser không có cờ tắt sandbox.
-CI của baseline `dbc3079` PASS tại run `49019894356`; CI candidate phải kiểm riêng sau push.
+CI của baseline `dbc3079` PASS tại run `49019894356`. Candidate có
+[CI push `49070786301`](https://github.com/lexuanmanh3/aibotmanh/actions/runs/49070786301) và
+[CI PR `49070861596`](https://github.com/lexuanmanh3/aibotmanh/actions/runs/49070861596) cùng PASS
+Linux/Windows. Log của từng job xác nhận 272 regression, 37 HTTP và 71 browser; sandbox giữ bật.
 
 O05 bao phủ graph sai project/role/cycle, đảo thứ tự, race claim, concurrency 1/2 và cap dự án 4,
 5 Content tranh slot, ngân sách nguyên tử, idempotency cũ, chặn chuỗi con khi cha lỗi, pause/cancel,
@@ -27,8 +32,9 @@ Ca process thật ban đầu phát hiện claim chưa commit trước khi thread
 
 Reviewer chỉ đọc còn chạy 12 integration, 18 OpenClaw và 11 queue ở các checkpoint tương ứng.
 Fixture OpenClaw riêng xác minh crash sau Content checkpoint rồi tiếp tục QA với đúng 1 dispatch.
-Model, crawl và connector dùng fixture; không có API trả phí hay production data. O05 giữ ô mở
-chờ cổng browser/CI và review candidate. Xem [hợp đồng thực thi](O05_ORCHESTRATION.md).
+Model, crawl và connector dùng fixture; không có API trả phí hay production data. O05 runtime
+SQLite/fixture đủ bằng chứng trên candidate; owner review/tích hợp PR, PostgreSQL thật và O06/O07
+còn riêng. Checklist candidate 24/41; main 23/41 tới khi tích hợp. Xem [hợp đồng thực thi](O05_ORCHESTRATION.md).
 
 ## 2026-12-13 — Phân quyền editor
 

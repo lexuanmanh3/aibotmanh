@@ -9,9 +9,12 @@ trạng thái từng bước. Budget, QA độc lập và duyệt đúng phiên 
 
 14 kiểm thử O05 tập trung và 37 HTTP smoke đạt; reviewer độc lập đã kiểm lại. Ca restart thật
 đã phát hiện và sửa việc thread chạy trước commit claim. Browser smoke local trên Edge và Chrome
-dừng trước assertion với `CDP timeout: Page.navigate`; giữ sandbox và cần đối chiếu CI đúng SHA.
-Kết quả toàn bộ hồi quy ở [TEST_REPORT](docs/TEST_REPORT.md). O05 giữ ô mở cho tới khi chốt
-cổng browser/CI và review candidate; checklist chính thức vẫn 23/41 (56,1%).
+dừng trước assertion với `CDP timeout: Page.navigate`; giữ sandbox. CI push `49070786301` và
+CI PR `49070861596` của `d51e740` đều PASS Linux/Windows, mỗi nền tảng 71 browser/37 HTTP.
+Hồi quy local/Windows đạt 268 PASS, 4 SKIP; Linux đạt 271 PASS, 1 SKIP PostgreSQL.
+O05 runtime SQLite/fixture đủ bằng chứng trên candidate, checklist nhánh này **24/41 (58,5%)**.
+`main` còn **23/41 (56,1%)** tới khi owner review/tích hợp [Draft PR #12](https://github.com/lexuanmanh3/aibotmanh/pull/12).
+Kết quả và giới hạn ở [TEST_REPORT](docs/TEST_REPORT.md).
 [Thiết kế và giới hạn](docs/O05_ORCHESTRATION.md).
 
 ## 2026-12-13 — Phân quyền editor
