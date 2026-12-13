@@ -1,5 +1,19 @@
 # Tiến độ AIBotManh
 
+## 2026-12-13 — O05, candidate trên nhánh riêng
+
+Khôi phục kiểm tra DAG từ diff O05 chưa push trên baseline `b164acd`, tích hợp vào `dbc3079`.
+Đã thêm thực thi bước độc lập có giới hạn, claim nguyên tử, chặn phụ thuộc không thành công,
+checkpoint schema v17 và resume QA từ bản nháp Content đã lưu. Agent Registry/API/UI hiển thị
+trạng thái từng bước. Budget, QA độc lập và duyệt đúng phiên bản tiếp tục dùng các gate hiện có.
+
+14 kiểm thử O05 tập trung và 37 HTTP smoke đạt; reviewer độc lập đã kiểm lại. Ca restart thật
+đã phát hiện và sửa việc thread chạy trước commit claim. Browser smoke local trên Edge và Chrome
+dừng trước assertion với `CDP timeout: Page.navigate`; giữ sandbox và cần đối chiếu CI đúng SHA.
+Kết quả toàn bộ hồi quy ở [TEST_REPORT](docs/TEST_REPORT.md). O05 giữ ô mở cho tới khi chốt
+cổng browser/CI và review candidate; checklist chính thức vẫn 23/41 (56,1%).
+[Thiết kế và giới hạn](docs/O05_ORCHESTRATION.md).
+
 ## 2026-12-13 — Phân quyền editor
 
 Đã chạy 70 kiểm tra trình duyệt/API với Chromium sandbox qua user namespace và 4 kiểm thử test_authorization.py. Tất cả đều đạt.

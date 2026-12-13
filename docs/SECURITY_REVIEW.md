@@ -1,5 +1,17 @@
 # Rà soát độc lập trong phát triển
 
+## O05 — DAG và recovery (2026-12-13)
+
+Reviewer chỉ đọc đã rà project/role, fencing, budget, claim và migration; chạy 14 ca O05,
+12 integration, 18 OpenClaw và 11 queue ở các checkpoint tương ứng. Đã tái hiện và kiểm lại
+hai lỗi được sửa: khóa chống trùng v16 và Content phải chờ slot đầy. Fixture riêng xác minh
+OpenClaw crash sau Content checkpoint rồi resume QA, Gateway dispatch đúng một lần.
+
+Ca subprocess thật của bộ O05 phát hiện thread có thể chạy trước commit claim; đã đưa submit
+ra sau transaction và reviewer chạy lại 14/14 đạt. API chỉ lộ enum/kết quả an toàn; checkpoint
+gắn project/task/job/hash, kiểm lease và token trước ghi. Không thêm quyền công cụ, xuất bản,
+merge/deploy hoặc thay đổi quy trình phê duyệt. PostgreSQL thật còn cần DB fixture riêng.
+
 ## Issue #7 — Hợp đồng Tool Registry
 
 Reviewer kiểm owner, cách ly dự án, quyền đọc Knowledge, agent trong registry và kiểm dữ liệu vào.

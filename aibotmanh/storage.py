@@ -11,7 +11,7 @@ from pathlib import Path
 from aibotmanh import postgres
 from aibotmanh.postgres import PostgresTarget
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 DATABASE_ERRORS = (sqlite3.Error, postgres.DatabaseError)
 DATABASE_BUSY = (sqlite3.OperationalError, postgres.DatabaseBusy, postgres.DatabaseUnavailable)
 DATABASE_CONFLICT = (sqlite3.IntegrityError, postgres.DatabaseConflict)
@@ -58,6 +58,13 @@ def connect(path: Path | PostgresTarget, *, read_only=False):
     finally:
         connection.close()
 
+
+WORKFLOW_STEP_TABLE = """CREATE TABLE IF NOT EXISTS agent_workflow_steps(
+    job_id TEXT NOT NULL REFERENCES jobs(id),project_id INTEGER NOT NULL REFERENCES projects(id),
+    task_id INTEGER NOT NULL REFERENCES tasks(id),role TEXT NOT NULL,graph_hash TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('pending','running','succeeded','blocked','failed','cancelled')),
+    attempt_token TEXT,attempts INTEGER NOT NULL DEFAULT 0,result TEXT,draft TEXT,
+    PRIMARY KEY(job_id,role))"""
 
 GOOGLE_SHEETS_TABLES = (
     """CREATE TABLE IF NOT EXISTS google_sheet_sources(id TEXT PRIMARY KEY,
@@ -176,6 +183,7 @@ TABLES = (
     """CREATE TABLE IF NOT EXISTS agent_workflow_results(
        job_id TEXT PRIMARY KEY REFERENCES jobs(id),artifact_id TEXT UNIQUE REFERENCES artifact_versions(id),
        report TEXT NOT NULL,learning_decision TEXT)""",
+    WORKFLOW_STEP_TABLE,
     """CREATE TABLE IF NOT EXISTS issue_bridge_controls(project_id INTEGER PRIMARY KEY REFERENCES projects(id),
        mode TEXT NOT NULL,revision INTEGER NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS issue_bridge_receipts(issue_number INTEGER PRIMARY KEY,
@@ -263,13 +271,15 @@ def initialize_postgres(connection, *, importing=False):
         version = schema_version(connection)
         if version == SCHEMA_VERSION:
             return
-        if version in (14, 15):
+        if version in (14, 15, 16):
             if version == 14:
                 for statement in GOOGLE_SHEETS_TABLES:
                     connection.execute(_postgres_definition(statement))
             connection.execute(_postgres_definition(TOOL_CHECK_TABLE).replace(
                 'CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ', 1))
             connection.execute(TOOL_CHECK_INDEX)
+            connection.execute(_postgres_definition(WORKFLOW_STEP_TABLE).replace(
+                'CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ', 1))
             connection.execute('UPDATE aibotmanh_schema SET version=? WHERE id=1', (SCHEMA_VERSION,))
             return
     require_empty_postgres(connection)

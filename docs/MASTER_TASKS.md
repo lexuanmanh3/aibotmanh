@@ -38,6 +38,9 @@ Status: initial specification. Unchecked = not verified complete. Codex should u
 - [x] O03 Adapter WebSocket `aibotmanh/openclaw.py`, owner-only API và cấu hình theo dự án, Chat và agent tạo bản nháp dùng hàng đợi/ngân sách hiện có. Gateway 2026.12.2 thật với model fixture trên loopback đã dispatch, hủy đúng lượt và đối soát usage. Regression kiểm không gửi trùng, lỗi kết nối/timeout, quyền theo dự án và không lộ secret. [Bằng chứng trình duyệt](reports/openclaw-o03-browser.json) và [hướng dẫn](OPENCLAW_INTEGRATION.md). Vilao, Docker/VPS, ACP và thực thi công cụ vẫn BLOCKED.
 - [x] O04 Owner quản lý agent OpenClaw theo dự án. UI tạo, đọc cấu hình Gateway, sửa và xóa agent do AIBotManh tạo. Kết nối quản trị dùng scope `operator.admin`, mặc định tắt; vị trí Gateway và quyền sở hữu được lưu trong schema v13. Chrome xác minh CRUD và Chat qua Gateway 2026.12.2 với model fixture. [Hướng dẫn](OPENCLAW_INTEGRATION.md#quản-lý-agent-theo-dự-án-o04) · [Báo cáo](TEST_REPORT.md).
 - [ ] O05 Manager orchestration with bounded loops, concurrency and project budget.
+  Candidate ngày 2026-12-13 có validated DAG, giới hạn song song theo dự án, checkpoint từng bước
+  và resume Content → QA không replay. Giữ mở chờ browser/CI đúng SHA và chốt review candidate.
+  [Thiết kế, giới hạn và O06/O07](O05_ORCHESTRATION.md) · [Kiểm thử](TEST_REPORT.md).
 - [ ] O06 ACP integration for Claude Code/Codex after reviewing permission modes; keep C01 GitHub Actions.
 - [ ] O07 Docker/VPS deployment, backup/restore drill, monitoring and runbook.
 ## Tích hợp runtime — bằng chứng ngày 2026-12-03

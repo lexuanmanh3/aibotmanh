@@ -133,6 +133,8 @@ class DurableQueue:
                                AND status IN ('preparing','dispatched','unknown')""", (project_id, task_id))
             connection.execute("UPDATE tasks SET status='cancelled',run_token=NULL WHERE id=?", (task_id,))
             connection.execute("UPDATE jobs SET status='cancelled',attempt_token=NULL,lease_until=NULL WHERE task_id=? AND status IN ('queued','retry_wait','running','blocked')", (task_id,))
+            connection.execute("""UPDATE agent_workflow_steps SET state='cancelled',attempt_token=NULL
+                WHERE task_id=? AND project_id=? AND state IN ('pending','running')""", (task_id, project_id))
             event(connection, task_id, "cancelled")
         return {"status": "cancelled"}
 
@@ -155,6 +157,9 @@ class DurableQueue:
             delay = min(60, 2 ** job["attempts"])
             connection.execute("UPDATE jobs SET status=?,attempt_token=NULL,lease_until=NULL,error_code=?,available_at=? WHERE id=?", (status, code, now + delay, job["id"]))
             connection.execute("UPDATE tasks SET status=?,run_token=NULL WHERE id=? AND run_token=?", (task_status, job["task_id"], job["attempt_token"]))
+            if status != 'retry_wait':
+                connection.execute("""UPDATE agent_workflow_steps SET state='blocked',attempt_token=NULL
+                    WHERE job_id=? AND state IN ('pending','running')""", (job['id'],))
             event(connection, job["task_id"], code)
 
     def claim(self, worker_id, project_id=None):
@@ -224,6 +229,8 @@ class DurableQueue:
             retire_run(connection, job['attempt_token'])
             connection.execute("UPDATE jobs SET status='blocked',attempt_token=NULL,lease_until=NULL,error_code=? WHERE id=?", (error_code, job["id"]))
             connection.execute("UPDATE tasks SET status='blocked',run_token=NULL WHERE id=? AND status IN ('running','failed')", (job["task_id"],))
+            connection.execute("""UPDATE agent_workflow_steps SET state='blocked',attempt_token=NULL
+                WHERE job_id=? AND state IN ('pending','running')""", (job['id'],))
             event(connection, job["task_id"], error_code)
 
 

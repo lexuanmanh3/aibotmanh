@@ -64,17 +64,14 @@ class TaskService:
                 raise HTTPException(409, "Task not runnable")
             if job is not None and (task["status"] != "running" or task["run_token"] != job["attempt_token"]):
                 raise HTTPException(409, "Worker attempt is stale")
-            if plan:
-                connection.execute('BEGIN IMMEDIATE')
-                task = dict(find_task(connection, task_id, project_id))
-                if not dependencies_ready(connection, task_id, project_id):
-                    raise HTTPException(409, 'Dependency approval is missing, revoked or expired')
-                if is_paused(connection, project_id) or task['run_token'] != job['attempt_token']:
-                    raise HTTPException(409, 'Lần chạy không còn hiệu lực.')
-                steps = workflow.run_local_steps(connection, task, plan)
-                if task['agent'] != 'content':
-                    return workflow.finalize(connection, queue, job, task, steps)
-                workflow.checkpoint(connection, job, steps)
+        runner = None
+        if plan:
+            from aibotmanh.orchestration import Orchestrator
+            runner = Orchestrator(self.path, queue, job, task, plan)
+            steps, saved_draft = runner.advance()
+            if saved_draft is not None or not runner.needs_content:
+                return runner.finish(steps, saved_draft)
+        with connect(self.path) as connection:
             agent = require_text_agent(task['agent'])
             require_tool(connection, project_id, 'draft.generate')
             gateway = configuration(connection, project_id)
@@ -89,6 +86,8 @@ class TaskService:
                 provider = create_provider(settings)
         except ConfigurationError as error:
             raise HTTPException(503, str(error)) from None
+        if runner:
+            runner.claim_content()
         run_token = job["attempt_token"] if job else secrets.token_hex(16)
         draft_request, draft = None, None
         with connect(self.path) as connection:
@@ -100,6 +99,8 @@ class TaskService:
                 raise HTTPException(409, "OpenClaw settings changed before task claim")
             if not openclaw:
                 assert_route_current(connection, project_id, settings)
+            if runner:
+                runner.guard(connection)
             reserve(connection, run_token, project_id, task_id, settings)
             if job:
                 if not openclaw:
@@ -178,13 +179,18 @@ class TaskService:
             raise
         with connect(self.path) as connection:
             settle(connection, run_token, getattr(provider, 'last_usage', None))
+        if runner:
+            with connect(self.path) as connection:
+                connection.execute('BEGIN IMMEDIATE')
+                if openclaw and not provider.finish(connection):
+                    raise HTTPException(409, 'OpenClaw run was cancelled; late result discarded')
+                runner.save_content(connection, draft)
+            steps, saved_draft = runner.advance()
+            return runner.finish(steps, saved_draft)
         with connect(self.path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             if openclaw and not provider.finish(connection):
                 raise HTTPException(409, "OpenClaw run was cancelled; late result discarded")
-            if plan:
-                workflow.run_local_steps(connection, task, plan, steps=steps, draft=draft)
-                return workflow.finalize(connection, queue, job, task, steps, draft)
             if job:
                 queue.complete(connection, job)
             updated = connection.execute("""UPDATE tasks SET status='review',result=?,run_token=NULL

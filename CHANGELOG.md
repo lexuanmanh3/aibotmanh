@@ -1,5 +1,14 @@
 # Changelog — AIBotManh
 
+## 2026-12-13 — O05 bounded DAG và checkpoint
+
+- Kiểm đồ thị/vai trò/dự án, bắt buộc Content → QA; thực thi các bước độc lập có giới hạn
+  theo workflow và dự án, dùng queue và ngân sách hiện có.
+- Schema v17 lưu claim/kết quả từng bước, phục hồi checkpoint local và Content đã có phản hồi,
+  chặn replay provider mơ hồ, giữ idempotency mặc định v16 và fencing khi pause/cancel.
+- API, Agent Registry và chi tiết nhiệm vụ đọc trạng thái bước thật. Thêm regression về race,
+  restart tiến trình, budget, migration/restore và assertion HTTP/browser.
+
 ## 2026-12-13 — Phân quyền editor
 
 Thêm luồng editor tạo nhiệm vụ từ giao diện, kiểm tra API từ phía owner và kiểm tra giới hạn quyền ghi, duyệt và thu hồi.

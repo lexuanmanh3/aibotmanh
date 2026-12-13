@@ -199,6 +199,8 @@ uvicorn.run('app:app', host='127.0.0.1', port=int(sys.argv[1]), proxy_headers=Fa
   await tick();await click('[data-view="tasks"]');await taskDetail();
   await waitDOM(`document.getElementById('task-detail').textContent.includes('ready_for_owner_review')`,'version QA report');
   check('worker displays deterministic QA for structured Content fixture',true);
+  check('Manager UI renders durable Content and QA execution states',await evaluate(
+    `[...document.querySelectorAll('#task-detail ol li')].filter(n=>n.textContent.includes('succeeded')).length===2`));
   await clickDetail('Duyệt đúng phiên bản');
   await waitDOM(`document.querySelector('#task-detail [data-state="approved"]')!==null`,'workflow approved');
   check('browser approves exact workflow artifact after QA',true);

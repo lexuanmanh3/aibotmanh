@@ -748,7 +748,8 @@
       const plan=element('ol');
       for(const step of workflow.plan.steps){
         const result=workflow.results?.[step.agent];
-        plan.append(element('li',step.agent+' · '+step.output+(result?' · '+result.status:'')));
+        const execution=workflow.steps?.find(item=>item.role===step.agent);
+        plan.append(element('li',step.agent+' · '+step.output+(execution?' · '+execution.state:'')+(result?' · '+result.status:'')));
       }
       panel.append(element('h3','Kế hoạch Agent'),plan);
       if(workflow.results?.seo?.skill?.id==='seo-audit')panel.append(seoAuditEvidence(workflow.results.seo));

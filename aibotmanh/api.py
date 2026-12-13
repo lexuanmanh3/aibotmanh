@@ -487,7 +487,13 @@ def create_app(db_path: Path | PostgresTarget | None = None, *, local_mcp_port: 
             for definition in REGISTRY.values():
                 active = [dict(row) for row in connection.execute("""SELECT j.id job_id,j.task_id,j.worker_id,j.lease_until,t.request
                             FROM jobs j JOIN tasks t ON t.id=j.task_id AND t.project_id=j.project_id
-                            WHERE j.project_id=? AND t.agent=? AND j.status='running' AND j.lease_until>?""", (project_id, definition.id, time.time()))]
+                            WHERE j.project_id=? AND j.status='running' AND j.lease_until>?
+                            AND t.status='running' AND t.run_token=j.attempt_token AND (
+                              (t.agent=? AND NOT EXISTS(SELECT 1 FROM agent_workflows w WHERE w.task_id=t.id))
+                              OR EXISTS(SELECT 1 FROM agent_workflow_steps s WHERE s.job_id=j.id
+                                AND s.project_id=j.project_id AND s.task_id=j.task_id AND s.role=?
+                                AND s.state='running' AND s.attempt_token=j.attempt_token))""",
+                            (project_id, time.time(), definition.id, definition.id))]
                 external=definition.execution_mode=='github_workflow'
                 mode = WORKFLOW_MODES.get(definition.id)
                 model_policy = 'none'
