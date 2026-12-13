@@ -1,5 +1,22 @@
 # Tiến độ AIBotManh
 
+## 2026-12-13 — O05, candidate trên nhánh riêng
+
+Khôi phục kiểm tra DAG từ diff O05 chưa push trên baseline `b164acd`, tích hợp vào `dbc3079`.
+Đã thêm thực thi bước độc lập có giới hạn, claim nguyên tử, chặn phụ thuộc không thành công,
+checkpoint schema v17 và resume QA từ bản nháp Content đã lưu. Agent Registry/API/UI hiển thị
+trạng thái từng bước. Budget, QA độc lập và duyệt đúng phiên bản tiếp tục dùng các gate hiện có.
+
+14 kiểm thử O05 tập trung và 37 HTTP smoke đạt; reviewer độc lập đã kiểm lại. Ca restart thật
+đã phát hiện và sửa việc thread chạy trước commit claim. Browser smoke local trên Edge và Chrome
+dừng trước assertion với `CDP timeout: Page.navigate`; giữ sandbox. CI push `49070786301` và
+CI PR `49070861596` của `d51e740` đều PASS Linux/Windows, mỗi nền tảng 71 browser/37 HTTP.
+Hồi quy local/Windows đạt 268 PASS, 4 SKIP; Linux đạt 271 PASS, 1 SKIP PostgreSQL.
+O05 runtime SQLite/fixture đủ bằng chứng trên candidate, checklist nhánh này **24/41 (58,5%)**.
+`main` còn **23/41 (56,1%)** tới khi owner review/tích hợp [Draft PR #12](https://github.com/lexuanmanh3/aibotmanh/pull/12).
+Kết quả và giới hạn ở [TEST_REPORT](docs/TEST_REPORT.md).
+[Thiết kế và giới hạn](docs/O05_ORCHESTRATION.md).
+
 ## 2026-12-13 — Phân quyền editor
 
 Đã chạy 70 kiểm tra trình duyệt/API với Chromium sandbox qua user namespace và 4 kiểm thử test_authorization.py. Tất cả đều đạt.

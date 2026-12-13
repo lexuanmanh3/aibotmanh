@@ -1,5 +1,41 @@
 # Báo cáo kiểm thử AIBotManh
 
+## 2026-12-13 — O05 DAG/checkpoint, Windows candidate
+
+Checkout riêng từ `dbc3079`, Python 3.14.0/Windows AMD64. Dependency cài vào `.venv` bằng
+`pip --isolated install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-dev.lock.txt`.
+Lượt cài ban đầu kẹt khi ghi cache; cài lại không dùng cache đạt. Không đổi dependency hay security mode.
+
+| Kiểm tra | Exit | Kết quả |
+|---|---:|---|
+| `python scripts/run_checks.py` | 0 | 272 ca: 268 PASS, 0 FAIL/error, 4 SKIP |
+| `python -m unittest discover -s tests -p test_orchestration.py` | 0 | 14 PASS; reviewer cũng chạy lại 14/14 |
+| `python scripts/smoke_http.py` | 0 | 37 kiểm tra HTTP loopback PASS |
+| `python -m pip check`, `python scripts/check_repository.py`, `git diff --check` | 0 | PASS |
+| `node --check web/app.js`, `node --check scripts/browser_smoke.cjs` | 0 | PASS |
+| `node scripts/browser_smoke.cjs` — Edge và Chrome local | 1 | `CDP timeout: Page.navigate`, 0 assertion |
+| CI Linux của `d51e740` | 0 | 271 PASS, 1 SKIP PostgreSQL; 37 HTTP, 71 browser PASS |
+| CI Windows của `d51e740` | 0 | 268 PASS, 4 SKIP; 37 HTTP, 71 browser PASS |
+
+Bốn ca SKIP thuộc ba kiểm tra môi trường POSIX/controller và một PostgreSQL thiếu DB fixture.
+Không diễn giải SKIP thành nghiệm thu trên những môi trường này. Browser không có cờ tắt sandbox.
+CI của baseline `dbc3079` PASS tại run `49019894356`. Candidate có
+[CI push `49070786301`](https://github.com/lexuanmanh3/aibotmanh/actions/runs/49070786301) và
+[CI PR `49070861596`](https://github.com/lexuanmanh3/aibotmanh/actions/runs/49070861596) cùng PASS
+Linux/Windows. Log của từng job xác nhận 272 regression, 37 HTTP và 71 browser; sandbox giữ bật.
+
+O05 bao phủ graph sai project/role/cycle, đảo thứ tự, race claim, concurrency 1/2 và cap dự án 4,
+5 Content tranh slot, ngân sách nguyên tử, idempotency cũ, chặn chuỗi con khi cha lỗi, pause/cancel,
+secret-safe errors, process chết đột ngột rồi resume từ checkpoint, Content đã lưu không replay,
+dispatch mơ hồ bị blocked, giới hạn attempt, migration v16→v17 chạy lại và backup/restore integrity/FK.
+Ca process thật ban đầu phát hiện claim chưa commit trước khi thread chạy; đã sửa và chạy lại đạt.
+
+Reviewer chỉ đọc còn chạy 12 integration, 18 OpenClaw và 11 queue ở các checkpoint tương ứng.
+Fixture OpenClaw riêng xác minh crash sau Content checkpoint rồi tiếp tục QA với đúng 1 dispatch.
+Model, crawl và connector dùng fixture; không có API trả phí hay production data. O05 runtime
+SQLite/fixture đủ bằng chứng trên candidate; owner review/tích hợp PR, PostgreSQL thật và O06/O07
+còn riêng. Checklist candidate 24/41; main 23/41 tới khi tích hợp. Xem [hợp đồng thực thi](O05_ORCHESTRATION.md).
+
 ## 2026-12-13 — Phân quyền editor
 
 Playwright và CDP đạt 70 kiểm tra trên SQLite tạm. Sáu kiểm tra mới bao gồm phạm vi dự án, tạo task pending qua UI, từ chối tự duyệt (403), từ chối ghi chéo dự án (404), xác minh trạng thái qua API owner và chặn ghi sau thu hồi (401). Chromium 156 bật Namespace và Seccomp-BPF. Bốn kiểm thử trong test_authorization.py cũng đạt.

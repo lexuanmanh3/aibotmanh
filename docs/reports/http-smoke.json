@@ -1,7 +1,7 @@
 {
-  "timestamp_utc": "2026-12-06T17:04:43.934554+00:00",
+  "timestamp_utc": "2026-12-12T20:28:09.799996+00:00",
   "scope": "Actual Uvicorn and HTTP; isolated test database; no live AI call",
-  "passed": 36,
+  "passed": 37,
   "checks": [
     "public liveness HTTP 200",
     "real dashboard served",
@@ -35,6 +35,7 @@
     "Manager atomically persists plan and queues a real job",
     "Worker reports unavailable Design route as blocked",
     "Design brief and unavailable reason are persisted",
+    "Workflow execution checkpoint is visible through HTTP",
     "Local Bridge is stopped without credentials",
     "Issue poll requires workspace authorization",
     "OAuth callback scrubs query and redirects to neutral result",

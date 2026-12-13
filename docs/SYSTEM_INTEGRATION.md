@@ -4,7 +4,12 @@
 
 Chọn dự án trong dashboard, nhập yêu cầu ở **Tổng quan** rồi chọn **Lập kế hoạch Agent & xếp hàng**. Manager chọn vai trò theo yêu cầu và hỏi lại khi thiếu thông tin xác định dự án hoặc đầu ra. API tương ứng là `POST /api/manager/workflows`, nhận `request`, `project_id` tùy chọn và header `Idempotency-Key`. Editor có thể tạo kế hoạch trong dự án được cấp. Reader chỉ xem. API nhiệm vụ đơn và nút **Tạo & chạy ngay** tiếp tục hỗ trợ luồng hiện có.
 
-Manager lưu kế hoạch, nhiệm vụ và một job trong cùng transaction. Worker hiện hành chạy các bước theo thứ tự trong cùng job. Kết quả Research/SEO đã chạy được lưu trước khi gọi Content, nên vẫn có thể đọc khi model bị chặn hoặc trả lỗi. Budget, tool policy, lease và mã lần chạy dùng hàng đợi hiện có. Một lần gọi provider đã gửi có thể cần đối soát usage trước khi thử lại. Chi tiết nhiệm vụ hiển thị kế hoạch, kết quả từng Agent, lý do bị chặn và các phiên bản artifact đã lưu.
+Manager lưu kế hoạch, nhiệm vụ và một job trong cùng transaction. Worker chạy DAG có giới hạn,
+chỉ mở bước con sau khi cha thành công. Các bước độc lập được chạy song song và lưu checkpoint
+riêng. API nhận `max_concurrency` 1–4, mặc định 2; tổng trong một dự án tối đa 4 bước.
+Budget, tool policy, lease và mã lần chạy dùng hàng đợi hiện có. Phản hồi Content được lưu trước
+QA để restart không gọi lại model. Kết quả dispatch mơ hồ phải được đối soát. Chi tiết nhiệm vụ
+hiển thị trạng thái thực thi, kết quả và lý do bị chặn. [Hợp đồng O05](O05_ORCHESTRATION.md).
 
 | Agent | Đầu ra hiện có |
 |---|---|

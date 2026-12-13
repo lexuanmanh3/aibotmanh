@@ -1,6 +1,7 @@
 """Manager's versioned business workflow inside the existing durable task queue."""
 
 from dataclasses import asdict
+from graphlib import CycleError, TopologicalSorter
 import hashlib
 import json
 import secrets
@@ -51,6 +52,38 @@ class WorkflowRequest(Input):
     qa_artifact_id: ArtifactId | None = None
     learning: LearningInput | None = None
     seo_audit_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    max_concurrency: Annotated[int, Field(strict=True, ge=1, le=4)] = 2
+
+
+WORKFLOW_ROLES = frozenset({'research', 'seo', 'content', 'design', 'qa', 'learning'})
+
+
+def ordered_steps(plan, project_id):
+    """Validate the persisted single-project graph and return a stable execution order."""
+    steps = plan.get('steps') if isinstance(plan, dict) else None
+    if (not isinstance(steps, (list, tuple)) or not 1 <= len(steps) <= len(WORKFLOW_ROLES)
+            or type(plan.get('project_id')) is not int or plan['project_id'] != project_id):
+        raise HTTPException(409, 'Kế hoạch Agent không hợp lệ.')
+    by_role = {}
+    for step in steps:
+        role = step.get('agent') if isinstance(step, dict) else None
+        if not isinstance(role, str) or role not in WORKFLOW_ROLES or role in by_role:
+            raise HTTPException(409, 'Kế hoạch Agent chứa vai trò không hợp lệ hoặc trùng lặp.')
+        by_role[role] = step
+    graph = {}
+    for role, step in by_role.items():
+        dependencies = step.get('depends_on')
+        if (not isinstance(dependencies, (list, tuple)) or len(dependencies) >= len(by_role)
+                or any(not isinstance(parent, str) or parent not in by_role for parent in dependencies)
+                or len(set(dependencies)) != len(dependencies)):
+            raise HTTPException(409, 'Kế hoạch Agent chứa bước phụ thuộc không hợp lệ.')
+        graph[role] = dependencies
+    if 'content' in graph and 'content' not in graph.get('qa', ()):
+        raise HTTPException(409, 'Bản nháp Content cần bước QA độc lập.')
+    try:
+        return tuple(by_role[role] for role in TopologicalSorter(graph).static_order())
+    except CycleError:
+        raise HTTPException(409, 'Kế hoạch Agent chứa vòng phụ thuộc.') from None
 
 
 def create(connection, queue, principal, value, key, *, enqueue=True):
@@ -58,6 +91,9 @@ def create(connection, queue, principal, value, key, *, enqueue=True):
         raise HTTPException(422, 'Cần Idempotency-Key từ 1 đến 128 ký tự.')
     key = ('api:' if enqueue else 'bridge:') + key
     options = value.model_dump(exclude={'request', 'project_id', 'seo_audit_sha256'})
+    # Keep v16 request fingerprints stable for the default execution policy.
+    if options['max_concurrency'] == 2:
+        options.pop('max_concurrency')
     if value.seo_audit_sha256 is not None:
         owner_only(principal)
         options['seo_audit_sha256'] = value.seo_audit_sha256
@@ -73,7 +109,7 @@ def create(connection, queue, principal, value, key, *, enqueue=True):
         return public_plan
     project_id = plan.project_id
     authorize(principal, project_id, write=True)
-    roles = {step.agent for step in plan.steps}
+    roles = {step['agent'] for step in ordered_steps(public_plan, project_id)}
     if value.seo_audit_sha256 is not None:
         if roles != {'seo'} or plan.blocked_actions or value.qa_artifact_id or value.learning:
             raise HTTPException(422, 'Lượt Skill này chỉ chạy kiểm tra SEO.')
@@ -130,6 +166,12 @@ def details(connection, project_id, task_id):
         response.update(artifact_version_id=latest['artifact_id'], results=json.loads(latest['report'] or '{}'),
                         learning_decision=json.loads(latest['learning_decision'] or 'null'),
                         job_error=latest['error_code'])
+    response['steps'] = [dict(r) for r in connection.execute('''SELECT s.role,s.state,s.attempts
+        FROM agent_workflow_steps s JOIN jobs j ON j.id=s.job_id
+        WHERE s.project_id=? AND s.task_id=? AND j.id=(SELECT id FROM jobs
+        WHERE project_id=? AND task_id=? ORDER BY ''' + insertion_order(connection) + ''' DESC LIMIT 1)
+        ORDER BY s.role''', (project_id, task_id, project_id, task_id))]
+    response['max_concurrency'] = workflow[1].get('max_concurrency', 2)
     return response
 
 
@@ -186,13 +228,17 @@ def _review_existing(connection, principal, project_id, artifact_id):
     return qa.review_draft(connection, principal, draft, qa.Criteria())
 
 
-def run_local_steps(connection, task, workflow, *, steps=None, draft=None):
+def run_local_steps(connection, task, workflow, *, steps=None, draft=None, only_role=None):
     plan, options = workflow
     project_id, request = task['project_id'], task['request']
     principal = worker_principal(project_id)
     steps = {} if steps is None else steps
-    roles = [step['agent'] for step in plan['steps']]
-    if 'content' in roles:
+    roles = [step['agent'] for step in ordered_steps(plan, project_id)]
+    if task['agent'] not in roles or ('content' in roles and task['agent'] != 'content'):
+        raise HTTPException(409, 'Vai trò của tác vụ không khớp với kế hoạch Agent.')
+    if only_role is not None:
+        roles = [only_role]
+    elif 'content' in roles:
         boundary = roles.index('content')
         roles = roles[:boundary] if draft is None else roles[boundary + 1:]
     for role in roles:
@@ -243,6 +289,15 @@ def run_local_steps(connection, task, workflow, *, steps=None, draft=None):
 
 def draft_messages(connection, task, steps, settings):
     task_id, project_id = task['id'], task['project_id']
+    graph = {s['agent']: s['depends_on'] for s in ordered_steps(get(connection, project_id, task_id)[0], project_id)}
+    ancestors = set()
+    def include(role):
+        for parent in graph[role]:
+            if parent not in ancestors:
+                ancestors.add(parent)
+                include(parent)
+    include('content')
+    steps = {role: report for role, report in steps.items() if role in ancestors}
     latest = connection.execute('SELECT action,feedback FROM task_reviews WHERE task_id=? ORDER BY id DESC LIMIT 1',
                                 (task_id,)).fetchone()
     request = content.prepare_draft(connection, worker_principal(project_id), project_id, task_id,
@@ -272,12 +327,15 @@ def finalize(connection, queue, job, task, steps, draft=None):
     if draft is not None:
         result = content.artifact_for_commit(connection, principal, draft)
         steps['content'] = {'status': 'review', 'draft_sha256': draft.content_hash}
-        ready = True
+        ready = steps.get('qa', {}).get('status') in (
+            'needs_revision', 'needs_evidence_review', 'ready_for_owner_review')
         kind = 'draft'
     else:
         result = json_text({'format': 'agent_report_v1', 'steps': steps})
         ready = any(step['status'] in ('review', 'candidate', 'needs_evidence_review', 'ready_for_owner_review')
                     for step in steps.values())
+        if 'content' in {s['agent'] for s in ordered_steps(get(connection, project_id, task_id)[0], project_id)}:
+            ready = False
         kind = 'agent_report'
     reject_context(steps)
     reject_secrets(result)
@@ -309,6 +367,9 @@ def check_approval(connection, project_id, task_id, review):
         raise HTTPException(409, 'Hãy duyệt đúng phiên bản đã chạy qua QA.')
     read_artifact(connection, project_id, task_id, artifact_id)
     results = workflow['results']
+    roles = {s['agent'] for s in ordered_steps(workflow['plan'], project_id)}
+    if 'content' in roles and ('content' not in results or 'qa' not in results):
+        raise HTTPException(409, 'Content cần checkpoint và QA đúng phiên bản trước khi duyệt.')
     principal = Principal(owner=True)
     options = get(connection, project_id, task_id)[1]
     if 'content' in results:

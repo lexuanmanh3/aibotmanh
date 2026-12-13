@@ -154,6 +154,8 @@ def main():
                 detail = json.loads(body)
                 check('Design brief and unavailable reason are persisted',
                       status == 200 and detail['workflow']['results']['design']['reason'] == 'image_adapter_unavailable')
+                check('Workflow execution checkpoint is visible through HTTP',
+                      detail['workflow']['steps'] == [{'role': 'design', 'state': 'blocked', 'attempts': 1}])
                 status, body = request(f'/api/local-bridge?project_id={project}')
                 check('Local Bridge is stopped without credentials', status == 200 and json.loads(body)['mode'] == 'stopped'
                       and not json.loads(body)['credential_configured'])
